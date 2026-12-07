@@ -2,6 +2,7 @@ import { db, uid, requestPersistence } from './db.js';
 import * as D from './dates.js';
 import { processPhoto } from './images.js';
 import { icon } from './icons.js';
+import * as AI from './ai.js';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -11,7 +12,8 @@ const viewer = document.getElementById('viewer');
 const toastEl = document.getElementById('toast');
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-const LIGHT_OPTIONS = ['Sonnig', 'Hell, ohne direkte Sonne', 'Halbschatten', 'Schatten'];
+const LIGHT_OPTIONS = AI.LIGHT_OPTIONS;
+const HEALTH_LABEL = { gut: 'Gesund', mittel: 'Braucht Aufmerksamkeit', kritisch: 'Kritisch' };
 
 // ---------- Hilfsfunktionen
 
@@ -109,6 +111,41 @@ function gauge(fill, state, extraClass = '') {
   return `<span class="gauge ${extraClass} is-${state}" style="--fill:${fill.toFixed(3)}"><i></i></span>`;
 }
 
+const joinLines = (...parts) => parts.filter(Boolean).join('\n');
+
+// Pflegeinfos einer Art als Liste [Bezeichnung, Text]
+function careItems(sp) {
+  return [
+    ['So gießen', joinLines(sp.waterMethod, sp.waterType)],
+    ['Licht', joinLines(sp.light, sp.lightDetail)],
+    ['Temperatur', joinLines(sp.tempIdeal ? `Ideal ${sp.tempIdeal}` : '', Number.isFinite(sp.tempMinC) ? `Nicht unter ${sp.tempMinC} °C` : '')],
+    ['Luftfeuchte', sp.humidity],
+    ['Erde', sp.soil],
+    ['Düngen', joinLines(D.monthsText(sp.fertilizeMonths) || 'Nicht festgelegt', sp.fertilizeDetail)],
+    ['Umtopfen', joinLines(D.monthsText(sp.repotMonths) || 'Nicht festgelegt', sp.repotSigns)],
+    ['Vermehrung', joinLines(sp.propagation, D.monthsText(sp.propagationMonths) ? `Beste Zeit: ${D.monthsText(sp.propagationMonths)}` : '')],
+    ['Giftigkeit', sp.toxicity],
+    ['Probleme', sp.problems],
+    ['Profi-Tipps', sp.notes],
+  ].filter(([, v]) => v);
+}
+
+const careList = (rows) => `<dl class="care">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+
+function healthCard(h) {
+  if (!h) return '';
+  return `<div class="health is-${esc(h.status)}">
+    <p class="health-status"><span class="health-pill">${esc(HEALTH_LABEL[h.status] || h.status)}</span></p>
+    ${h.summary ? `<p class="health-summary">${esc(h.summary)}</p>` : ''}
+    ${h.issues?.length ? `<ul class="issues">${h.issues.map((i) => `<li>
+      <p class="issue-problem">${esc(i.problem)}</p>
+      ${i.cause ? `<p class="issue-line"><span>Ursache</span>${esc(i.cause)}</p>` : ''}
+      ${i.action ? `<p class="issue-line"><span>Tun</span>${esc(i.action)}</p>` : ''}
+    </li>`).join('')}</ul>` : ''}
+    ${h.nextSteps?.length ? `<p class="steps-title">Nächste Schritte</p><ol class="steps">${h.nextSteps.map((st) => `<li>${esc(st)}</li>`).join('')}</ol>` : ''}
+  </div>`;
+}
+
 function emptyState(text, href, label) {
   return `<div class="empty">
     <div class="empty-mark">${icon.pot}</div>
@@ -131,14 +168,18 @@ async function viewHome(urls) {
       <h1 class="display">Pflanzen</h1>
       <p class="hero-date">${esc(D.formatLong(today))}</p>
     </div>
-    ${data.species.length ? `<a class="round-btn" href="#/plant/new" aria-label="Pflanze hinzufügen">${icon.plus}</a>` : ''}
+    ${data.plants.length ? `<a class="round-btn" href="#/plant/scan" aria-label="Pflanze hinzufügen">${icon.plus}</a>` : ''}
   </header>`;
 
-  if (!data.species.length) {
-    return { html: head + emptyState('Leg zuerst eine Pflanzenart an. Dort legst du fest, wie oft sie im Sommer und im Winter gegossen wird.', '/species/new?back=%2F', 'Art anlegen') };
-  }
   if (!data.plants.length) {
-    return { html: head + emptyState('Noch keine Pflanzen eingetragen. Füg deine erste Pflanze hinzu, dann siehst du hier, wann sie Wasser braucht.', '/plant/new', 'Pflanze hinzufügen') };
+    return {
+      html: head + `<div class="empty">
+        <div class="empty-mark">${icon.scan}</div>
+        <p>Mach ein Foto deiner ersten Pflanze. Die KI erkennt die Art und stellt dir einen Pflegeplan zusammen.</p>
+        <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
+        <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
+      </div>`,
+    };
   }
 
   const items = await Promise.all(data.plants.map(async (p) => {
@@ -250,21 +291,24 @@ async function viewPlant(urls, id) {
   const currentInterval = `Jetzt alle ${st.interval} Tage, ${D.isWinter(today) ? 'Winterabstand' : 'Sommerabstand'}`;
 
   const care = [
-    ['Gießen', `Sommer alle ${summer} Tage, Winter alle ${winterDays} Tage${ownSummer || ownWinter ? ' (eigene Werte für diese Pflanze)' : ''}`],
-    ['Düngen', D.monthsText(species?.fertilizeMonths) || 'Nicht festgelegt'],
-    ['Umtopfen', D.monthsText(species?.repotMonths) || 'Nicht festgelegt'],
-    ['Licht', species?.light || ''],
-    ['Erde', species?.soil || ''],
-    ['Hinweise zur Art', species?.notes || ''],
-    ['Notizen', plant.notes || ''],
+    ['Gießen', joinLines(
+      `Sommer alle ${summer} Tage, Winter alle ${winterDays} Tage${ownSummer || ownWinter ? ' (eigene Werte für diese Pflanze)' : ''}`,
+      plant.intervalReason,
+    )],
+    ...careItems(species || {}),
+    ['Notizen', plant.notes],
   ].filter(([, v]) => v);
+
+  const lastCheck = events.find((e) => e.type === 'check' && e.health);
 
   const historyItems = await Promise.all(events.map(async (e) => {
     const thumb = await photoUrl(e.photoId, 'thumb', urls);
-    return `<li class="tl-item">
-      <div class="tl-dot">${icon.dropFilled}</div>
+    const isCheck = e.type === 'check';
+    return `<li class="tl-item ${isCheck ? 'is-check' : ''}">
+      <div class="tl-dot">${isCheck ? icon.pulse : icon.dropFilled}</div>
       <div class="tl-body">
         <p class="tl-date">${esc(D.formatFull(e.date))} <span>${esc(D.relativePast(D.diffDays(e.date, today)))}</span></p>
+        ${isCheck && e.health ? `<p class="tl-note"><strong>Gesundheitscheck: ${esc(HEALTH_LABEL[e.health.status] || '')}.</strong> ${esc(e.health.summary)}</p>` : ''}
         ${e.note ? `<p class="tl-note">${esc(e.note)}</p>` : ''}
         ${thumb ? `<button class="tl-photo" type="button" data-photo="${esc(e.photoId)}" aria-label="Foto vergrößern"><img src="${thumb}" alt="Foto vom ${esc(D.formatFull(e.date))}"></button>` : ''}
       </div>
@@ -277,6 +321,7 @@ async function viewPlant(urls, id) {
     <div class="plant-head">
       <h1 class="display small">${esc(plant.name)}</h1>
       <p class="plant-meta">${esc([species?.name, plant.location].filter(Boolean).join(', '))}</p>
+      ${species?.scientificName ? `<p class="sci">${esc(species.scientificName)}</p>` : ''}
     </div>
     <section class="status-card is-${st.state}">
       <div class="status-top">
@@ -287,9 +332,14 @@ async function viewPlant(urls, id) {
       ${lastLine ? `<p class="status-line muted">${esc(lastLine)}. ${esc(currentInterval)}.</p>` : `<p class="status-line muted">${esc(currentInterval)}.</p>`}
       <button class="btn primary block" type="button" id="water-open">${icon.drop}<span>Gießen eintragen</span></button>
     </section>
+    ${lastCheck ? `<section class="block-sec">
+      <h2 class="sec-title">Gesundheit</h2>
+      <p class="muted small sec-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>
+      ${healthCard(lastCheck.health)}
+    </section>` : ''}
     <section class="block-sec">
       <h2 class="sec-title">Pflege</h2>
-      <dl class="care">${care.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${careList(care)}
       ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art ${esc(species.name)} bearbeiten</a>` : ''}
     </section>
     <section class="block-sec">
@@ -645,7 +695,27 @@ async function viewSpeciesForm(urls, id, params) {
         </select>
       </label>
       <label class="field"><span>Erde <em>optional</em></span><textarea name="soil" rows="2" placeholder="z. B. 2 Teile Zimmerpflanzenerde, 1 Teil Bims">${esc(sp?.soil || '')}</textarea></label>
-      <label class="field"><span>Hinweise <em>optional</em></span><textarea name="notes" rows="3" placeholder="z. B. mag hohe Luftfeuchtigkeit, kalkarmes Wasser">${esc(sp?.notes || '')}</textarea></label>
+      <label class="field"><span>Profi-Tipps und Hinweise <em>optional</em></span><textarea name="notes" rows="3" placeholder="z. B. mag hohe Luftfeuchtigkeit, kalkarmes Wasser">${esc(sp?.notes || '')}</textarea></label>
+      <details class="more">
+        <summary>Weitere Pflegeinfos</summary>
+        <div class="more-fields">
+          <label class="field"><span>Botanischer Name</span><input name="scientificName" value="${esc(sp?.scientificName || '')}" placeholder="z. B. Monstera deliciosa" autocomplete="off"></label>
+          <label class="field"><span>So gießen</span><textarea name="waterMethod" rows="2">${esc(sp?.waterMethod || '')}</textarea></label>
+          <label class="field"><span>Wasser</span><input name="waterType" value="${esc(sp?.waterType || '')}" placeholder="z. B. kalkarm, zimmerwarm"></label>
+          <label class="field"><span>Standort im Detail</span><textarea name="lightDetail" rows="2">${esc(sp?.lightDetail || '')}</textarea></label>
+          <div class="two">
+            <label class="field"><span>Ideale Temperatur</span><input name="tempIdeal" value="${esc(sp?.tempIdeal || '')}" placeholder="18 bis 24 °C"></label>
+            <label class="field"><span>Nicht unter … °C</span><input type="number" inputmode="numeric" name="tempMinC" value="${esc(Number.isFinite(sp?.tempMinC) ? sp.tempMinC : '')}" placeholder="12"></label>
+          </div>
+          <label class="field"><span>Luftfeuchte</span><textarea name="humidity" rows="2">${esc(sp?.humidity || '')}</textarea></label>
+          <label class="field"><span>Dünger und Dosierung</span><textarea name="fertilizeDetail" rows="2">${esc(sp?.fertilizeDetail || '')}</textarea></label>
+          <label class="field"><span>Woran erkenne ich, dass Umtopfen nötig ist?</span><textarea name="repotSigns" rows="2">${esc(sp?.repotSigns || '')}</textarea></label>
+          <label class="field"><span>Vermehrung</span><textarea name="propagation" rows="2">${esc(sp?.propagation || '')}</textarea></label>
+          <fieldset class="field"><legend>Beste Monate für Ableger</legend>${monthChips('propagate', sp?.propagationMonths)}</fieldset>
+          <label class="field"><span>Giftigkeit</span><input name="toxicity" value="${esc(sp?.toxicity || '')}" placeholder="z. B. giftig für Katzen"></label>
+          <label class="field"><span>Typische Probleme</span><textarea name="problems" rows="4">${esc(sp?.problems || '')}</textarea></label>
+        </div>
+      </details>
       <p class="form-error" role="alert"></p>
       <button type="submit" class="btn primary block">Art speichern</button>
       ${id ? `<button type="button" class="btn danger block" id="delete-species">${icon.trash}<span>Art löschen</span></button>` : ''}
@@ -676,7 +746,21 @@ async function viewSpeciesForm(urls, id, params) {
           light: form.light.value,
           soil: form.soil.value.trim(),
           notes: form.notes.value.trim(),
+          scientificName: form.scientificName.value.trim(),
+          waterMethod: form.waterMethod.value.trim(),
+          waterType: form.waterType.value.trim(),
+          lightDetail: form.lightDetail.value.trim(),
+          tempIdeal: form.tempIdeal.value.trim(),
+          tempMinC: form.tempMinC.value.trim() === '' ? null : Math.round(Number(form.tempMinC.value)),
+          humidity: form.humidity.value.trim(),
+          fertilizeDetail: form.fertilizeDetail.value.trim(),
+          repotSigns: form.repotSigns.value.trim(),
+          propagation: form.propagation.value.trim(),
+          propagationMonths: months('propagate'),
+          toxicity: form.toxicity.value.trim(),
+          problems: form.problems.value.trim(),
         };
+        if (!Number.isFinite(record.tempMinC)) record.tempMinC = null;
         try {
           await db.put('species', record);
           requestPersistence();
@@ -702,6 +786,390 @@ async function viewSpeciesForm(urls, id, params) {
           go('/species');
         });
       }
+    },
+  };
+}
+
+// ---------- Ansicht: Einstellungen
+
+async function viewSettings() {
+  const hasKey = AI.hasKey();
+  const model = AI.getModel();
+  const known = AI.MODELS.some((m) => m.id === model);
+
+  const html = `<header class="hero">
+      <div>
+        <h1 class="display">Einstellungen</h1>
+        <p class="hero-date">KI-Erkennung und Datenschutz</p>
+      </div>
+    </header>
+    <section class="block-sec">
+      <h2 class="sec-title">KI-Pflanzenerkennung</h2>
+      <p class="key-state ${hasKey ? 'is-on' : ''}">${hasKey ? 'Ein Schlüssel ist eingetragen.' : 'Noch kein Schlüssel eingetragen.'}</p>
+      <form class="form" id="ai-form" novalidate>
+        <label class="field"><span>${hasKey ? 'Neuer Schlüssel' : 'Schlüssel'} <em>${hasKey ? 'nur ausfüllen, wenn du ihn ändern willst' : ''}</em></span>
+          <input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${hasKey ? '••••••••••••' : 'AIza…'}">
+        </label>
+        <label class="field"><span>Modell</span>
+          <select name="model">
+            ${AI.MODELS.map((m) => `<option value="${esc(m.id)}" ${m.id === model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+            <option value="custom" ${known ? '' : 'selected'}>Anderes Modell</option>
+          </select>
+        </label>
+        <label class="field" id="custom-model" ${known ? 'hidden' : ''}><span>Modellname</span>
+          <input name="customModel" value="${esc(known ? '' : model)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. gemini-3.6-flash">
+        </label>
+        <p class="form-status" role="status"></p>
+        <button type="submit" class="btn primary block">Speichern</button>
+        <button type="button" class="btn ghost block" id="ai-test">Verbindung testen</button>
+        ${hasKey ? `<button type="button" class="btn danger block" id="ai-delete">${icon.trash}<span>Schlüssel löschen</span></button>` : ''}
+      </form>
+    </section>
+    <section class="block-sec">
+      <h2 class="sec-title">So bekommst du einen Schlüssel</h2>
+      <ol class="steps">
+        <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li>
+        <li>Tipp auf „Create API key“ bzw. „API-Schlüssel erstellen“.</li>
+        <li>Kopier den Schlüssel, er beginnt meist mit „AIza“.</li>
+        <li>Füg ihn oben ein und tipp auf „Speichern“, dann auf „Verbindung testen“.</li>
+      </ol>
+      <p class="muted small">Der Schlüssel ist kostenlos. Hinterlege bei Google keine Zahlungsdaten, dann können auch keine Kosten entstehen.</p>
+    </section>
+    <section class="block-sec">
+      <h2 class="sec-title">Datenschutz</h2>
+      <p class="prose">Deine Pflanzen, Fotos und Einträge bleiben auf diesem iPhone. Nur wenn du eine Pflanze per Foto analysierst, wird dieses eine Foto mit deinen Standortangaben an Google Gemini geschickt. Der Schlüssel ist nur auf diesem Gerät gespeichert.</p>
+    </section>`;
+
+  return {
+    html,
+    title: 'Einstellungen',
+    bind() {
+      const form = app.querySelector('#ai-form');
+      const status = form.querySelector('.form-status');
+      const customWrap = app.querySelector('#custom-model');
+      form.model.addEventListener('change', () => { customWrap.hidden = form.model.value !== 'custom'; });
+
+      const saveValues = () => {
+        const newKey = form.key.value.trim();
+        if (newKey) AI.setKey(newKey);
+        const m = form.model.value === 'custom' ? form.customModel.value.trim() : form.model.value;
+        AI.setModel(m || AI.MODELS[0].id);
+        return !!newKey;
+      };
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (form.model.value === 'custom' && !form.customModel.value.trim()) {
+          status.textContent = 'Trag einen Modellnamen ein oder wähl ein Modell aus der Liste.';
+          return;
+        }
+        const keyChanged = saveValues();
+        toast(keyChanged ? 'Schlüssel gespeichert' : 'Einstellungen gespeichert');
+        render();
+      });
+
+      app.querySelector('#ai-test').addEventListener('click', async (e) => {
+        saveValues();
+        form.key.value = '';
+        if (!AI.hasKey()) { status.textContent = 'Trag zuerst einen Schlüssel ein.'; return; }
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        status.textContent = 'Verbindung wird getestet …';
+        try {
+          await AI.testConnection();
+          status.textContent = 'Verbindung klappt. Die KI ist bereit.';
+          status.classList.add('ok');
+          app.querySelector('.key-state').textContent = 'Ein Schlüssel ist eingetragen.';
+          app.querySelector('.key-state').classList.add('is-on');
+        } catch (ex) {
+          status.classList.remove('ok');
+          status.textContent = ex.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      const del = app.querySelector('#ai-delete');
+      if (del) {
+        del.addEventListener('click', async () => {
+          const ok = await confirmBox('KI-Schlüssel von diesem Gerät löschen? Die Erkennung per Foto funktioniert dann erst wieder mit neuem Schlüssel.', 'Schlüssel löschen');
+          if (!ok) return;
+          AI.setKey('');
+          toast('Schlüssel gelöscht');
+          render();
+        });
+      }
+    },
+  };
+}
+
+// ---------- Ansicht: Pflanze per Foto hinzufügen
+
+const CONTEXT_QUESTIONS = [
+  ['windowDir', 'Fensterrichtung', [['Nord', 'Norden'], ['Ost', 'Osten'], ['Süd', 'Süden'], ['West', 'Westen']]],
+  ['distance', 'Abstand zum Fenster', [['Direkt am Fenster', 'direkt am Fenster'], ['1 bis 2 m', '1 bis 2 m vom Fenster entfernt'], ['Weiter weg', 'mehr als 2 m vom Fenster entfernt']]],
+  ['potSize', 'Topfgröße', [['Klein, bis 12 cm', 'klein, bis 12 cm Durchmesser'], ['Mittel, 12 bis 20 cm', 'mittel, 12 bis 20 cm Durchmesser'], ['Groß, 20 bis 30 cm', 'groß, 20 bis 30 cm Durchmesser'], ['Sehr groß', 'sehr groß, über 30 cm Durchmesser']]],
+  ['potMaterial', 'Topf', [['Plastik', 'Plastik'], ['Ton', 'Ton oder Terrakotta, unglasiert'], ['Keramik', 'Keramik, glasiert'], ['Selbstbewässerung', 'Selbstbewässerungstopf mit Wasserreservoir']]],
+  ['heating', 'Heizung', [['In der Nähe', 'steht nah an einer Heizung'], ['Nicht in der Nähe', 'steht nicht nah an einer Heizung']]],
+];
+
+function findSpeciesMatch(list, idn) {
+  const norm = (x) => (x || '').trim().toLowerCase();
+  const sci = norm(idn.scientificName);
+  const common = norm(idn.commonName);
+  return list.find((s) => (sci && norm(s.scientificName) === sci) || (common && norm(s.name) === common) || (sci && norm(s.name) === sci)) || null;
+}
+
+function speciesFromResult(result) {
+  const c = result.care;
+  const idn = result.identification;
+  return {
+    name: idn.commonName || idn.scientificName || 'Unbekannte Pflanze',
+    scientificName: idn.scientificName,
+    waterSummer: c.waterSummer,
+    waterWinter: c.waterWinter,
+    waterMethod: c.waterMethod,
+    waterType: c.waterType,
+    light: c.light,
+    lightDetail: c.lightDetail,
+    tempMinC: c.tempMinC,
+    tempIdeal: c.tempIdeal,
+    humidity: c.humidity,
+    soil: c.soil,
+    fertilizeMonths: c.fertilizeMonths,
+    fertilizeDetail: c.fertilizeDetail,
+    repotMonths: c.repotMonths,
+    repotSigns: c.repotSigns,
+    propagation: c.propagation,
+    propagationMonths: c.propagationMonths,
+    toxicity: c.toxicity,
+    problems: c.problems.map((p) => `${p.problem}: ${p.solution}`).join('\n'),
+    notes: c.tips,
+    source: 'ki',
+    updatedAt: Date.now(),
+  };
+}
+
+async function viewScan() {
+  if (!AI.hasKey()) {
+    return {
+      html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + `<div class="empty">
+        <div class="empty-mark">${icon.scan}</div>
+        <p>Für die Erkennung per Foto braucht die App einen kostenlosen KI-Schlüssel von Google. Das Einrichten dauert etwa zwei Minuten.</p>
+        <a class="btn primary" href="#/settings">KI einrichten</a>
+        <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
+      </div>`,
+      title: 'Neue Pflanze',
+    };
+  }
+  const [speciesList, plants] = await Promise.all([db.all('species'), db.all('plants')]);
+  const locations = [...new Set(plants.map((p) => p.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+
+  return {
+    html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + '<div id="scan" class="scan"></div>',
+    title: 'Neue Pflanze',
+    bind() {
+      const root = app.querySelector('#scan');
+      const state = { blobs: null, previewUrl: null, context: {}, result: null, error: '' };
+      const cleanup = () => { if (state.previewUrl) URL.revokeObjectURL(state.previewUrl); };
+      window.addEventListener('hashchange', cleanup, { once: true });
+
+      const showCapture = () => {
+        root.innerHTML = `
+          <div class="scan-frame ${state.previewUrl ? 'has-photo' : ''}">
+            ${state.previewUrl ? `<img src="${state.previewUrl}" alt="Dein Foto">` : `<div class="scan-hint">${icon.camera}<p>Fotografier die ganze Pflanze mit Topf, bei Tageslicht und möglichst scharf.</p></div>`}
+          </div>
+          <div class="scan-buttons">
+            <label class="btn ${state.previewUrl ? 'ghost' : 'primary'}" for="scan-cam">${icon.camera}<span>${state.previewUrl ? 'Neu aufnehmen' : 'Foto aufnehmen'}</span></label>
+            <label class="btn ghost" for="scan-lib">${icon.image}<span>Aus Fotos</span></label>
+            <input type="file" accept="image/*" capture="environment" id="scan-cam" class="visually-hidden">
+            <input type="file" accept="image/*" id="scan-lib" class="visually-hidden">
+          </div>
+          <p class="photo-status" role="status"></p>
+          <section class="questions">
+            <h2 class="sec-title">Wo steht die Pflanze?</h2>
+            <p class="muted small">Damit passt die KI die Gießabstände an deinen Platz an. Alles ist freiwillig.</p>
+            ${CONTEXT_QUESTIONS.map(([key, label, opts]) => `<fieldset class="seg-group">
+              <legend>${esc(label)}</legend>
+              <div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-q="${key}" data-v="${esc(val)}" aria-pressed="${state.context[key] === val}">${esc(lab)}</button>`).join('')}</div>
+            </fieldset>`).join('')}
+          </section>
+          <p class="form-error" role="alert">${esc(state.error)}</p>
+          <button type="button" class="btn primary block" id="analyze" ${state.blobs ? '' : 'disabled'}>${icon.scan}<span>Pflanze analysieren</span></button>
+          <a class="text-link center" href="#/plant/new">Ohne KI von Hand anlegen</a>`;
+
+        const status = root.querySelector('.photo-status');
+        root.querySelectorAll('input[type="file"]').forEach((input) => input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          status.textContent = 'Foto wird vorbereitet …';
+          try {
+            const blobs = await processPhoto(file);
+            cleanup();
+            state.blobs = blobs;
+            state.previewUrl = URL.createObjectURL(blobs.full);
+            state.error = '';
+            showCapture();
+          } catch (ex) {
+            status.textContent = ex.message;
+          }
+        }));
+        root.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+          const { q, v } = b.dataset;
+          state.context[q] = state.context[q] === v ? undefined : v;
+          root.querySelectorAll(`.seg-btn[data-q="${q}"]`).forEach((x) => x.setAttribute('aria-pressed', String(state.context[q] === x.dataset.v)));
+        }));
+        root.querySelector('#analyze').addEventListener('click', () => analyze(null));
+      };
+
+      const showLoading = (forced) => {
+        root.innerHTML = `<div class="scan-frame has-photo is-scanning">
+            <img src="${state.previewUrl}" alt="">
+            <span class="scan-line" aria-hidden="true"></span>
+          </div>
+          <div class="loading-text" role="status">
+            <p class="status-big">${forced ? `Pflegeplan für ${esc(forced.commonName)} wird erstellt …` : 'Die KI schaut sich deine Pflanze an …'}</p>
+            <p class="muted">Das dauert meist 10 bis 30 Sekunden.</p>
+          </div>`;
+      };
+
+      const analyze = async (forced) => {
+        showLoading(forced);
+        window.scrollTo(0, 0);
+        try {
+          state.result = await AI.analyzePlant(state.blobs.full, state.context, forced);
+          state.error = '';
+          showReview();
+        } catch (ex) {
+          state.error = ex.message;
+          if (state.result && forced) showReview(ex.message);
+          else showCapture();
+        }
+        window.scrollTo(0, 0);
+      };
+
+      const showReview = (errorText = '') => {
+        const r = state.result;
+        const idn = r.identification;
+        if (!idn.isPlant) {
+          root.innerHTML = `<div class="scan-frame has-photo"><img src="${state.previewUrl}" alt=""></div>
+            <div class="empty compact"><p>Auf dem Foto ist keine Pflanze zu erkennen. Versuch es mit einem anderen Foto.</p>
+            <button type="button" class="btn primary" id="retry">${icon.camera}<span>Anderes Foto</span></button></div>`;
+          root.querySelector('#retry').addEventListener('click', () => { state.result = null; showCapture(); });
+          return;
+        }
+        const c = r.care;
+        const match = findSpeciesMatch(speciesList, idn);
+        const conf = AI.confidenceLabel(idn.confidence);
+        const preview = { ...speciesFromResult(r) };
+        const today = D.todayISO();
+
+        root.innerHTML = `
+          <section class="id-card">
+            <img src="${state.previewUrl}" alt="">
+            <div>
+              <p class="id-name">${esc(idn.commonName || idn.scientificName)}</p>
+              ${idn.scientificName && idn.commonName ? `<p class="sci">${esc(idn.scientificName)}</p>` : ''}
+              <p class="conf is-${conf === 'unsicher' ? 'low' : conf === 'ziemlich sicher' ? 'mid' : 'high'}">KI ist ${esc(conf)}</p>
+            </div>
+          </section>
+          ${errorText ? `<p class="form-error" role="alert">${esc(errorText)}</p>` : ''}
+          ${idn.alternatives.length ? `<div class="alts">
+            <p class="muted small">Doch eine andere Art? Tipp sie an, dann wird der Pflegeplan neu erstellt.</p>
+            <div class="seg">${idn.alternatives.map((a, i) => `<button type="button" class="seg-btn" data-alt="${i}">${esc(a.commonName || a.scientificName)}</button>`).join('')}</div>
+          </div>` : ''}
+
+          <section class="block-sec">
+            <h2 class="sec-title">Gesundheit</h2>
+            ${healthCard(r.health)}
+          </section>
+
+          <form id="scan-save" class="form" novalidate>
+            <section class="block-sec plan">
+              <h2 class="sec-title">Gießplan für diese Pflanze</h2>
+              <div class="two">
+                <label class="field"><span>Sommer, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="plantSummer" value="${c.plantSummer}"></label>
+                <label class="field"><span>Winter, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="plantWinter" value="${c.plantWinter}"></label>
+              </div>
+              ${c.intervalReason ? `<p class="reason">${esc(c.intervalReason)}</p>` : ''}
+              <p class="muted small">Typisch für die Art: Sommer alle ${c.waterSummer} Tage, Winter alle ${c.waterWinter} Tage.</p>
+            </section>
+
+            <details class="more">
+              <summary>Komplettes Pflegeprofil ansehen</summary>
+              ${careList(careItems(preview))}
+              <p class="muted small">Du kannst alles später unter „Arten“ ändern.</p>
+            </details>
+
+            ${match ? `<div class="match">
+              <p>Du hast die Art <strong>${esc(match.name)}</strong> schon angelegt. Die neue Pflanze wird ihr zugeordnet.</p>
+              <label class="check"><input type="checkbox" name="overwrite"><span>Pflegewerte der Art mit dieser Analyse aktualisieren</span></label>
+            </div>` : ''}
+
+            <label class="field"><span>Name</span><input name="name" value="${esc(idn.commonName || idn.scientificName)}" autocomplete="off" required></label>
+            <label class="field"><span>Standort <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer, Fenster Süd" autocomplete="off"></label>
+            <datalist id="scan-locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
+            <label class="field"><span>Zuletzt gegossen <em>optional</em></span><input type="date" name="lastWatered" max="${today}"><small>Leer lassen, wenn du es nicht weißt. Dann steht die Pflanze unter „Heute gießen“.</small></label>
+            <p class="form-error" role="alert"></p>
+            <button type="submit" class="btn primary block">Pflanze speichern</button>
+            <button type="button" class="btn ghost block" id="new-photo">${icon.camera}<span>Neues Foto</span></button>
+          </form>`;
+
+        root.querySelectorAll('[data-alt]').forEach((b) => b.addEventListener('click', () => analyze(idn.alternatives[Number(b.dataset.alt)])));
+        root.querySelector('#new-photo').addEventListener('click', () => { state.result = null; showCapture(); window.scrollTo(0, 0); });
+
+        const form = root.querySelector('#scan-save');
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const err = form.querySelectorAll('.form-error');
+          const errEl = err[err.length - 1];
+          const name = form.name.value.trim();
+          const pSummer = num(form.plantSummer.value);
+          const pWinter = num(form.plantWinter.value);
+          if (!name) { errEl.textContent = 'Gib der Pflanze einen Namen.'; form.name.focus(); return; }
+          if (!pSummer || !pWinter || pSummer > 365 || pWinter > 365) { errEl.textContent = 'Trag für Sommer und Winter eine Zahl zwischen 1 und 365 Tagen ein.'; return; }
+          if (form.lastWatered.value && form.lastWatered.value > today) { errEl.textContent = 'Das Datum „Zuletzt gegossen“ darf nicht in der Zukunft liegen.'; return; }
+          const submit = form.querySelector('[type="submit"]');
+          submit.disabled = true;
+          try {
+            const profile = speciesFromResult(r);
+            let species;
+            if (match) {
+              species = form.overwrite?.checked ? { ...match, ...profile, name: match.name } : match;
+              if (form.overwrite?.checked) await db.put('species', species);
+            } else {
+              species = { id: uid(), createdAt: Date.now(), ...profile };
+              await db.put('species', species);
+            }
+            const plant = {
+              id: uid(),
+              createdAt: Date.now(),
+              name,
+              speciesId: species.id,
+              location: form.location.value.trim(),
+              photoId: await savePhoto(state.blobs),
+              customSummer: pSummer !== num(species.waterSummer) ? pSummer : null,
+              customWinter: pWinter !== num(species.waterWinter) ? pWinter : null,
+              intervalReason: c.intervalReason,
+              context: { ...state.context },
+              notes: '',
+            };
+            await db.put('plants', plant);
+            await db.put('events', { id: uid(), plantId: plant.id, type: 'check', date: today, health: r.health, note: '', photoId: null, createdAt: Date.now() });
+            if (form.lastWatered.value) {
+              await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date: form.lastWatered.value, note: '', photoId: null, createdAt: Date.now() - 1 });
+            }
+            requestPersistence();
+            toast(`${plant.name} hinzugefügt`);
+            go(`/plant/${plant.id}`);
+          } catch (ex) {
+            errEl.textContent = `Speichern fehlgeschlagen: ${ex.message}`;
+            submit.disabled = false;
+          }
+        });
+      };
+
+      showCapture();
     },
   };
 }
@@ -756,11 +1224,13 @@ function toast(text, action) {
 const routes = [
   [/^\/$/, viewHome, 'home'],
   [/^\/plant\/new$/, (u, p, path) => viewPlantForm(u, null, p, path), null],
+  [/^\/plant\/scan$/, (u) => viewScan(u), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
   [/^\/plant\/([^/]+)$/, (u, id) => viewPlant(u, id), null],
   [/^\/species$/, viewSpeciesList, 'species'],
   [/^\/species\/new$/, (u, p) => viewSpeciesForm(u, null, p), null],
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
+  [/^\/settings$/, viewSettings, 'settings'],
 ];
 
 let renderToken = 0;
@@ -810,12 +1280,13 @@ document.addEventListener('visibilitychange', () => {
   // aber nie in einem Formular (die Kamera-App würde sonst Eingaben löschen).
   if (document.visibilityState !== 'visible' || sheet.open || confirmDlg.open) return;
   const path = (location.hash.slice(1) || '/').split('?')[0];
-  if (path === '/' || path === '/species' || (/^\/plant\/[^/]+$/.test(path) && path !== '/plant/new')) render();
+  if (path === '/' || path === '/species' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan'].includes(path))) render();
 });
 
 tabbar.innerHTML = `
   <a href="#/" data-tab="home">${icon.pot}<span>Pflanzen</span></a>
-  <a href="#/species" data-tab="species">${icon.leaf}<span>Arten</span></a>`;
+  <a href="#/species" data-tab="species">${icon.leaf}<span>Arten</span></a>
+  <a href="#/settings" data-tab="settings">${icon.gear}<span>Einstellungen</span></a>`;
 
 render();
 

@@ -15,4 +15,8 @@ export const icon = {
   edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="6.6"/>'),
+  scan: svg('<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8.5 15.5c0-4 2.5-6.5 7-7-.5 4.5-3 7-7 7zM8.5 15.5l3.5-3.5"/>'),
+  pulse: svg('<path d="M3 12h4l2-5 4 10 2-5h6"/>'),
+  image: svg('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>'),
 };

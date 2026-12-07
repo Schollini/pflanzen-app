@@ -2,7 +2,11 @@
 
 Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
 
-## Was die App kann (Phase 1)
+## Was die App kann
+
+**Pflanze per Foto hinzufügen (Phase 2):** Foto machen, ein paar Fragen zum Standort beantworten, und die KI (Google Gemini) erkennt die Art, erstellt ein komplettes Pflegeprofil mit an den Standort angepassten Gießabständen und macht einen Gesundheitscheck. Den kostenlosen Schlüssel trägst du unter „Einstellungen“ ein. Er bleibt auf dem Gerät.
+
+**Grundfunktionen (Phase 1):**
 
 - Pflanzenarten anlegen, mit Gießabstand für Sommer (April bis September) und Winter (Oktober bis März), Dünge- und Umtopfmonaten, Licht, Erde und Hinweisen
 - Pflanzen anlegen, mit Art, Standort, Foto und optional eigenen Gießabständen
@@ -10,7 +14,7 @@ Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
 - Startseite mit „Heute gießen“, „In den nächsten Tagen“ und „Später“
 - Verlauf pro Pflanze mit allen Fotos
 
-Alle Daten und Fotos bleiben auf dem Gerät. Es gibt keinen Server und keine laufenden Kosten.
+Alle Daten und Fotos bleiben auf dem Gerät. Nur bei der Analyse wird das eine Foto an Google Gemini geschickt. Es gibt keinen eigenen Server und keine laufenden Kosten.
 
 ## Aufs iPhone holen
 
@@ -30,8 +34,8 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 ## Geplante Phasen
 
 1. Grundversion ✓
-2. Kalender-Erinnerungen und Datensicherung
-3. Push-Benachrichtigungen
-4. KI-Foto-Check
-5. Pflegekalender: Düngen, Umtopfen, Ableger
+2. KI-Erkennung mit Pflegeprofil und Gesundheitscheck ✓
+3. Kalender-Erinnerungen und Datensicherung
+4. Push-Benachrichtigungen
+5. Pflegekalender: Düngen, Umtopfen, Ableger, KI-Check bei jedem Gieß-Foto
 6. Feinschliff
