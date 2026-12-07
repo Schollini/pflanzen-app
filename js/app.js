@@ -876,8 +876,10 @@ async function viewSettings() {
         btn.disabled = true;
         status.textContent = 'Verbindung wird getestet …';
         try {
-          await AI.testConnection();
-          status.textContent = 'Verbindung klappt. Die KI ist bereit.';
+          const t = await AI.testConnection();
+          status.textContent = t.fallbackFrom
+            ? `${AI.modelName(t.fallbackFrom)} ist gerade nicht erreichbar. ${AI.modelName(t.model)} funktioniert und wird bei Bedarf automatisch verwendet.`
+            : 'Verbindung klappt. Die KI ist bereit.';
           status.classList.add('ok');
           app.querySelector('.key-state').textContent = 'Ein Schlüssel ist eingetragen.';
           app.querySelector('.key-state').classList.add('is-on');
@@ -1040,6 +1042,7 @@ async function viewScan() {
           state.result = await AI.analyzePlant(state.blobs.full, state.context, forced);
           state.error = '';
           showReview();
+          if (state.result.fallbackFrom) toast(`${AI.modelName(state.result.fallbackFrom)} war nicht erreichbar, ${AI.modelName(state.result.usedModel)} hat übernommen.`);
         } catch (ex) {
           state.error = ex.message;
           if (state.result && forced) showReview(ex.message);

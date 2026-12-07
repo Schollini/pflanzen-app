@@ -6,10 +6,11 @@ const MODEL_STORE = 'pflanzen.geminiModel';
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
 export const MODELS = [
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (empfohlen)' },
-  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (empfohlen)' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (neuer, öfter überlastet)' },
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (schneller, einfacher)' },
 ];
+export const modelName = (id) => (MODELS.find((m) => m.id === id)?.label || id).replace(/\s*\(.*\)$/, '');
 export const LIGHT_OPTIONS = ['Sonnig', 'Hell, ohne direkte Sonne', 'Halbschatten', 'Schatten'];
 
 const store = {
@@ -147,12 +148,12 @@ function buildPrompt(context, forcedSpecies) {
   return lines.join('\n');
 }
 
-async function call(body, signal) {
+async function call(body, signal, model = getModel()) {
   const key = getKey();
   if (!key) throw new AiError('Es ist noch kein KI-Schlüssel eingetragen. Du findest die Einstellung unter „Einstellungen“.');
   let res;
   try {
-    res = await fetch(`${ENDPOINT}${encodeURIComponent(getModel())}:generateContent`, {
+    res = await fetch(`${ENDPOINT}${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(body),
@@ -166,7 +167,8 @@ async function call(body, signal) {
   try { data = await res.json(); } catch { /* leere Antwort */ }
   if (!res.ok) {
     const msg = data?.error?.message || '';
-    const err = new AiError(explainError(res.status, msg));
+    const friendly = explainError(res.status, msg, model);
+    const err = new AiError(msg ? `${friendly}\nGoogle meldet: ${msg.slice(0, 220)}` : friendly);
     err.status = res.status;
     err.raw = msg;
     throw err;
@@ -174,11 +176,11 @@ async function call(body, signal) {
   return data;
 }
 
-function explainError(status, msg) {
+function explainError(status, msg, model) {
   const m = msg.toLowerCase();
   if (m.includes('api key not valid') || m.includes('api_key_invalid') || status === 401) return 'Der KI-Schlüssel ist ungültig. Prüf ihn unter „Einstellungen“.';
   if (status === 429) return 'Das kostenlose Kontingent ist gerade aufgebraucht. Versuch es in ein paar Minuten wieder oder wähl unter „Einstellungen“ ein anderes Modell.';
-  if (status === 404) return `Das Modell „${getModel()}“ ist nicht verfügbar. Wähl unter „Einstellungen“ ein anderes Modell.`;
+  if (status === 404) return `Das Modell „${model}“ ist nicht verfügbar. Wähl unter „Einstellungen“ ein anderes Modell.`;
   if (status === 403 && m.includes('location')) return 'Die KI ist von deinem Standort aus gerade nicht erreichbar.';
   if (status === 403) return 'Der KI-Schlüssel hat keine Berechtigung. Erstell unter aistudio.google.com einen neuen Schlüssel.';
   if (status >= 500) return 'Bei Google gibt es gerade eine Störung. Versuch es gleich noch einmal.';
@@ -274,6 +276,41 @@ function normalize(raw) {
   };
 }
 
+// ---------- Wiederholen und auf andere Modelle ausweichen
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => { clearTimeout(t); reject(new AiError('Die KI hat zu lange gebraucht. Versuch es noch einmal.')); }, { once: true });
+  });
+}
+
+const retryable = (ex) => ex instanceof AiError && (ex.status >= 500 || ex.status === 429 || ex.status === 404);
+
+// Versucht das gewählte Modell (bei Serverfehler zweimal), danach die anderen Modelle.
+async function withFallback(run, signal) {
+  const first = getModel();
+  const order = [first, ...MODELS.map((m) => m.id).filter((id) => id !== first)];
+  let lastErr;
+  for (const model of order) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const data = await run(model);
+        return { data, model, fallback: model !== first, requested: first };
+      } catch (ex) {
+        lastErr = ex;
+        if (!retryable(ex)) throw ex;
+        if (ex.status === 404 || ex.status === 429) break;
+        if (attempt === 0) await sleep(2500, signal);
+      }
+    }
+  }
+  if (lastErr instanceof AiError && order.length > 1) {
+    lastErr.message = `Keines der KI-Modelle hat geantwortet. ${lastErr.message}`;
+  }
+  throw lastErr;
+}
+
 // ---------- Öffentliche Funktionen
 
 export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null) {
@@ -281,24 +318,29 @@ export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null
   const prompt = buildPrompt(context, forcedSpecies);
   const parts = [{ inline_data: { mime_type: 'image/jpeg', data: data64 } }, { text: prompt }];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90000);
-  try {
-    let data;
+  const timer = setTimeout(() => controller.abort(), 150000);
+  const runModel = async (model) => {
     try {
-      data = await call({
+      return await call({
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SCHEMA, temperature: 0.4 },
-      }, controller.signal);
+      }, controller.signal, model);
     } catch (ex) {
       // Falls das Modell das Schema-Feld nicht kennt: Schema als Text mitgeben.
       if (!(ex instanceof AiError) || ex.status !== 400) throw ex;
-      const withSchema = [...parts.slice(0, 1), { text: `${prompt}\n\nAntworte nur mit JSON nach diesem Schema:\n${JSON.stringify(SCHEMA)}` }];
-      data = await call({
+      const withSchema = [parts[0], { text: `${prompt}\n\nAntworte nur mit JSON nach diesem Schema:\n${JSON.stringify(SCHEMA)}` }];
+      return call({
         contents: [{ role: 'user', parts: withSchema }],
         generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
-      }, controller.signal);
+      }, controller.signal, model);
     }
-    return normalize(parseJson(textOf(data)));
+  };
+  try {
+    const { data, model, fallback, requested } = await withFallback(runModel, controller.signal);
+    const result = normalize(parseJson(textOf(data)));
+    result.usedModel = model;
+    result.fallbackFrom = fallback ? requested : null;
+    return result;
   } finally {
     clearTimeout(timer);
   }
@@ -306,11 +348,14 @@ export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null
 
 export async function testConnection() {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000);
+  const timer = setTimeout(() => controller.abort(), 60000);
   try {
-    const data = await call({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit dem Wort: bereit' }] }] }, controller.signal);
-    textOf(data);
-    return true;
+    const out = await withFallback(
+      (model) => call({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit dem Wort: bereit' }] }] }, controller.signal, model),
+      controller.signal,
+    );
+    textOf(out.data);
+    return { model: out.model, fallbackFrom: out.fallback ? out.requested : null };
   } finally {
     clearTimeout(timer);
   }

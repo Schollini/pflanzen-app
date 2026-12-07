@@ -384,7 +384,7 @@ select {
 textarea { resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--moss); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.form-error { color: var(--alarm); margin: 0; font-weight: 500; min-height: 0; }
+.form-error { color: var(--alarm); margin: 0; font-weight: 500; min-height: 0; white-space: pre-line; }
 .form-error:empty { display: none; }
 .form .btn.danger { margin-top: -6px; }
 
@@ -622,7 +622,7 @@ dialog::backdrop { background: rgba(24, 34, 28, .36); }
 
 .key-state { margin: 0 0 14px; padding-left: 12px; border-left: 3px solid var(--line); color: var(--ink-2); }
 .key-state.is-on { border-left-color: var(--moss); color: var(--moss); font-weight: 600; }
-.form-status { margin: 0; color: var(--ink-2); font-weight: 500; }
+.form-status { margin: 0; color: var(--ink-2); font-weight: 500; white-space: pre-line; }
 .form-status:empty { display: none; }
 .form-status.ok { color: var(--moss); }
 .steps a { color: var(--moss); font-weight: 600; }
