@@ -10,8 +10,9 @@ import { viewRound } from './round.js';
 import * as Cut from './cuttings.js';
 import { askPanelHtml, bindAskPanel } from './ask.js';
 import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
+import { viewStats, computeStats, statsCard } from './stats.js';
 
-export const APP_VERSION = '0.11.0';
+export const APP_VERSION = '1.0.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -358,6 +359,7 @@ async function viewHome(urls) {
     + roundBtn
     + tools
     + groupsHtml
+    + statsCard(computeStats(data, today))
     + `<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>`;
 
   return {
@@ -1884,6 +1886,7 @@ const routes = [
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
   [/^\/settings$/, viewSettings, 'settings'],
   [/^\/round$/, (u) => viewRound(u), null],
+  [/^\/stats$/, viewStats, null],
 ];
 
 let renderToken = 0;
@@ -2006,5 +2009,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 export {
   app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
   shortText, joinLines, careRows, careAccordion, healthCard, toast, confirmBox, openCareSheet, bindPhotoPicker, photoPicker,
-  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet,
+  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet, intervalFor,
 };
