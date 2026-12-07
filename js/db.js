@@ -1,6 +1,6 @@
 // Speicher auf dem Gerät (IndexedDB). Nichts davon verlässt das Handy.
 const DB_NAME = 'pflanzen-app';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise;
 
@@ -17,6 +17,8 @@ function open() {
         ev.createIndex('plantId', 'plantId');
       }
       if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+      // Version 2: Listen wie Wunschliste und Einkaufsliste
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

@@ -48,9 +48,14 @@ function cards() {
       text: 'Unter Pflege, Gesundheit, Verlauf und Fragen findest du alles zu einer Pflanze. Über „Pflege“ trägst du Düngen, Umtopfen und Schädlinge ein, die KI zieht daraus Schlüsse.',
     },
     {
+      art: `<div class="tour-icon">${icon.calendar}</div>`,
+      title: 'Plan und Entdecken',
+      text: 'Unter „Plan“ siehst du, was in den nächsten 14 Tagen ansteht. Unter „Entdecken“ schlägt dir die KI Pflanzen für deine Räume vor, dazu gibt es Wunschliste und Einkaufsliste.',
+    },
+    {
       art: `<div class="tour-icon">${icon.gear}</div>`,
       title: 'Einstellungen',
-      text: 'Hier richtest du die Gieß-Erinnerung im Kalender ein, wählst Hell oder Dunkel und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
+      text: 'Hier richtest du die Gieß-Erinnerung im Kalender ein, wählst Hell oder Dunkel, verwaltest deine Arten und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
     },
   ];
 }

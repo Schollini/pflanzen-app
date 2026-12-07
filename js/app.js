@@ -12,8 +12,10 @@ import { askPanelHtml, bindAskPanel } from './ask.js';
 import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
 import { startTour, tourDone } from './tour.js';
+import { viewPlan } from './plan.js';
+import { viewDiscover } from './discover.js';
 
-export const APP_VERSION = '1.3.1';
+export const APP_VERSION = '1.4.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1107,6 +1109,12 @@ async function viewPlantForm(urls, id, params, path) {
           }
           if (plant.photoId) await db.del('photos', plant.photoId);
           await db.del('plants', plant.id);
+          const rest = (await db.all('plants')).filter((x) => x.speciesId === plant.speciesId);
+          const sp = await db.get('species', plant.speciesId);
+          if (sp && !rest.length) {
+            const alsoSpecies = await confirmBox(`Die Art ${sp.name} wird jetzt von keiner Pflanze mehr genutzt. Auch löschen?`, 'Art löschen');
+            if (alsoSpecies) await db.del('species', sp.id);
+          }
           toast(`${plant.name} gelöscht`);
           go('/');
         });
@@ -1117,38 +1125,66 @@ async function viewPlantForm(urls, id, params, path) {
 
 // ---------- Ansicht: Arten
 
-async function viewSpeciesList() {
-  const { species, plants } = await loadAll();
-  const counts = new Map();
-  plants.forEach((p) => counts.set(p.speciesId, (counts.get(p.speciesId) || 0) + 1));
+async function viewSpeciesList(urls) {
+  const { species, plants, eventsByPlant } = await loadAll();
+  const byS = new Map();
+  plants.forEach((p) => { if (!byS.has(p.speciesId)) byS.set(p.speciesId, []); byS.get(p.speciesId).push(p); });
+  const unused = species.filter((sp) => !byS.has(sp.id));
 
-  const head = `<header class="hero">
-    <div>
-      <h1 class="display">Arten</h1>
-      <p class="hero-date">Hier legst du fest, wie oft jede Art gegossen wird.</p>
-    </div>
-    ${species.length ? `<a class="round-btn" href="#/species/new" aria-label="Art anlegen">${icon.plus}</a>` : ''}
-  </header>`;
-
+  const head = topBar({ backTo: '/settings', backLabel: 'Einstellungen', title: 'Arten', action: `<a class="bar-link" href="#/species/new">Neu</a>` });
   if (!species.length) {
-    return { html: head + emptyState('Noch keine Pflanzenarten. Leg eine Art an, z. B. „Monstera“, mit ihren Gießabständen für Sommer und Winter.', '/species/new', 'Art anlegen') };
+    return { html: head + emptyState('Noch keine Arten. Sie entstehen automatisch, wenn du eine Pflanze per Foto hinzufügst.', '/species/new', 'Art von Hand anlegen'), title: 'Arten' };
   }
 
-  const html = head + `<ul class="rows species-rows">${species.map((s) => {
-    const n = counts.get(s.id) || 0;
-    return `<li class="row"><a class="row-link" href="#/species/${esc(s.id)}/edit">
-      <span class="thumb thumb-leaf">${icon.leaf}</span>
-      <span class="row-text">
-        <span class="row-name">${esc(s.name)}</span>
-        <span class="row-meta">Sommer alle ${esc(s.waterSummer)} Tage, Winter alle ${esc(s.waterWinter)} Tage</span>
-        <span class="row-meta">${n ? plural(n, 'Pflanze', 'Pflanzen') : 'Noch keine Pflanze'}</span>
-      </span>
-      <span class="row-chevron">${icon.chevron}</span>
-    </a></li>`;
-  }).join('')}</ul>
-  <p class="hint-small">Deine Daten bleiben auf diesem Gerät.</p>`;
+  const cards = await Promise.all(species.map(async (sp) => {
+    const ps = byS.get(sp.id) || [];
+    const cover = ps.map((p) => coverPhotoId(p, eventsByPlant.get(p.id))).find(Boolean);
+    const img = await photoUrl(cover, 'thumb', urls);
+    const sh = sp.short || {};
+    const facts = [
+      [icon.drop, num(sp.waterSummer) === num(sp.waterWinter) ? `Alle ${sp.waterSummer} Tage` : `Alle ${sp.waterSummer} / ${sp.waterWinter} Tage`],
+      [icon.sun, sh.light || shortText(sp.light)],
+      [icon.alert, sh.toxicity || shortText(sp.toxicity)],
+    ].filter(([, t]) => t);
+    return `<article class="sp-card ${ps.length ? '' : 'is-unused'}">
+      <a class="sp-main" href="#/species/${esc(sp.id)}/edit">
+        <span class="sp-img">${img ? `<img src="${img}" alt="">` : icon.leaf}</span>
+        <span class="sp-text"><span class="sp-name">${esc(sp.name)}</span>${sp.scientificName ? `<span class="sci">${esc(sp.scientificName)}</span>` : ''}</span>
+        <span class="row-chevron">${icon.chevron}</span>
+      </a>
+      <div class="sp-facts">${facts.map(([ic, t]) => `<span>${ic}${esc(t)}</span>`).join('')}</div>
+      <div class="sp-foot">
+        ${ps.length
+          ? `<span class="muted small">${esc(nameList(ps.map((p) => p.name), 3))}</span>`
+          : `<span class="muted small">Keine Pflanze</span><button type="button" class="link-btn danger-link small" data-del-species="${esc(sp.id)}">Löschen</button>`}
+      </div>
+    </article>`;
+  }));
 
-  return { html };
+  const html = head
+    + `<p class="muted small sec-note sp-intro">Steckbriefe deiner Arten. Antippen zum Bearbeiten.</p>`
+    + (unused.length > 1 ? `<button type="button" class="btn ghost block" id="del-unused">${icon.trash}<span>${unused.length} unbenutzte Arten löschen</span></button>` : '')
+    + `<div class="sp-list">${cards.join('')}</div>`;
+
+  return {
+    html,
+    title: 'Arten',
+    bind() {
+      app.querySelectorAll('[data-del-species]').forEach((b) => b.addEventListener('click', async () => {
+        const sp = species.find((x) => x.id === b.dataset.delSpecies);
+        if (!sp || !(await confirmBox(`Art ${sp.name} löschen?`, 'Art löschen'))) return;
+        await db.del('species', sp.id);
+        toast(`Art ${sp.name} gelöscht`);
+        render();
+      }));
+      app.querySelector('#del-unused')?.addEventListener('click', async () => {
+        if (!(await confirmBox(`${unused.length} Arten ohne Pflanze löschen? (${unused.map((x) => x.name).join(', ')})`, 'Alle löschen'))) return;
+        for (const sp of unused) await db.del('species', sp.id);
+        toast(`${unused.length} Arten gelöscht`);
+        render();
+      });
+    },
+  };
 }
 
 function monthChips(name, selected) {
@@ -1371,6 +1407,10 @@ async function viewSettings(urls, params) {
         </div>
         <input type="file" id="backup-file" accept=".json,application/json" class="visually-hidden">
         <p class="form-status" id="backup-status" role="status"></p>`, 'backup-state')}
+    </div>
+
+    <div class="set-group">
+      <a class="set-row link" href="#/species"><span class="set-k">${icon.leaf}<span>Arten</span></span><span class="set-v">${all.species.length}</span><span class="crow-chev">${icon.chevron}</span></a>
     </div>
 
     <div class="set-group">
@@ -1971,7 +2011,9 @@ const routes = [
   [/^\/plant\/([^/]+)\/photos$/, (u, id) => viewPhotos(u, id), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
   [/^\/plant\/([^/]+)$/, (u, id) => viewPlant(u, id), null],
-  [/^\/species$/, viewSpeciesList, 'species'],
+  [/^\/species$/, viewSpeciesList, null],
+  [/^\/plan$/, viewPlan, 'plan'],
+  [/^\/discover$/, viewDiscover, 'discover'],
   [/^\/species\/new$/, (u, p) => viewSpeciesForm(u, null, p), null],
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
   [/^\/settings$/, viewSettings, 'settings'],
@@ -2081,12 +2123,13 @@ document.addEventListener('visibilitychange', () => {
   // aber nie in einem Formular (die Kamera-App würde sonst Eingaben löschen).
   if (document.visibilityState !== 'visible' || sheet.open || confirmDlg.open) return;
   const path = (location.hash.slice(1) || '/').split('?')[0];
-  if (path === '/' || path === '/species' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan'].includes(path))) render();
+  if (path === '/' || path === '/species' || path === '/plan' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan'].includes(path))) render();
 });
 
 tabbar.innerHTML = `
   <a href="#/" data-tab="home">${icon.pot}<span>Pflanzen</span></a>
-  <a href="#/species" data-tab="species">${icon.leaf}<span>Arten</span></a>
+  <a href="#/plan" data-tab="plan">${icon.calendar}<span>Plan</span></a>
+  <a href="#/discover" data-tab="discover">${icon.spark}<span>Entdecken</span></a>
   <a href="#/settings" data-tab="settings">${icon.gear}<span>Einstellungen</span></a>`;
 
 applyTheme(getTheme());

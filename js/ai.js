@@ -590,3 +590,55 @@ export async function askPlant({ plant, species, history = [], question, photoBl
     fallbackFrom: out.fallbackFrom,
   };
 }
+
+// ---------- Entdecken: Pflanzenvorschläge für einen Platz
+
+const SUGGEST_SCHEMA = {
+  type: 'object',
+  properties: {
+    suggestions: {
+      type: 'array',
+      maxItems: 5,
+      items: {
+        type: 'object',
+        properties: {
+          commonName: str('Deutscher Name'),
+          scientificName: str('Botanischer Name'),
+          why: str('Ein kurzer Satz, warum sie zu diesem Platz und den Wünschen passt'),
+          difficulty: { type: 'string', enum: ['leicht', 'mittel', 'anspruchsvoll'] },
+          light: str('Lichtbedarf in höchstens 4 Wörtern'),
+          petSafe: { type: 'boolean', description: 'true, wenn ungiftig für Katzen und Hunde' },
+          size: str('Typische Größe in der Wohnung, z. B. "bis 1 m"'),
+        },
+        required: ['commonName', 'scientificName', 'why', 'difficulty', 'light', 'petSafe', 'size'],
+      },
+    },
+  },
+  required: ['suggestions'],
+};
+
+export async function suggestPlants({ room = '', windowDir = '', wishes = '', flags = [], owned = [] }) {
+  const prompt = [
+    'Du bist ein erfahrener Zimmerpflanzen-Berater. Schlag passende Zimmerpflanzen vor und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
+    `Wohnung in Deutschland. Heute ist der ${formatFull(todayISO())}.`,
+    `Platz: ${room || 'nicht angegeben'}. Fensterrichtung: ${windowDir || 'unbekannt'}.`,
+    flags.length ? `Muss erfüllen: ${flags.join(', ')}.` : '',
+    wishes ? `Wünsche des Nutzers: ${wishes}` : '',
+    owned.length ? `Der Nutzer hat schon: ${owned.join(', ')}. Schlag diese Arten nicht erneut vor, gern aber Pflanzen, die gut dazu passen.` : '',
+    'Regeln:',
+    '- Höchstens fünf Vorschläge, die in Deutschland im Handel gut erhältlich sind.',
+    '- Nur Pflanzen, die zum Licht an diesem Platz passen. Bei Nordfenster keine Sonnenanbeter.',
+    '- Ist „katzensicher“ gefordert, nur Pflanzen, die für Katzen und Hunde als ungiftig gelten.',
+  ].filter(Boolean).join('\n');
+  const out = await generateJson({ prompt, schema: SUGGEST_SCHEMA, timeoutMs: 90000 });
+  const list = Array.isArray(out.json?.suggestions) ? out.json.suggestions : [];
+  return {
+    suggestions: list.map((x) => ({
+      commonName: s(x?.commonName), scientificName: s(x?.scientificName), why: s(x?.why),
+      difficulty: ['leicht', 'mittel', 'anspruchsvoll'].includes(x?.difficulty) ? x.difficulty : '',
+      light: s(x?.light), petSafe: x?.petSafe === true, size: s(x?.size),
+    })).filter((x) => x.commonName || x.scientificName).slice(0, 5),
+    usedModel: out.usedModel,
+    fallbackFrom: out.fallbackFrom,
+  };
+}

@@ -31,7 +31,7 @@ function dataUrlToBlob(url) {
 }
 
 export async function createBackup(appVersion) {
-  const [species, plants, events, photos] = await Promise.all([db.all('species'), db.all('plants'), db.all('events'), db.all('photos')]);
+  const [species, plants, events, photos, meta] = await Promise.all([db.all('species'), db.all('plants'), db.all('events'), db.all('photos'), db.all('meta')]);
   const photoData = [];
   for (const p of photos) {
     photoData.push({
@@ -41,7 +41,7 @@ export async function createBackup(appVersion) {
       thumb: p.thumb ? await blobToDataUrl(p.thumb) : null,
     });
   }
-  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData };
+  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData, meta };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const name = `Pflanzen-Sicherung ${todayISO()}.json`;
   return { blob, name, counts: { plants: plants.length, events: events.length, photos: photos.length } };
@@ -103,5 +103,6 @@ export async function importBackup(data) {
   await db.putMany('species', species.filter((x) => x?.id));
   await db.putMany('plants', plants.filter((x) => x?.id));
   await db.putMany('events', events.filter((x) => x?.id && x?.plantId));
+  if (Array.isArray(data.meta)) await db.putMany('meta', data.meta.filter((x) => x?.id));
   return { plants: plants.length, events: events.length, photos: photos.length };
 }

@@ -20,6 +20,12 @@ Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
 
 **Ableger:** Stecklinge als eigene Pflanzen mit den Stadien Wasser oder Anzuchterde, Bewurzelt und Eingetopft.
 
+**Plan:** Was in den nächsten 14 Tagen ansteht, mit Wochenleiste, hochgerechneten Gießterminen, Saison-Terminen und laufender Nachsorge.
+
+**Entdecken:** KI-Vorschläge für neue Pflanzen passend zu Raum und Fenster, Wunschliste und Einkaufsliste.
+
+**Arten:** Steckbriefe unter „Einstellungen“, unbenutzte Arten lassen sich löschen.
+
 **Statistik:** Gießen pro Monat, Pünktlichkeit pro Pflanze und Gesundheitsverlauf.
 
 **Design:** Dunkelmodus nach iPhone-Einstellung, Startbilder, Jahreszeiten-Illustrationen.
