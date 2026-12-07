@@ -1055,3 +1055,69 @@ html.standalone #splash {
 #splash img { width: 30vw; height: 30vw; border-radius: 6.75vw; }
 #splash span { font-family: var(--display); font-weight: 700; font-size: 9vw; line-height: 1; }
 #splash.out { opacity: 0; pointer-events: none; }
+
+/* ---------- Startseite: Werkzeuge, Regal */
+
+.round-start { margin-top: 18px; position: relative; }
+.round-start .badge { margin-left: 4px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--on-moss); color: var(--moss-fill); font-size: 14px; display: inline-grid; place-items: center; }
+.home-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 22px; }
+.mini-seg { display: inline-flex; background: var(--moss-soft); border-radius: 12px; padding: 3px; gap: 2px; }
+.mini-seg button { appearance: none; border: 0; background: none; color: var(--moss); font: 600 14px/1 var(--body); padding: 8px 12px; border-radius: 9px; cursor: pointer; display: grid; place-items: center; }
+.mini-seg.icons button { padding: 6px 9px; }
+.mini-seg.icons svg { width: 20px; height: 20px; }
+.mini-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px var(--tab-shadow); }
+.home-tools + .group { margin-top: 16px; }
+
+.tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 560px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tile { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.tile-link { display: grid; text-decoration: none; color: inherit; padding-bottom: 12px; }
+.tile-img { aspect-ratio: 1; background: var(--moss-soft); display: grid; place-items: center; overflow: hidden; }
+.tile-img img { width: 100%; height: 100%; object-fit: cover; }
+.tile-img .thumb-empty { font-size: 40px; }
+.tile-name { margin: 10px 12px 0; font-weight: 650; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-due { margin: 2px 12px 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.tile.is-overdue .tile-due { color: var(--alarm); }
+.tile.is-today .tile-due, .tile.is-unknown .tile-due { color: var(--ochre); }
+.tile.is-soon .tile-due { color: var(--water); }
+.tile-water {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: 14px;
+  padding: 7px 9px;
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+.gauge.mini { width: 14px; height: 30px; border-radius: 7px; border-width: 2px; }
+
+/* ---------- Gießrunde */
+
+.round { display: grid; gap: 14px; margin-top: 6px; }
+.round-progress { height: 6px; border-radius: 3px; background: var(--moss-soft); overflow: hidden; }
+.round-progress span { display: block; height: 100%; background: var(--moss-fill); transform: scaleX(var(--p)); transform-origin: left; transition: transform .35s ease; }
+.round-count { margin: -4px 0 0; font-size: 14px; color: var(--ink-2); }
+.round-count strong { color: var(--ink); }
+.round-card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
+.round-img { aspect-ratio: 4 / 3; max-height: 36vh; width: 100%; background: var(--moss-soft); display: grid; place-items: center; overflow: hidden; }
+.round-img img { width: 100%; height: 100%; object-fit: cover; }
+.round-img .thumb-empty { font-size: 64px; }
+.round-body { padding: 14px 16px 16px; }
+.round-name { margin: 0; font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: -0.02em; line-height: 1.1; }
+.round-meta { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; }
+.round-status { margin: 10px 0 0; font-weight: 650; font-size: 17px; color: var(--ochre); }
+.round-status.is-overdue { color: var(--alarm); }
+.round-hint { margin: 12px 0 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--water-soft); color: var(--water-ink); font-size: 15px; }
+.round-hint svg { width: 18px; height: 18px; margin-top: 1px; }
+.round-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.round-actions .btn { min-height: 56px; font-size: 17px; }
+.round-done { display: grid; justify-items: center; gap: 10px; text-align: center; margin-top: 20px; }
+.round-done .muted { margin: 0; }
+.round-list { list-style: none; margin: 8px 0 14px; padding: 0; width: 100%; display: grid; gap: 6px; text-align: left; }
+.round-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.round-list li svg { width: 20px; height: 20px; color: var(--moss); }
+.round-list li.is-skip svg { color: var(--ink-2); }

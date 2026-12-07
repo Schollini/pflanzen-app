@@ -6,8 +6,9 @@ import * as AI from './ai.js';
 import * as Backup from './backup.js';
 import * as Cal from './calendar.js';
 import { seasonArt, emptyArt, seasonInfo } from './art.js';
+import { viewRound } from './round.js';
 
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.10.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -206,6 +207,31 @@ function emptyState(text, href, label) {
 
 let pendingFill = null;
 
+const HOME_PREF_KEY = 'pflanzen.home';
+function homePrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(HOME_PREF_KEY) || '{}');
+    return { group: p.group === 'room' ? 'room' : 'due', layout: p.layout === 'grid' ? 'grid' : 'list' };
+  } catch { return { group: 'due', layout: 'list' }; }
+}
+function setHomePrefs(p) {
+  try { localStorage.setItem(HOME_PREF_KEY, JSON.stringify(p)); } catch { /* egal */ }
+}
+
+// Ob eine Pflanze in Gießrunde und Fälligkeiten zählt
+function needsWater(p) { return !p.archived; }
+
+const rowMeta = (p, sp, group) => [sp?.name, group === 'room' ? '' : p.location].filter(Boolean).join(', ');
+const waterLabel = () => 'Gießen eintragen';
+
+function tileStatus(st) {
+  if (st.state === 'unknown') return 'Noch nie gegossen';
+  if (st.daysLeft < 0) return `${-st.daysLeft} ${st.daysLeft === -1 ? 'Tag' : 'Tage'} überfällig`;
+  if (st.daysLeft === 0) return 'Heute gießen';
+  const r = D.relativeDue(st.daysLeft);
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+
 async function viewHome(urls) {
   const data = await loadAll();
   const today = D.todayISO();
@@ -238,6 +264,7 @@ async function viewHome(urls) {
     return { p, sp, st, img };
   }));
 
+  const prefs = homePrefs();
   const due = items.filter((i) => ['overdue', 'today', 'unknown'].includes(i.st.state));
   const soon = items.filter((i) => i.st.state === 'soon');
   const later = items.filter((i) => i.st.state === 'ok');
@@ -249,22 +276,63 @@ async function viewHome(urls) {
       <span class="thumb">${img ? `<img src="${img}" alt="">` : `<span class="thumb-empty">${initials(p.name)}</span>`}</span>
       <span class="row-text">
         <span class="row-name">${esc(p.name)}</span>
-        <span class="row-meta">${esc([sp?.name, p.location].filter(Boolean).join(', '))}</span>
-        <span class="row-due">${esc(statusText(st))}</span>
+        <span class="row-meta">${esc(rowMeta(p, sp, prefs.group))}</span>
+        <span class="row-due">${esc(statusText(st, p))}</span>
       </span>
     </a>
-    <button class="water-btn" type="button" data-water="${esc(p.id)}" aria-label="Gießen eintragen: ${esc(p.name)}">
+    <button class="water-btn" type="button" data-water="${esc(p.id)}" aria-label="${esc(waterLabel(p))}: ${esc(p.name)}">
       ${gauge(st.fill, st.state)}
     </button>
   </li>`;
 
-  const group = (title, list, note = '') => (list.length ? `<section class="group">
-    <h2 class="group-title">${esc(title)} <span class="count">${list.length}</span></h2>
-    ${note}
-    <ul class="rows">${list.map(row).join('')}</ul>
+  const tile = ({ p, st, img }) => `<li class="tile is-${st.state}">
+    <a class="tile-link" href="#/plant/${esc(p.id)}">
+      <span class="tile-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-empty">${initials(p.name)}</span>`}</span>
+      <span class="tile-name">${esc(p.name)}</span>
+      <span class="tile-due">${esc(tileStatus(st, p))}</span>
+    </a>
+    <button class="tile-water" type="button" data-water="${esc(p.id)}" aria-label="${esc(waterLabel(p))}: ${esc(p.name)}">${gauge(st.fill, st.state, 'mini')}</button>
+  </li>`;
+
+  const list = (arr) => (prefs.layout === 'grid'
+    ? `<ul class="tiles">${arr.map(tile).join('')}</ul>`
+    : `<ul class="rows">${arr.map(row).join('')}</ul>`);
+
+  const group = (title, arr) => (arr.length ? `<section class="group">
+    <h2 class="group-title">${esc(title)} <span class="count">${arr.length}</span></h2>
+    ${list(arr)}
   </section>` : '');
 
-  const allDone = !due.length ? `<p class="calm">Heute ist nichts zu gießen.</p>` : '';
+  let groupsHtml;
+  if (prefs.group === 'room') {
+    const rooms = new Map();
+    items.forEach((i) => {
+      const key = (i.p.location || '').trim() || 'Ohne Standort';
+      if (!rooms.has(key)) rooms.set(key, []);
+      rooms.get(key).push(i);
+    });
+    groupsHtml = [...rooms.entries()]
+      .sort(([a], [b]) => (a === 'Ohne Standort') - (b === 'Ohne Standort') || a.localeCompare(b, 'de'))
+      .map(([room, arr]) => group(room, arr.sort(byDue)))
+      .join('');
+  } else {
+    groupsHtml = group('Heute gießen', due) + group('In den nächsten Tagen', soon) + group('Später', later);
+  }
+
+  const roundBtn = due.length
+    ? `<a class="btn primary block round-start" href="#/round">${icon.drop}<span>Gießrunde starten</span><span class="badge">${due.length}</span></a>`
+    : '<p class="calm">Heute ist nichts zu gießen.</p>';
+  const tools = `<div class="home-tools">
+    <div class="mini-seg" role="group" aria-label="Sortierung">
+      <button type="button" data-pref="group" data-v="due" aria-pressed="${prefs.group === 'due'}">Fällig</button>
+      <button type="button" data-pref="group" data-v="room" aria-pressed="${prefs.group === 'room'}">Räume</button>
+    </div>
+    <div class="mini-seg icons" role="group" aria-label="Ansicht">
+      <button type="button" data-pref="layout" data-v="list" aria-pressed="${prefs.layout === 'list'}" aria-label="Liste">${icon.list}</button>
+      <button type="button" data-pref="layout" data-v="grid" aria-pressed="${prefs.layout === 'grid'}" aria-label="Regal">${icon.grid}</button>
+    </div>
+  </div>`;
+
   const lb = Backup.lastBackup();
   const backupDays = lb ? Math.floor((Date.now() - lb) / 86400000) : null;
   const backupHint = backupDays === null || backupDays >= 14
@@ -274,16 +342,19 @@ async function viewHome(urls) {
   const html = head
     + seasonCard(today)
     + backupHint
-    + monthCard(monthTasks(data.plants, data.speciesById, today), today)
-    + allDone
-    + group('Heute gießen', due)
-    + group('In den nächsten Tagen', soon)
-    + group('Später', later)
+    + monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today)
+    + roundBtn
+    + tools
+    + groupsHtml
     + `<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>`;
 
   return {
     html,
     bind() {
+      app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
+        setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
+        render();
+      }));
       if (pendingFill) {
         const btn = app.querySelector(`[data-water="${CSS.escape(pendingFill)}"] .gauge`);
         pendingFill = null;
@@ -1770,6 +1841,7 @@ const routes = [
   [/^\/species\/new$/, (u, p) => viewSpeciesForm(u, null, p), null],
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
   [/^\/settings$/, viewSettings, 'settings'],
+  [/^\/round$/, (u) => viewRound(u), null],
 ];
 
 let renderToken = 0;
@@ -1883,3 +1955,9 @@ checkForUpdate(true);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+export {
+  app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
+  shortText, joinLines, careRows, careAccordion, healthCard, toast, confirmBox, openCareSheet, bindPhotoPicker, photoPicker,
+  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler,
+};
