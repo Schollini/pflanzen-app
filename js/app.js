@@ -5,8 +5,9 @@ import { icon } from './icons.js';
 import * as AI from './ai.js';
 import * as Backup from './backup.js';
 import * as Cal from './calendar.js';
+import { seasonArt, emptyArt, seasonInfo } from './art.js';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -185,9 +186,17 @@ function healthCard(h, { compact = false } = {}) {
   </div>`;
 }
 
+function seasonCard(today) {
+  const info = seasonInfo(today);
+  return `<section class="season-card is-${info.key}">
+    <div class="season-art">${seasonArt[info.key]}</div>
+    <div><p class="season-title">${esc(info.title)}</p><p class="season-text">${esc(info.text)}</p></div>
+  </section>`;
+}
+
 function emptyState(text, href, label) {
   return `<div class="empty">
-    <div class="empty-mark">${icon.pot}</div>
+    <div class="empty-art">${emptyArt}</div>
     <p>${text}</p>
     <a class="btn primary" href="#${href}">${esc(label)}</a>
   </div>`;
@@ -213,7 +222,7 @@ async function viewHome(urls) {
   if (!data.plants.length) {
     return {
       html: head + `<div class="empty">
-        <div class="empty-mark">${icon.scan}</div>
+        <div class="empty-art">${emptyArt}</div>
         <p>Mach ein Foto deiner ersten Pflanze. Die KI erkennt die Art und stellt dir einen Pflegeplan zusammen.</p>
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
         <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
@@ -263,7 +272,7 @@ async function viewHome(urls) {
     : '';
 
   const html = head
-    + `<p class="season">${winter ? 'Winterzeit, Oktober bis März: Es gelten die Winter-Gießabstände.' : 'Sommerzeit, April bis September: Es gelten die Sommer-Gießabstände.'}</p>`
+    + seasonCard(today)
     + backupHint
     + monthCard(monthTasks(data.plants, data.speciesById, today), today)
     + allDone
@@ -358,6 +367,7 @@ async function viewPlant(urls, id) {
   const st = plantStatus(plant, species, events, today);
   const coverId = coverPhotoId(plant, events);
   const thumb = await photoUrl(coverId, 'thumb', urls);
+  const full = coverId ? await photoUrl(coverId, 'full', urls) : null;
 
   const ownSummer = num(plant.customSummer);
   const ownWinter = num(plant.customWinter);
@@ -416,15 +426,29 @@ async function viewPlant(urls, id) {
 
   const tabs = [['care', 'Pflege'], ['health', 'Gesundheit'], ['history', 'Verlauf']];
 
-  const html = topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
-    + `<header class="p-head">
-      ${thumb ? `<button type="button" class="p-thumb" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${thumb}" alt=""></button>` : `<span class="p-thumb p-thumb-empty">${initials(plant.name)}</span>`}
-      <div class="p-text">
+  const titles = `<div class="p-text">
         <h1 class="p-name">${esc(plant.name)}</h1>
         <p class="p-meta">${esc([species?.name, plant.location].filter(Boolean).join(', '))}</p>
         ${species?.scientificName ? `<p class="sci">${esc(species.scientificName)}</p>` : ''}
+      </div>`;
+  const headHtml = full
+    ? `<div class="hero-photo" id="hero">
+        <button type="button" class="hero-img" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${full}" alt=""></button>
+        <div class="hero-bar">
+          <a class="pill-btn" href="#/">${icon.back}<span>Pflanzen</span></a>
+          <a class="pill-btn" href="#/plant/${esc(id)}/edit">Bearbeiten</a>
+        </div>
       </div>
-    </header>
+      <header class="p-head no-thumb">${titles}</header>
+      <div class="mini-head" id="mini-head" aria-hidden="true">
+        <a class="mini-back" href="#/" aria-label="Zurück zu den Pflanzen" tabindex="-1">${icon.back}</a>
+        <img src="${thumb || full}" alt="">
+        <span>${esc(plant.name)}</span>
+      </div>`
+    : topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
+      + `<header class="p-head"><span class="p-thumb p-thumb-empty">${initials(plant.name)}</span>${titles}</header>`;
+
+  const html = headHtml + `
     <section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st))}</p>
@@ -461,6 +485,18 @@ async function viewPlant(urls, id) {
     html,
     title: plant.name,
     bind() {
+      const hero = app.querySelector('#hero');
+      if (hero) {
+        const img = hero.querySelector('img');
+        const mini = app.querySelector('#mini-head');
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        setScrollHandler(() => {
+          const y = window.scrollY;
+          const h = hero.offsetHeight;
+          if (!reduce && y < h) img.style.transform = `translateY(${(y * 0.35).toFixed(1)}px) scale(${(1 + y / h * 0.06).toFixed(3)})`;
+          mini.classList.toggle('show', y > h - 70);
+        });
+      }
       app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
       app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
@@ -1738,6 +1774,23 @@ const routes = [
 
 let renderToken = 0;
 let lastPath = null;
+let scrollHandler = null;
+
+function setScrollHandler(fn) {
+  if (scrollHandler) window.removeEventListener('scroll', scrollHandler);
+  scrollHandler = fn;
+  if (fn) {
+    window.addEventListener('scroll', fn, { passive: true });
+    fn();
+  }
+}
+
+function hideSplash() {
+  const el = document.getElementById('splash');
+  if (!el || el.classList.contains('out')) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 450);
+}
 
 async function render() {
   const token = ++renderToken;
@@ -1758,7 +1811,9 @@ async function render() {
   if (token !== renderToken) { urls.forEach(URL.revokeObjectURL); return; }
   if (view.redirect) { urls.forEach(URL.revokeObjectURL); go(view.redirect); return; }
 
+  setScrollHandler(null);
   app.innerHTML = view.html;
+  hideSplash();
   liveUrls.forEach(URL.revokeObjectURL);
   liveUrls = urls;
   document.title = view.title ? `${view.title} – Pflanzen` : 'Pflanzen';
