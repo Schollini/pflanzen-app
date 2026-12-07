@@ -468,6 +468,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--m
 .more summary { padding: 14px 0; font-weight: 600; font-size: 15px; cursor: pointer; color: var(--moss); }
 .more[open] { padding-bottom: 14px; }
 .more p { margin: 0 0 12px; }
+.place-more .seg-group + .seg-group { margin-top: 14px; }
 
 .months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .chip { position: relative; }

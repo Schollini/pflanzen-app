@@ -15,7 +15,7 @@ import { startTour, tourDone } from './tour.js';
 import { viewPlan } from './plan.js';
 import { viewDiscover } from './discover.js';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -162,6 +162,23 @@ function careRows(sp, plant = null, water = null) {
     });
   }
   const add = (ic, label, shortVal, body) => { if (shortVal || body) rows.push({ icon: ic, label, short: shortVal || shortText(body), body }); };
+  if (plant) {
+    const ctx = plant.context || {};
+    const shortPlace = [ctx.windowDir ? ctxLabel('windowDir', ctx.windowDir) : '', ctx.distance ? ctxLabel('distance', ctx.distance) : ''].filter(Boolean).join(', ');
+    rows.push({
+      icon: icon.window,
+      label: 'Platz',
+      short: shortPlace || 'nicht angegeben',
+      body: joinLines(
+        plant.location ? `Raum: ${plant.location}` : '',
+        ctx.windowDir ? `Fenster: ${ctx.windowDir}` : 'Fensterrichtung: nicht angegeben',
+        ctx.distance ? `Abstand: ${ctx.distance}` : '',
+        ctx.heating ? `Heizung: ${ctx.heating}` : '',
+        ctx.potSize ? `Topf: ${ctx.potSize}${ctx.potMaterial ? `, ${ctx.potMaterial}` : ''}` : (ctx.potMaterial ? `Topf: ${ctx.potMaterial}` : ''),
+        'Die KI richtet sich nach diesen Angaben. Ändern kannst du sie unter „Bearbeiten“.',
+      ),
+    });
+  }
   add(icon.sun, 'Licht', sh.light || sp.light, joinLines(sp.light, sp.lightDetail));
   add(icon.thermo, 'Temperatur', sh.temp || sp.tempIdeal, joinLines(sp.tempIdeal ? `Ideal ${sp.tempIdeal}` : '', Number.isFinite(sp.tempMinC) ? `Nicht unter ${sp.tempMinC} °C` : ''));
   add(icon.mist, 'Luftfeuchte', sh.humidity, sp.humidity);
@@ -178,6 +195,23 @@ function careRows(sp, plant = null, water = null) {
   add(icon.spark, 'Profi-Tipps', '', sp.notes);
   if (plant?.notes) add(icon.note, 'Notizen', '', plant.notes);
   return rows;
+}
+
+// Platz einer Pflanze (Fenster, Abstand, Heizung, Topf) als Text
+const PLACE_KEYS = ['windowDir', 'distance', 'heating'];
+const POT_KEYS = ['potSize', 'potMaterial'];
+const ctxLabel = (key, val) => {
+  const q = CONTEXT_QUESTIONS.find(([k]) => k === key);
+  const hit = q && q[2].find(([, v]) => v === val);
+  return hit ? hit[0] : (val || '');
+};
+function placeText(ctx = {}, location = '') {
+  return [
+    location,
+    ctx.windowDir ? `Fenster ${ctx.windowDir}` : '',
+    ctx.distance || '',
+    ctx.heating || '',
+  ].filter(Boolean).join(', ');
 }
 
 const careAccordion = (rows) => `<div class="crows">${rows.map((r) => `<details class="crow">
@@ -500,7 +534,7 @@ async function viewPlant(urls, id) {
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
   // Verlauf
-  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors };
+  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors, move: icon.window };
   const tlTitle = (e) => {
     if (e.type === 'check') return e.health ? `Gesundheitscheck: ${HEALTH_LABEL[e.health.status] || ''}` : 'Gesundheitscheck';
     if (e.type === 'fertilize') return `Gedüngt${e.product ? `: ${e.product}` : ''}`;
@@ -509,6 +543,7 @@ async function viewPlant(urls, id) {
     if (e.type === 'photo') return 'Fortschrittsfoto';
     if (e.type === 'propagate') return `Ableger genommen${e.childName ? `: ${e.childName}` : ''}`;
     if (e.type === 'stage') return `Ableger: ${e.stageLabel || ''}`;
+    if (e.type === 'move') return 'Platz gewechselt';
     return Cut.isActiveCutting(plant) && plant.cutting.stage === 'wasser' ? 'Wasser gewechselt' : 'Gegossen';
   };
   const historyItems = await Promise.all(events.map(async (e) => {
@@ -518,6 +553,7 @@ async function viewPlant(urls, id) {
       e.type === 'check' && e.health ? e.health.summary : '',
       e.type === 'repot' ? [e.potSize, e.potMaterial, e.soil].filter(Boolean).join(', ') : '',
       e.type === 'pest' && e.treatment ? e.treatment : '',
+      e.type === 'move' ? `Vorher: ${e.fromText || 'unbekannt'}\nJetzt: ${e.toText || 'unbekannt'}` : '',
       e.note,
       e.advice?.summary ? `KI: ${e.advice.summary}` : '',
     ].filter(Boolean);
@@ -714,7 +750,7 @@ const CARE_TYPES = {
   pest: { label: 'Schädlinge', action: 'Behandlung eintragen', done: 'Behandlung eingetragen', note: 'z. B. nur Blattunterseiten betroffen' },
 };
 
-const shortEvent = (e) => `${e.type === 'check' ? 'Gesundheitscheck' : e.type === 'photo' ? 'Fortschrittsfoto' : (CARE_TYPES[e.type]?.label || 'Eintrag')} am ${D.formatFull(e.date)}`;
+const shortEvent = (e) => `${e.type === 'check' ? 'Gesundheitscheck' : e.type === 'photo' ? 'Fortschrittsfoto' : e.type === 'move' ? 'Platz gewechselt' : (CARE_TYPES[e.type]?.label || 'Eintrag')} am ${D.formatFull(e.date)}`;
 
 const segRow = (name, opts, selected) => `<div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-seg="${name}" data-v="${esc(val)}" aria-pressed="${selected === val}">${esc(lab)}</button>`).join('')}</div>`;
 
@@ -996,6 +1032,7 @@ async function viewPlantForm(urls, id, params, path) {
     customWinter: plant?.customWinter || '',
     notes: plant?.notes || '',
   };
+  const ctxNow = draft?.ctx || { ...(plant?.context || {}) };
   if (lastCreatedSpeciesId && species.some((s) => s.id === lastCreatedSpeciesId)) v.speciesId = lastCreatedSpeciesId;
   lastCreatedSpeciesId = null;
   if (!v.speciesId && species.length === 1) v.speciesId = species[0].id;
@@ -1018,6 +1055,13 @@ async function viewPlantForm(urls, id, params, path) {
       </div>
       <label class="field"><span>Standort <em>optional</em></span><input name="location" value="${esc(v.location)}" list="locations" placeholder="z. B. Wohnzimmer, Fenster Süd" autocomplete="off"></label>
       <datalist id="locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
+      <details class="more place-more" ${[...PLACE_KEYS, ...POT_KEYS].some((k) => ctxNow[k]) ? 'open' : ''}>
+        <summary>Fenster, Abstand und Topf</summary>
+        <p class="muted small">Danach richtet die KI Gießabstände und Tipps. Tipp eine Auswahl noch einmal an, um sie zu entfernen.</p>
+        ${CONTEXT_QUESTIONS.filter(([k]) => PLACE_KEYS.includes(k) || POT_KEYS.includes(k)).map(([key, label, opts]) => `<fieldset class="seg-group"><legend>${esc(label)}</legend>
+          <div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-ctx="${key}" data-v="${esc(val)}" aria-pressed="${ctxNow[key] === val}">${esc(lab)}</button>`).join('')}</div>
+        </fieldset>`).join('')}
+      </details>
       <div class="field"><span class="label">Foto <em>optional</em></span>${photoPicker('pphoto', 'Foto hinzufügen')}</div>
       ${id ? '' : `<label class="field"><span>Zuletzt gegossen <em>optional</em></span><input type="date" name="lastWatered" value="${esc(v.lastWatered)}" max="${today}"><small>Leer lassen, wenn du es nicht weißt. Dann steht die Pflanze unter „Heute gießen“.</small></label>`}
       <details class="more" ${v.customSummer || v.customWinter ? 'open' : ''}>
@@ -1045,6 +1089,12 @@ async function viewPlantForm(urls, id, params, path) {
       const values = () => Object.fromEntries(['name', 'speciesId', 'location', 'lastWatered', 'customSummer', 'customWinter', 'notes']
         .map((k) => [k, form[k] ? form[k].value : '']));
 
+      form.querySelectorAll('.seg-btn[data-ctx]').forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset.ctx;
+        ctxNow[k] = ctxNow[k] === b.dataset.v ? undefined : b.dataset.v;
+        form.querySelectorAll(`.seg-btn[data-ctx="${k}"]`).forEach((x) => x.setAttribute('aria-pressed', String(ctxNow[k] === x.dataset.v)));
+      }));
+
       form.speciesId.addEventListener('change', () => {
         const s = species.find((x) => x.id === form.speciesId.value);
         form.customSummer.placeholder = s ? s.waterSummer : '';
@@ -1054,7 +1104,7 @@ async function viewPlantForm(urls, id, params, path) {
       app.querySelector('#new-species').addEventListener('click', async (e) => {
         e.preventDefault();
         const ph = await picker.result();
-        plantDraft = { path, values: values(), photoBlobs: ph.blobs, photoRemoved: photoRemoved || ph.removed };
+        plantDraft = { path, values: values(), ctx: { ...ctxNow }, photoBlobs: ph.blobs, photoRemoved: photoRemoved || ph.removed };
         go(`/species/new?back=${encodeURIComponent(path)}`);
       });
 
@@ -1076,6 +1126,11 @@ async function viewPlantForm(urls, id, params, path) {
           record.customSummer = num(val.customSummer);
           record.customWinter = num(val.customWinter);
           record.notes = val.notes.trim();
+          const oldCtx = plant?.context || {};
+          const newCtx = { ...oldCtx };
+          for (const k of [...PLACE_KEYS, ...POT_KEYS]) { if (ctxNow[k]) newCtx[k] = ctxNow[k]; else delete newCtx[k]; }
+          record.context = newCtx;
+          const placeChanged = !!plant && PLACE_KEYS.some((k) => (oldCtx[k] || '') !== (newCtx[k] || ''));
           if (ph.blobs) {
             if (record.photoId) await db.del('photos', record.photoId);
             record.photoId = await savePhoto(ph.blobs);
@@ -1087,9 +1142,24 @@ async function viewPlantForm(urls, id, params, path) {
           if (!plant && val.lastWatered) {
             await db.put('events', { id: uid(), plantId: record.id, type: 'water', date: val.lastWatered, note: '', photoId: null, createdAt: Date.now() });
           }
+          let moveEvent = null;
+          if (placeChanged) {
+            moveEvent = {
+              id: uid(), plantId: record.id, type: 'move', date: today, note: '', photoId: null, createdAt: Date.now(),
+              fromText: placeText(oldCtx, plant.location) || 'nicht angegeben',
+              toText: placeText(newCtx, record.location) || 'nicht angegeben',
+            };
+            await db.put('events', moveEvent);
+          }
           requestPersistence();
           picker.cleanup();
-          toast(plant ? 'Änderungen gespeichert' : `${record.name} hinzugefügt`);
+          if (moveEvent && AI.hasKey() && !Cut.isActiveCutting(record)) {
+            go(`/plant/${record.id}`);
+            const ok = await confirmBox('Neuer Platz gespeichert. Soll die KI Gießabstände und Tipps an den neuen Platz anpassen?', 'Anpassen lassen', 'primary', 'Nein danke');
+            if (ok) openAdviceSheet(record.id, moveEvent.id, null);
+            return;
+          }
+          toast(plant ? (moveEvent ? 'Neuer Platz gespeichert' : 'Änderungen gespeichert') : `${record.name} hinzugefügt`);
           go(`/plant/${record.id}`);
         } catch (ex) {
           err.textContent = `Speichern fehlgeschlagen: ${ex.message}`;
@@ -1959,12 +2029,12 @@ async function viewScan() {
 
 // ---------- Dialoge, Foto-Ansicht, Hinweise
 
-function confirmBox(text, okLabel, okStyle = 'danger') {
+function confirmBox(text, okLabel, okStyle = 'danger', cancelLabel = 'Abbrechen') {
   return new Promise((resolve) => {
     confirmDlg.innerHTML = `<form method="dialog" class="confirm-form">
       <p>${esc(text)}</p>
       <div class="confirm-actions">
-        ${okLabel ? `<button value="no" class="btn ghost">Abbrechen</button><button value="yes" class="btn ${okStyle}">${esc(okLabel)}</button>` : '<button value="no" class="btn primary">Verstanden</button>'}
+        ${okLabel ? `<button value="no" class="btn ghost">${esc(cancelLabel)}</button><button value="yes" class="btn ${okStyle}">${esc(okLabel)}</button>` : '<button value="no" class="btn primary">Verstanden</button>'}
       </div>
     </form>`;
     confirmDlg.addEventListener('close', () => resolve(confirmDlg.returnValue === 'yes'), { once: true });

@@ -20,6 +20,7 @@ export const icon = {
   pulse: svg('<path d="M3 12h4l2-5 4 10 2-5h6"/>'),
   bottle: svg('<path d="M10 3h4M10.5 3v4L8 10v10h8V10l-2.5-3V3"/><path d="M8 14h8"/>'),
   bug: svg('<ellipse cx="12" cy="13.5" rx="4.5" ry="5.5"/><path d="M12 8v11M9.5 6.5L8 4.5M14.5 6.5L16 4.5M7.5 11H4.5M19.5 11h-3M7.5 15.5h-3M19.5 15.5h-3"/>'),
+  window: svg('<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M12 3.5v17M5 12h14"/>'),
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
   thermo: svg('<path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>'),
   mist: svg('<path d="M4 9h11a3 3 0 1 0-3-3M4 13h15M4 17h9a3 3 0 1 1-3 3"/>'),
