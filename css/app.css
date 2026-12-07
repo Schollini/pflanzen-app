@@ -837,3 +837,54 @@ details[open] > summary .crow-chev { transform: rotate(180deg); }
 .advice-block h3 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .advice-block h3 .muted { font-family: var(--body); font-weight: 400; }
 .advice .pause-note { margin: 0; }
+
+/* ---------- Sicherung und Update */
+
+.backup-actions { gap: 10px; margin-top: 12px; }
+.backup-actions .btn[hidden] { display: none; }
+.version-line { margin: 36px 0 0; text-align: center; font-size: 13px; color: var(--ink-2); }
+.hint-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--water-soft);
+  color: #1F4F6E;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.hint-bar svg { width: 18px; height: 18px; }
+.update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(var(--safe-top) + 10px) 16px 10px;
+  background: var(--moss);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.update-banner[hidden] { display: none; }
+.update-banner button {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--moss);
+  font: 600 14px/1 var(--body);
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.update-banner button svg { width: 16px; height: 16px; }
+body.has-update #app { padding-top: 8px; }

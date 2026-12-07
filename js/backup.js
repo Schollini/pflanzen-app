@@ -1,0 +1,107 @@
+// Datensicherung: alles in eine JSON-Datei und zurück.
+import { db } from './db.js';
+import { todayISO } from './dates.js';
+
+const FORMAT = 'pflanzen-sicherung';
+const LAST_KEY = 'pflanzen.lastBackup';
+
+export function lastBackup() {
+  try { return Number(localStorage.getItem(LAST_KEY)) || 0; } catch { return 0; }
+}
+function markBackup() {
+  try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch { /* egal */ }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Ein Foto konnte nicht gelesen werden.'));
+    r.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(url) {
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(url || '');
+  if (!m) throw new Error('Ein Foto in der Sicherung ist beschädigt.');
+  const bin = atob(m[3]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: m[1] || 'image/jpeg' });
+}
+
+export async function createBackup(appVersion) {
+  const [species, plants, events, photos] = await Promise.all([db.all('species'), db.all('plants'), db.all('events'), db.all('photos')]);
+  const photoData = [];
+  for (const p of photos) {
+    photoData.push({
+      id: p.id,
+      createdAt: p.createdAt || null,
+      full: p.full ? await blobToDataUrl(p.full) : null,
+      thumb: p.thumb ? await blobToDataUrl(p.thumb) : null,
+    });
+  }
+  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData };
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const name = `Pflanzen-Sicherung ${todayISO()}.json`;
+  return { blob, name, counts: { plants: plants.length, events: events.length, photos: photos.length } };
+}
+
+// Teilen-Menü (iPhone: „In Dateien sichern“), sonst normaler Download.
+export async function saveBackupFile({ blob, name }) {
+  const file = new File([blob], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      markBackup();
+      return 'shared';
+    } catch (ex) {
+      if (ex.name === 'AbortError') return 'cancelled';
+      // sonst unten herunterladen
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  markBackup();
+  return 'downloaded';
+}
+
+export async function readBackup(file) {
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    throw new Error('Die Datei ist keine Pflanzen-Sicherung oder ist beschädigt.');
+  }
+  if (!data || data.format !== FORMAT || !Array.isArray(data.plants)) {
+    throw new Error('Die Datei ist keine Pflanzen-Sicherung.');
+  }
+  return data;
+}
+
+// Zusammenführen: gleiche Einträge werden überschrieben, alles andere bleibt.
+export async function importBackup(data) {
+  const species = Array.isArray(data.species) ? data.species : [];
+  const plants = Array.isArray(data.plants) ? data.plants : [];
+  const events = Array.isArray(data.events) ? data.events : [];
+  const photos = Array.isArray(data.photos) ? data.photos : [];
+  for (const p of photos) {
+    if (!p?.id) continue;
+    await db.put('photos', {
+      id: p.id,
+      createdAt: p.createdAt || Date.now(),
+      full: p.full ? dataUrlToBlob(p.full) : null,
+      thumb: p.thumb ? dataUrlToBlob(p.thumb) : (p.full ? dataUrlToBlob(p.full) : null),
+    });
+  }
+  await db.putMany('species', species.filter((x) => x?.id));
+  await db.putMany('plants', plants.filter((x) => x?.id));
+  await db.putMany('events', events.filter((x) => x?.id && x?.plantId));
+  return { plants: plants.length, events: events.length, photos: photos.length };
+}

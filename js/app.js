@@ -3,6 +3,9 @@ import * as D from './dates.js';
 import { processPhoto } from './images.js';
 import { icon } from './icons.js';
 import * as AI from './ai.js';
+import * as Backup from './backup.js';
+
+export const APP_VERSION = '0.6.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -252,9 +255,15 @@ async function viewHome(urls) {
   </section>` : '');
 
   const allDone = !due.length ? `<p class="calm">Heute ist nichts zu gießen.</p>` : '';
+  const lb = Backup.lastBackup();
+  const backupDays = lb ? Math.floor((Date.now() - lb) / 86400000) : null;
+  const backupHint = backupDays === null || backupDays >= 14
+    ? `<a class="hint-bar" href="#/settings">${icon.download}<span>${backupDays === null ? 'Noch keine Datensicherung.' : `Letzte Sicherung vor ${backupDays} Tagen.`} Jetzt sichern</span></a>`
+    : '';
 
   const html = head
     + `<p class="season">${winter ? 'Winterzeit, Oktober bis März: Es gelten die Winter-Gießabstände.' : 'Sommerzeit, April bis September: Es gelten die Sommer-Gießabstände.'}</p>`
+    + backupHint
     + allDone
     + group('Heute gießen', due)
     + group('In den nächsten Tagen', soon)
@@ -1079,9 +1088,22 @@ async function viewSettings() {
       <p class="muted small">Der Schlüssel ist kostenlos. Hinterlege bei Google keine Zahlungsdaten, dann können auch keine Kosten entstehen.</p>
     </section>
     <section class="block-sec">
+      <h2 class="sec-title">Datensicherung</h2>
+      <p class="key-state ${Backup.lastBackup() ? 'is-on' : ''}" id="backup-state">${esc(backupStateText())}</p>
+      <p class="muted small">Die Sicherung enthält alle Arten, Pflanzen, Einträge und Fotos. Speicher sie am besten in iCloud Drive über „In Dateien sichern“.</p>
+      <div class="form backup-actions">
+        <button type="button" class="btn primary block" id="backup-make">${icon.download}<span>Sicherung erstellen</span></button>
+        <button type="button" class="btn primary block" id="backup-save" hidden>${icon.download}<span>Sicherung speichern</span></button>
+        <label class="btn ghost block" for="backup-file">${icon.upload}<span>Sicherung importieren</span></label>
+        <input type="file" id="backup-file" accept=".json,application/json" class="visually-hidden">
+        <p class="form-status" id="backup-status" role="status"></p>
+      </div>
+    </section>
+    <section class="block-sec">
       <h2 class="sec-title">Datenschutz</h2>
       <p class="prose">Deine Pflanzen, Fotos und Einträge bleiben auf diesem iPhone. Nur wenn du eine Pflanze per Foto analysierst, wird dieses eine Foto mit deinen Standortangaben an Google Gemini geschickt. Der Schlüssel ist nur auf diesem Gerät gespeichert.</p>
-    </section>`;
+    </section>
+    <p class="version-line">Version ${APP_VERSION}</p>`;
 
   return {
     html,
@@ -1134,6 +1156,8 @@ async function viewSettings() {
         }
       });
 
+      bindBackup();
+
       const del = app.querySelector('#ai-delete');
       if (del) {
         del.addEventListener('click', async () => {
@@ -1146,6 +1170,75 @@ async function viewSettings() {
       }
     },
   };
+}
+
+// ---------- Datensicherung
+
+function backupStateText() {
+  const t = Backup.lastBackup();
+  if (!t) return 'Noch keine Sicherung erstellt.';
+  const days = Math.floor((Date.now() - t) / 86400000);
+  return `Letzte Sicherung ${D.relativePast(days)}.`;
+}
+
+function bindBackup() {
+  const make = app.querySelector('#backup-make');
+  const save = app.querySelector('#backup-save');
+  const status = app.querySelector('#backup-status');
+  const fileInput = app.querySelector('#backup-file');
+  let prepared = null;
+
+  make.addEventListener('click', async () => {
+    make.disabled = true;
+    status.classList.remove('ok');
+    status.textContent = 'Sicherung wird erstellt …';
+    try {
+      prepared = await Backup.createBackup(APP_VERSION);
+      const mb = (prepared.blob.size / 1048576).toFixed(1).replace('.', ',');
+      status.textContent = `Fertig: ${plural(prepared.counts.plants, 'Pflanze', 'Pflanzen')}, ${plural(prepared.counts.events, 'Eintrag', 'Einträge')}, ${plural(prepared.counts.photos, 'Foto', 'Fotos')}, ${mb} MB. Tipp auf „Sicherung speichern“ und wähl „In Dateien sichern“.`;
+      make.hidden = true;
+      save.hidden = false;
+    } catch (ex) {
+      status.textContent = `Die Sicherung ist fehlgeschlagen: ${ex.message}`;
+    } finally {
+      make.disabled = false;
+    }
+  });
+
+  save.addEventListener('click', async () => {
+    if (!prepared) return;
+    const res = await Backup.saveBackupFile(prepared);
+    if (res === 'cancelled') { status.textContent = 'Speichern abgebrochen. Du kannst es noch einmal versuchen.'; return; }
+    status.textContent = res === 'shared' ? 'Sicherung gespeichert.' : 'Sicherung heruntergeladen.';
+    status.classList.add('ok');
+    const st = app.querySelector('#backup-state');
+    st.textContent = backupStateText();
+    st.classList.add('is-on');
+    save.hidden = true;
+    make.hidden = false;
+    prepared = null;
+  });
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.classList.remove('ok');
+    try {
+      const data = await Backup.readBackup(file);
+      const when = data.exportedAt ? D.formatFull(data.exportedAt.slice(0, 10)) : 'unbekanntem Datum';
+      const ok = await confirmBox(`Sicherung vom ${when} übernehmen? Sie enthält ${plural(data.plants.length, 'Pflanze', 'Pflanzen')}. Was schon auf diesem Gerät ist, bleibt erhalten. Gleiche Einträge werden durch die Sicherung ersetzt.`, 'Übernehmen', 'primary');
+      if (!ok) return;
+      status.textContent = 'Sicherung wird übernommen …';
+      const n = await Backup.importBackup(data);
+      requestPersistence();
+      status.textContent = `Übernommen: ${plural(n.plants, 'Pflanze', 'Pflanzen')}, ${plural(n.events, 'Eintrag', 'Einträge')}, ${plural(n.photos, 'Foto', 'Fotos')}.`;
+      status.classList.add('ok');
+      toast('Sicherung übernommen');
+    } catch (ex) {
+      status.textContent = ex.message;
+    }
+  });
 }
 
 // ---------- Ansicht: Pflanze per Foto hinzufügen
@@ -1435,12 +1528,12 @@ async function viewScan() {
 
 // ---------- Dialoge, Foto-Ansicht, Hinweise
 
-function confirmBox(text, okLabel) {
+function confirmBox(text, okLabel, okStyle = 'danger') {
   return new Promise((resolve) => {
     confirmDlg.innerHTML = `<form method="dialog" class="confirm-form">
       <p>${esc(text)}</p>
       <div class="confirm-actions">
-        ${okLabel ? `<button value="no" class="btn ghost">Abbrechen</button><button value="yes" class="btn danger">${esc(okLabel)}</button>` : '<button value="no" class="btn primary">Verstanden</button>'}
+        ${okLabel ? `<button value="no" class="btn ghost">Abbrechen</button><button value="yes" class="btn ${okStyle}">${esc(okLabel)}</button>` : '<button value="no" class="btn primary">Verstanden</button>'}
       </div>
     </form>`;
     confirmDlg.addEventListener('close', () => resolve(confirmDlg.returnValue === 'yes'), { once: true });
@@ -1533,8 +1626,39 @@ app.addEventListener('click', (e) => {
   if (p) { e.preventDefault(); openPhoto(p.dataset.photo); }
 });
 
+// ---------- Update-Hinweis
+
+const updateBanner = document.getElementById('update-banner');
+let lastUpdateCheck = 0;
+
+async function checkForUpdate(force = false) {
+  if (!force && Date.now() - lastUpdateCheck < 60000) return;
+  lastUpdateCheck = Date.now();
+  try {
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const { version } = await res.json();
+    if (version && version !== APP_VERSION) showUpdateBanner(version);
+  } catch { /* offline: kein Hinweis */ }
+}
+
+function showUpdateBanner(version) {
+  updateBanner.innerHTML = `<span>Neue Version ${esc(version)} verfügbar</span><button type="button">${icon.refresh}<span>Jetzt laden</span></button>`;
+  updateBanner.hidden = false;
+  document.body.classList.add('has-update');
+  updateBanner.querySelector('button').addEventListener('click', async () => {
+    updateBanner.querySelector('button').disabled = true;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.update();
+    } catch { /* egal, neu laden reicht */ }
+    location.reload();
+  }, { once: true });
+}
+
 window.addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
   // Nach Mitternacht oder nach längerer Pause neu berechnen,
   // aber nie in einem Formular (die Kamera-App würde sonst Eingaben löschen).
   if (document.visibilityState !== 'visible' || sheet.open || confirmDlg.open) return;
@@ -1548,6 +1672,7 @@ tabbar.innerHTML = `
   <a href="#/settings" data-tab="settings">${icon.gear}<span>Einstellungen</span></a>`;
 
 render();
+checkForUpdate(true);
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

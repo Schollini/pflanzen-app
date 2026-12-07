@@ -29,5 +29,8 @@ export const icon = {
   spark: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>'),
   note: svg('<path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/>'),
   chevDown: svg('<path d="M6 9l6 6 6-6"/>'),
+  download: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  upload: svg('<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>'),
+  refresh: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>'),
   image: svg('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>'),
 };

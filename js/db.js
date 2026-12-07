@@ -42,6 +42,7 @@ export const db = {
   put: (store, value) => run(store, 'readwrite', (s) => s.put(value)).then(() => value),
   del: (store, id) => run(store, 'readwrite', (s) => s.delete(id)),
   byIndex: (store, index, value) => run(store, 'readonly', (s) => s.index(index).getAll(value)),
+  putMany: (store, values) => run(store, 'readwrite', (s) => { values.forEach((v) => s.put(v)); return null; }),
 };
 
 export function uid() {
