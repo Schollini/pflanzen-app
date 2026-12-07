@@ -412,6 +412,9 @@ const EVENT_TEXT = {
   fertilize: (e) => `gedüngt${e.product ? ` mit ${e.product}` : ''}`,
   repot: (e) => `umgetopft${e.potSize ? `, neuer Topf ${e.potSize}` : ''}${e.potMaterial ? `, Material ${e.potMaterial}` : ''}${e.soil ? `, Erde: ${e.soil}` : ''}`,
   pest: (e) => `Schädlinge behandelt${e.pest ? `: ${e.pest}` : ''}${e.treatment ? `, Behandlung: ${e.treatment}` : ''}`,
+  photo: () => 'Fortschrittsfoto',
+  propagate: (e) => `Ableger genommen${e.childName ? `: ${e.childName}` : ''}`,
+  stage: (e) => `Ableger-Stadium: ${e.stageLabel || e.stage || ''}`,
   check: (e) => `Gesundheitscheck${e.health?.status ? `: ${e.health.status}` : ''}${e.health?.summary ? ` (${e.health.summary})` : ''}`,
 };
 export const describeEvent = (e) => (EVENT_TEXT[e.type] || (() => e.type))(e) + (e.note ? ` (Notiz: ${e.note})` : '');
@@ -491,4 +494,53 @@ export function confidenceLabel(c) {
   if (c >= 0.85) return 'sehr sicher';
   if (c >= 0.6) return 'ziemlich sicher';
   return 'unsicher';
+}
+
+// ---------- Frag die KI: freie Frage zu einer Pflanze
+
+const ASK_SCHEMA = {
+  type: 'object',
+  properties: {
+    answer: str('Antwort in höchstens vier kurzen Sätzen, konkret für diese Pflanze'),
+    steps: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'Bis zu drei konkrete Schritte, je ein kurzer Satz, sonst leer' },
+    followUps: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'Bis zu drei sinnvolle Folgefragen, kurz und als Frage formuliert' },
+  },
+  required: ['answer', 'steps', 'followUps'],
+};
+
+export async function askPlant({ plant, species, history = [], question, photoBlob = null, previous = [] }) {
+  const today = todayISO();
+  const ctx = plant.context || {};
+  const lines = [
+    'Du bist ein sehr erfahrener Zimmerpflanzen-Gärtner und beantwortest eine Frage zu genau dieser Pflanze. Antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    `Heute ist der ${formatFull(today)}. Es ist ${isWinter(today) ? 'Winterhalbjahr' : 'Sommerhalbjahr'}. Wohnung in Deutschland.`,
+    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    plant.cutting && !plant.cutting.done ? `Das ist ein Ableger, aktuelles Stadium: ${plant.cutting.stage}, seit ${plant.cutting.startedAt}.` : '',
+    `Gießabstände: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
+    `Standort: Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
+    plant.soil ? `Erde: ${plant.soil}.` : '',
+    species?.light ? `Licht laut Profil: ${species.light}.` : '',
+    '',
+    'Verlauf, neueste zuerst:',
+    ...(history.length ? history.slice(0, 12).map((e) => `- ${e.date}: ${describeEvent(e)}`) : ['- keine Einträge']),
+    ...(previous.length ? ['', 'Frühere Fragen dazu:', ...previous.slice(0, 3).map((q) => `- Frage: ${q.q} Antwort: ${q.a}`)] : []),
+    '',
+    `Frage: ${question}`,
+    '',
+    'Regeln:',
+    '- Beziehe dich auf diese Pflanze, ihren Standort und den Verlauf. Keine allgemeinen Textbausteine.',
+    '- Sei ehrlich, wenn etwas aus der Ferne nicht sicher zu sagen ist, und sag, woran man es erkennt.',
+    '- Hat ein Haustier oder Kind etwas von einer giftigen Pflanze gegessen, rate dazu, sofort Tierarzt oder Giftnotruf anzurufen.',
+    photoBlob ? '- Ein aktuelles Foto ist dabei. Nutze, was darauf zu sehen ist.' : '',
+  ].filter((l) => l !== '' || true);
+  const out = await generateJson({ prompt: lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n'), schema: ASK_SCHEMA, photoBlob, timeoutMs: 90000 });
+  const j = out.json || {};
+  return {
+    answer: s(j.answer),
+    steps: (Array.isArray(j.steps) ? j.steps : []).map(s).filter(Boolean).slice(0, 3),
+    followUps: (Array.isArray(j.followUps) ? j.followUps : []).map(s).filter(Boolean).slice(0, 3),
+    usedModel: out.usedModel,
+    fallbackFrom: out.fallbackFrom,
+  };
 }

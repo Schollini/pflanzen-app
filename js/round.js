@@ -3,6 +3,7 @@ import { db, uid, requestPersistence } from './db.js';
 import * as D from './dates.js';
 import { icon } from './icons.js';
 import { emptyArt } from './art.js';
+import { inWater } from './cuttings.js';
 import {
   esc, loadAll, plantStatus, statusText, photoUrl, coverPhotoId, initials, topBar, shortText, plural, needsWater,
 } from './app.js';
@@ -68,7 +69,7 @@ export async function viewRound(urls) {
           </article>
           <div class="round-actions">
             <button type="button" class="btn ghost" id="r-skip">${icon.skip}<span>Überspringen</span></button>
-            <button type="button" class="btn primary" id="r-water">${icon.check}<span>Gegossen</span></button>
+            <button type="button" class="btn primary" id="r-water">${icon.check}<span>${inWater(p) ? 'Wasser gewechselt' : 'Gegossen'}</span></button>
           </div>
           ${done.length ? `<button type="button" class="text-link link-btn" id="r-undo">Letzten Schritt rückgängig</button>` : ''}`;
         root.querySelector('#r-water').addEventListener('click', async (e) => {

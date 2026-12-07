@@ -7,8 +7,11 @@ import * as Backup from './backup.js';
 import * as Cal from './calendar.js';
 import { seasonArt, emptyArt, seasonInfo } from './art.js';
 import { viewRound } from './round.js';
+import * as Cut from './cuttings.js';
+import { askPanelHtml, bindAskPanel } from './ask.js';
+import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
 
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.11.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -66,6 +69,8 @@ async function loadAll() {
 // ---------- Gießlogik
 
 function intervalFor(plant, species, iso) {
+  const cut = Cut.cuttingInterval(plant);
+  if (cut) return cut;
   const winter = D.isWinter(iso);
   const own = winter ? plant.customWinter : plant.customSummer;
   const base = winter ? species?.waterWinter : species?.waterSummer;
@@ -86,10 +91,14 @@ function plantStatus(plant, species, events, today) {
   return { state, last, next, daysLeft, interval, fill };
 }
 
-function statusText(st) {
+function statusText(st, p = null) {
+  if (Cut.inWater(p)) {
+    if (st.state === 'unknown') return 'Noch kein Wasserwechsel eingetragen';
+    if (st.daysLeft === 0) return 'Heute Wasser wechseln';
+    return `Wasser wechseln ${D.relativeDue(st.daysLeft)}`;
+  }
   if (st.state === 'unknown') return 'Noch kein Gießen eingetragen';
   if (st.daysLeft === 0) return 'Heute gießen';
-  if (st.daysLeft < 0) return `Gießen ${D.relativeDue(st.daysLeft)}`;
   return `Gießen ${D.relativeDue(st.daysLeft)}`;
 }
 
@@ -139,7 +148,7 @@ function careRows(sp, plant = null, water = null) {
     rows.push({
       icon: icon.drop,
       label: 'Gießen',
-      short: `Alle ${water.summer} / ${water.winter} Tage`,
+      short: water.summer === water.winter ? `Alle ${water.summer} Tage` : `Alle ${water.summer} / ${water.winter} Tage`,
       body: joinLines(
         `Sommer alle ${water.summer} Tage, Winter alle ${water.winter} Tage${water.own ? ' (eigene Werte)' : ''}.`,
         water.reason,
@@ -221,13 +230,16 @@ function setHomePrefs(p) {
 // Ob eine Pflanze in Gießrunde und Fälligkeiten zählt
 function needsWater(p) { return !p.archived; }
 
-const rowMeta = (p, sp, group) => [sp?.name, group === 'room' ? '' : p.location].filter(Boolean).join(', ');
-const waterLabel = () => 'Gießen eintragen';
+const rowMeta = (p, sp, group) => [
+  Cut.isActiveCutting(p) ? `Ableger, ${Cut.STAGES[p.cutting.stage]}` : sp?.name,
+  group === 'room' ? '' : p.location,
+].filter(Boolean).join(', ');
+const waterLabel = (p) => (Cut.inWater(p) ? 'Wasserwechsel eintragen' : 'Gießen eintragen');
 
-function tileStatus(st) {
-  if (st.state === 'unknown') return 'Noch nie gegossen';
+function tileStatus(st, p) {
+  if (st.state === 'unknown') return Cut.inWater(p) ? 'Wasser wechseln' : 'Noch nie gegossen';
   if (st.daysLeft < 0) return `${-st.daysLeft} ${st.daysLeft === -1 ? 'Tag' : 'Tage'} überfällig`;
-  if (st.daysLeft === 0) return 'Heute gießen';
+  if (st.daysLeft === 0) return Cut.inWater(p) ? 'Heute Wasser wechseln' : 'Heute gießen';
   const r = D.relativeDue(st.daysLeft);
   return r.charAt(0).toUpperCase() + r.slice(1);
 }
@@ -372,11 +384,15 @@ async function viewHome(urls) {
 }
 
 // Was steht diesen Monat an? Aus den Monatsangaben der Arten.
-function monthTasks(plants, speciesById, today) {
+function monthTasks(plants, speciesById, today, eventsByPlant = new Map()) {
   const month = Number(today.slice(5, 7));
   const has = (arr) => Array.isArray(arr) && arr.includes(month);
-  const rows = { fertilize: [], repot: [], propagate: [], pause: [] };
+  const rows = { fertilize: [], repot: [], propagate: [], pause: [], photo: [] };
   for (const p of plants) {
+    const lp = lastPhotoDate(p, eventsByPlant.get(p.id));
+    const age = D.diffDays(D.toISO(new Date(p.createdAt || Date.now())), today);
+    if ((lp && D.diffDays(lp, today) >= 30) || (!lp && age >= 7)) rows.photo.push(p.name);
+    if (Cut.isActiveCutting(p)) continue;
     const sp = speciesById.get(p.speciesId) || {};
     const paused = p.fertilizePauseUntil && p.fertilizePauseUntil >= today;
     if (paused) rows.pause.push(p.name);
@@ -397,6 +413,7 @@ function monthCard(tasks, today) {
     [icon.pot, 'Umtopfen prüfen', tasks.repot],
     [icon.scissors, 'Ableger möglich', tasks.propagate],
     [icon.alert, 'Düngepause', tasks.pause],
+    [icon.camera, 'Fortschrittsfoto', tasks.photo],
   ].filter(([, , n]) => n.length);
   if (!items.length) return '';
   return `<section class="month-card">
@@ -415,7 +432,7 @@ async function quickWater(plantId, btn) {
     requestPersistence();
     pendingFill = plantId;
     await render();
-    toast(`Gießen eingetragen: ${plant.name}`, {
+    toast(`${Cut.inWater(plant) ? 'Wasserwechsel' : 'Gießen'} eingetragen: ${plant.name}`, {
       label: 'Rückgängig',
       run: async () => { await db.del('events', ev.id); render(); },
     });
@@ -436,6 +453,10 @@ async function viewPlant(urls, id) {
     .sort((a, b) => (b.date === a.date ? (b.createdAt || 0) - (a.createdAt || 0) : b.date < a.date ? -1 : 1));
   const today = D.todayISO();
   const st = plantStatus(plant, species, events, today);
+  const allPlants = await db.all('plants');
+  const parent = plant.parentId ? allPlants.find((x) => x.id === plant.parentId) : null;
+  const children = allPlants.filter((x) => x.parentId === plant.id);
+  const photoCount = plantPhotos(plant, events).length;
   const coverId = coverPhotoId(plant, events);
   const thumb = await photoUrl(coverId, 'thumb', urls);
   const full = coverId ? await photoUrl(coverId, 'full', urls) : null;
@@ -448,6 +469,10 @@ async function viewPlant(urls, id) {
     own: !!(ownSummer || ownWinter),
     reason: plant.intervalReason,
   };
+  if (Cut.isActiveCutting(plant)) {
+    const ci = Cut.cuttingInterval(plant);
+    Object.assign(water, { summer: ci, winter: ci, own: false, reason: Cut.inWater(plant) ? 'Ableger im Wasser: Wasser wechseln statt gießen.' : 'Ableger: Erde gleichmäßig feucht halten.' });
+  }
 
   const nextLine = st.state === 'unknown'
     ? 'Trag das letzte Gießen ein, dann wird der Termin berechnet.'
@@ -461,18 +486,22 @@ async function viewPlant(urls, id) {
     lastOf('repot') ? ['', `Umgetopft ${D.relativePast(D.diffDays(lastOf('repot').date, today))}`] : null,
     lastOf('fertilize') ? ['', `Gedüngt ${D.relativePast(D.diffDays(lastOf('fertilize').date, today))}`] : null,
     lastOf('pest') ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
-    (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
+    !Cut.isActiveCutting(plant) && (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
+    children.length ? ['', `${children.length} ${children.length === 1 ? 'Ableger' : 'Ableger'}`] : null,
   ].filter(Boolean);
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
   // Verlauf
-  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug };
+  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors };
   const tlTitle = (e) => {
     if (e.type === 'check') return e.health ? `Gesundheitscheck: ${HEALTH_LABEL[e.health.status] || ''}` : 'Gesundheitscheck';
     if (e.type === 'fertilize') return `Gedüngt${e.product ? `: ${e.product}` : ''}`;
     if (e.type === 'repot') return 'Umgetopft';
     if (e.type === 'pest') return `Schädlinge: ${e.pest || ''}`;
-    return 'Gegossen';
+    if (e.type === 'photo') return 'Fortschrittsfoto';
+    if (e.type === 'propagate') return `Ableger genommen${e.childName ? `: ${e.childName}` : ''}`;
+    if (e.type === 'stage') return `Ableger: ${e.stageLabel || ''}`;
+    return Cut.isActiveCutting(plant) && plant.cutting.stage === 'wasser' ? 'Wasser gewechselt' : 'Gegossen';
   };
   const historyItems = await Promise.all(events.map(async (e) => {
     const tn = await photoUrl(e.photoId, 'thumb', urls);
@@ -495,7 +524,7 @@ async function viewPlant(urls, id) {
     </li>`;
   }));
 
-  const tabs = [['care', 'Pflege'], ['health', 'Gesundheit'], ['history', 'Verlauf']];
+  const tabs = [['care', 'Pflege'], ['health', 'Gesundheit'], ['history', 'Verlauf'], ['ask', 'Fragen']];
 
   const titles = `<div class="p-text">
         <h1 class="p-name">${esc(plant.name)}</h1>
@@ -522,13 +551,13 @@ async function viewPlant(urls, id) {
   const html = headHtml + `
     <section class="status-card is-${st.state}">
       <div class="status-row">
-        <p class="status-big">${esc(statusText(st))}</p>
+        <p class="status-big">${esc(statusText(st, plant))}</p>
         <span class="status-int">alle ${st.interval} Tage</span>
       </div>
       ${gauge(st.fill, st.state, 'wide')}
       <p class="status-line">${esc(nextLine)}</p>
       <div class="care-buttons">
-        <button class="btn primary" type="button" id="water-open">${icon.drop}<span>Gießen eintragen</span></button>
+        <button class="btn primary" type="button" id="water-open">${icon.drop}<span>${Cut.inWater(plant) ? 'Wasserwechsel' : 'Gießen eintragen'}</span></button>
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
     </section>
@@ -538,17 +567,26 @@ async function viewPlant(urls, id) {
       ${aftercare.items?.length ? `<ul class="aftercare">${aftercare.items.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul>` : ''}
       ${aftercare.watchFor?.length ? `<ul class="watch">${aftercare.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     </details>` : ''}
+    ${plant.cutting ? Cut.cuttingCard(plant, parent, today) : ''}
     <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
     <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
       ${careAccordion(careRows(species || {}, plant, water))}
-      ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
+      ${Cut.childrenList(children)}
+      <div class="care-links">
+        ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
+        ${Cut.isActiveCutting(plant) ? '' : `<button type="button" class="btn ghost block" id="cutting-open">${icon.scissors}<span>Ableger anlegen</span></button>`}
+      </div>
     </section>
     <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
       ${AI.hasKey() ? `<button type="button" class="btn ghost block check-btn" id="check-open">${icon.camera}<span>Neuer Check mit Foto</span></button>` : '<p class="muted small panel-note">Für Gesundheitschecks brauchst du den KI-Schlüssel unter „Einstellungen“.</p>'}
       ${lastCheck ? `<p class="muted small panel-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>${healthCard(lastCheck.health)}`
         : '<p class="muted panel-note">Noch kein Gesundheitscheck.</p>'}
     </section>
+    <section class="ppanel" data-panel="ask" ${plantTab === 'ask' ? '' : 'hidden'}>
+      ${askPanelHtml(plant)}
+    </section>
     <section class="ppanel" data-panel="history" ${plantTab === 'history' ? '' : 'hidden'}>
+      <a class="gallery-link" href="#/plant/${esc(id)}/photos">${icon.image}<span>${photoCount ? `${photoCount} ${photoCount === 1 ? 'Foto' : 'Fotos'} ansehen und vergleichen` : 'Fotos und Vergleich'}</span>${icon.chevron}</a>
       ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted panel-note">Noch keine Einträge.</p>'}
     </section>`;
 
@@ -571,6 +609,9 @@ async function viewPlant(urls, id) {
       app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
       app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
+      app.querySelector('#cutting-open')?.addEventListener('click', () => Cut.openCuttingSheet(sheet, plant));
+      Cut.bindCuttingCard(app, plant, render);
+      bindAskPanel(app, plant, species, events, render);
       app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
         plantTab = b.dataset.tab;
         app.querySelectorAll('.ptab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
@@ -665,7 +706,7 @@ const CARE_TYPES = {
   pest: { label: 'Schädlinge', action: 'Behandlung eintragen', done: 'Behandlung eingetragen', note: 'z. B. nur Blattunterseiten betroffen' },
 };
 
-const shortEvent = (e) => `${e.type === 'check' ? 'Gesundheitscheck' : (CARE_TYPES[e.type]?.label || 'Eintrag')} am ${D.formatFull(e.date)}`;
+const shortEvent = (e) => `${e.type === 'check' ? 'Gesundheitscheck' : e.type === 'photo' ? 'Fortschrittsfoto' : (CARE_TYPES[e.type]?.label || 'Eintrag')} am ${D.formatFull(e.date)}`;
 
 const segRow = (name, opts, selected) => `<div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-seg="${name}" data-v="${esc(val)}" aria-pressed="${selected === val}">${esc(lab)}</button>`).join('')}</div>`;
 
@@ -1835,6 +1876,7 @@ const routes = [
   [/^\/$/, viewHome, 'home'],
   [/^\/plant\/new$/, (u, p, path) => viewPlantForm(u, null, p, path), null],
   [/^\/plant\/scan$/, (u) => viewScan(u), null],
+  [/^\/plant\/([^/]+)\/photos$/, (u, id) => viewPhotos(u, id), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
   [/^\/plant\/([^/]+)$/, (u, id) => viewPlant(u, id), null],
   [/^\/species$/, viewSpeciesList, 'species'],
@@ -1934,9 +1976,14 @@ function showUpdateBanner(version) {
   }, { once: true });
 }
 
+document.addEventListener('open-photo', (e) => openPhoto(e.detail));
 window.addEventListener('hashchange', render);
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') checkForUpdate();
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  checkForUpdate();
+  // Nur nach längerer Pause neu zeichnen (z. B. über Mitternacht), nicht nach kurzem Kamera-Ausflug
+  if (Date.now() - hiddenAt < 5 * 60 * 1000) return;
   // Nach Mitternacht oder nach längerer Pause neu berechnen,
   // aber nie in einem Formular (die Kamera-App würde sonst Eingaben löschen).
   if (document.visibilityState !== 'visible' || sheet.open || confirmDlg.open) return;
@@ -1959,5 +2006,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 export {
   app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
   shortText, joinLines, careRows, careAccordion, healthCard, toast, confirmBox, openCareSheet, bindPhotoPicker, photoPicker,
-  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler,
+  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet,
 };
