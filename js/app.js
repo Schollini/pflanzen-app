@@ -11,8 +11,9 @@ import * as Cut from './cuttings.js';
 import { askPanelHtml, bindAskPanel } from './ask.js';
 import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
+import { startTour, tourDone } from './tour.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -352,8 +353,11 @@ async function viewHome(urls) {
     ? `<a class="hint-bar" href="#/settings">${icon.download}<span>${backupDays === null ? 'Noch keine Datensicherung.' : `Letzte Sicherung vor ${backupDays} Tagen.`} Jetzt sichern</span></a>`
     : '';
 
+  const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
+
   const html = head
     + seasonCard(today)
+    + aiHint
     + backupHint
     + monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today)
     + roundBtn
@@ -1284,7 +1288,9 @@ async function viewSpeciesForm(urls, id, params) {
 
 // ---------- Ansicht: Einstellungen
 
-async function viewSettings() {
+async function viewSettings(urls, params) {
+  const openParam = params?.get('open');
+  if (openParam) openSettings.add(openParam);
   const reminder = Cal.getPrefs();
   const all = await loadAll();
   const seasonItems = Cal.seasonEvents(all.plants, all.speciesById);
@@ -1369,6 +1375,7 @@ async function viewSettings() {
 
     <div class="set-group">
       ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', '<p class="prose small">Pflanzen, Fotos und Einträge bleiben auf diesem iPhone. Nur bei KI-Funktionen wird das jeweilige Foto mit den nötigen Angaben an Google Gemini geschickt. Der Schlüssel liegt nur auf diesem Gerät.</p>')}
+      <div class="set-row static"><span class="set-k">${icon.spark}<span>Anleitung</span></span><button type="button" class="link-btn small" id="tour-again">Erneut anzeigen</button></div>
       <div class="set-row static"><span class="set-k">${icon.leaf}<span>Version</span></span><span class="set-v">${APP_VERSION}</span></div>
     </div>`;
 
@@ -1424,6 +1431,8 @@ async function viewSettings() {
 
       bindBackup();
       bindReminder(reminder, seasonItems);
+      app.querySelector('#tour-again').addEventListener('click', startTour);
+      if (openParam) app.querySelector(`.set-row[data-sec="${CSS.escape(openParam)}"]`)?.scrollIntoView({ block: 'start' });
       app.querySelectorAll('.set-row[data-sec]').forEach((d) => d.addEventListener('toggle', () => {
         if (d.open) openSettings.add(d.dataset.sec); else openSettings.delete(d.dataset.sec);
       }));
@@ -2065,7 +2074,7 @@ tabbar.innerHTML = `
   <a href="#/settings" data-tab="settings">${icon.gear}<span>Einstellungen</span></a>`;
 
 applyTheme(getTheme());
-render();
+render().then(() => { if (!tourDone()) setTimeout(startTour, 500); });
 checkForUpdate(true);
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

@@ -1294,3 +1294,30 @@ html.standalone #splash {
 .own-existing .seg-btn { font-size: 14px; min-height: 36px; padding: 8px 12px; }
 .own-species .muted { margin: 10px 0 0; }
 .own-error:empty { display: none; }
+
+/* ---------- Willkommens-Tour */
+
+.tour { width: min(92vw, 400px); border-radius: 28px; background: var(--surface); padding: 0; }
+.tour[open] { animation: tour-in .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes tour-in { from { transform: translateY(16px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.tour-card { position: relative; display: grid; justify-items: center; text-align: center; gap: 10px; padding: 26px 22px 20px; }
+.tour-skip { position: absolute; top: 12px; right: 14px; appearance: none; border: 0; background: none; color: var(--ink-2); font: 500 14px var(--body); padding: 6px; cursor: pointer; }
+.tour-art { width: 112px; height: 112px; }
+.tour-icon { width: 84px; height: 84px; border-radius: 26px; background: var(--moss-soft); color: var(--moss); display: grid; place-items: center; margin-top: 6px; }
+.tour-icon svg { width: 40px; height: 40px; }
+.tour-gauge { position: relative; width: 84px; height: 84px; border-radius: 26px; background: var(--water-soft); display: grid; place-items: center; margin-top: 6px; }
+.tour-gauge .gauge { width: 24px; height: 52px; border-radius: 12px; }
+.tour-tap { position: absolute; right: 8px; bottom: 6px; color: var(--water); }
+.tour-tap svg { width: 22px; height: 22px; }
+.tour-title { margin: 6px 0 0; font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.tour-text { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); max-width: 32ch; }
+.tour-note { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 32ch; }
+.tour-dots { display: flex; gap: 6px; margin-top: 6px; }
+.tour-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.tour-dots span.on { width: 20px; border-radius: 4px; background: var(--moss-fill); }
+.tour-actions { width: 100%; display: grid; margin-top: 6px; }
+.tour-actions.two { grid-template-columns: 1.5fr 1fr; gap: 10px; }
+.tour-actions .btn { white-space: nowrap; }
+.tour-title:focus { outline: none; }
+.hint-bar.is-ai { background: var(--ochre-soft); color: var(--ochre); }
+.hint-bar + .hint-bar { margin-top: 8px; }
