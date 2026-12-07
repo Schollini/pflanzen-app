@@ -1,5 +1,5 @@
 // KI-Anbindung über Google Gemini. Der Schlüssel liegt nur auf diesem Gerät.
-import { isWinter, todayISO, formatFull } from './dates.js';
+import { isWinter, todayISO, formatFull, addDays } from './dates.js';
 
 const KEY_STORE = 'pflanzen.geminiKey';
 const MODEL_STORE = 'pflanzen.geminiModel';
@@ -89,6 +89,7 @@ const SCHEMA = {
           items: { type: 'object', properties: { problem: str('Typisches Problem'), solution: str('Was hilft') }, required: ['problem', 'solution'] },
         },
         tips: str('Zwei bis drei Profi-Tipps, um das Beste aus dieser Art herauszuholen'),
+        fertilizePauseUntil: str('Datum JJJJ-MM-TT, bis zu dem nach dem Umtopfen nicht gedüngt wird, sonst leer'),
       },
       required: ['waterSummerDays', 'waterWinterDays', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'waterMethod', 'waterType', 'light', 'lightDetail', 'tempMinC', 'tempIdeal', 'humidity', 'soil', 'fertilizeMonths', 'fertilizeDetail', 'repotMonths', 'repotSigns', 'propagation', 'propagationMonths', 'toxicity', 'problems', 'tips'],
     },
@@ -131,6 +132,8 @@ function buildPrompt(context, forcedSpecies) {
     `- Topfgröße: ${context.potSize || 'unbekannt'}`,
     `- Topfmaterial: ${context.potMaterial || 'unbekannt'}`,
     `- Heizung: ${context.heating || 'unbekannt'}`,
+    `- Zuletzt umgetopft: ${context.repotted || 'unbekannt'}`,
+    ...(context.soil ? [`- Aktuelle Erde: ${context.soil}`] : []),
     '',
   ];
   if (forcedSpecies) {
@@ -143,6 +146,7 @@ function buildPrompt(context, forcedSpecies) {
     '- plantWaterSummerDays und plantWaterWinterDays passt du an diese Pflanze an: Licht, Abstand zum Fenster, Topfgröße, Topfmaterial (Ton trocknet schneller, Selbstbewässerung langsamer), Heizungsnähe und die Größe der Pflanze auf dem Foto.',
     '- Nenne konkrete Zahlen, Monate und Mengen statt allgemeiner Aussagen.',
     '- Beim Gesundheitscheck bewertest du nur, was auf dem Foto wirklich zu sehen ist. Erfinde keine Probleme.',
+    '- Wurde die Pflanze kürzlich umgetopft, berücksichtige das: frische Erde enthält Nährstoffe, die Wurzeln brauchen Ruhe, und die Gießabstände ändern sich mit Topf und Erde. Setze dann fertilizePauseUntil auf das Datum, bis zu dem nicht gedüngt werden soll, sonst auf einen leeren Text.',
     '- Ist keine Pflanze zu sehen, setze isPlant auf false und fülle die übrigen Felder mit leeren Werten oder 0.',
   );
   return lines.join('\n');
@@ -219,6 +223,22 @@ const clampDays = (v, fallback) => {
 };
 const monthList = (v) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter((m) => Number.isInteger(m) && m >= 1 && m <= 12))].sort((a, b) => a - b);
 const s = (v) => (typeof v === 'string' ? v.trim() : '');
+// Nur gültige Daten ab heute bis in einem Jahr
+function futureDate(v) {
+  const str = s(v);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return '';
+  const today = todayISO();
+  return str >= today && str <= addDays(today, 366) ? str : '';
+}
+const normHealth = (health) => ({
+  status: ['gut', 'mittel', 'kritisch'].includes(health?.status) ? health.status : 'mittel',
+  summary: s(health?.summary),
+  issues: (Array.isArray(health?.issues) ? health.issues : [])
+    .map((i) => ({ problem: s(i?.problem), cause: s(i?.cause), action: s(i?.action) }))
+    .filter((i) => i.problem)
+    .slice(0, 5),
+  nextSteps: (Array.isArray(health?.nextSteps) ? health.nextSteps : []).map(s).filter(Boolean).slice(0, 4),
+});
 
 function normalize(raw) {
   const id = raw?.identification || {};
@@ -263,16 +283,9 @@ function normalize(raw) {
         .filter((p) => p.problem)
         .slice(0, 5),
       tips: s(care.tips),
+      fertilizePauseUntil: futureDate(care.fertilizePauseUntil),
     },
-    health: {
-      status: ['gut', 'mittel', 'kritisch'].includes(health.status) ? health.status : 'mittel',
-      summary: s(health.summary),
-      issues: (Array.isArray(health.issues) ? health.issues : [])
-        .map((i) => ({ problem: s(i?.problem), cause: s(i?.cause), action: s(i?.action) }))
-        .filter((i) => i.problem)
-        .slice(0, 5),
-      nextSteps: (Array.isArray(health.nextSteps) ? health.nextSteps : []).map(s).filter(Boolean).slice(0, 4),
-    },
+    health: normHealth(health),
   };
 }
 
@@ -313,38 +326,128 @@ async function withFallback(run, signal) {
 
 // ---------- Öffentliche Funktionen
 
-export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null) {
-  const data64 = await blobToBase64(photoBlob);
-  const prompt = buildPrompt(context, forcedSpecies);
-  const parts = [{ inline_data: { mime_type: 'image/jpeg', data: data64 } }, { text: prompt }];
+// Schickt Text (und optional ein Foto) und erwartet JSON nach Schema.
+async function generateJson({ prompt, schema, photoBlob = null, timeoutMs = 150000 }) {
+  const imagePart = photoBlob ? [{ inline_data: { mime_type: 'image/jpeg', data: await blobToBase64(photoBlob) } }] : [];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 150000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const runModel = async (model) => {
     try {
       return await call({
-        contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SCHEMA, temperature: 0.4 },
+        contents: [{ role: 'user', parts: [...imagePart, { text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.4 },
       }, controller.signal, model);
     } catch (ex) {
       // Falls das Modell das Schema-Feld nicht kennt: Schema als Text mitgeben.
       if (!(ex instanceof AiError) || ex.status !== 400) throw ex;
-      const withSchema = [parts[0], { text: `${prompt}\n\nAntworte nur mit JSON nach diesem Schema:\n${JSON.stringify(SCHEMA)}` }];
       return call({
-        contents: [{ role: 'user', parts: withSchema }],
+        contents: [{ role: 'user', parts: [...imagePart, { text: `${prompt}\n\nAntworte nur mit JSON nach diesem Schema:\n${JSON.stringify(schema)}` }] }],
         generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
       }, controller.signal, model);
     }
   };
   try {
     const { data, model, fallback, requested } = await withFallback(runModel, controller.signal);
-    const result = normalize(parseJson(textOf(data)));
-    result.usedModel = model;
-    result.fallbackFrom = fallback ? requested : null;
-    return result;
+    return { json: parseJson(textOf(data)), usedModel: model, fallbackFrom: fallback ? requested : null };
   } finally {
     clearTimeout(timer);
   }
 }
+
+export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null) {
+  const out = await generateJson({ prompt: buildPrompt(context, forcedSpecies), schema: SCHEMA, photoBlob });
+  const result = normalize(out.json);
+  result.usedModel = out.usedModel;
+  result.fallbackFrom = out.fallbackFrom;
+  return result;
+}
+
+// ---------- Empfehlung nach einem Pflegeeintrag
+
+const HEALTH_SCHEMA = SCHEMA.properties.health;
+
+const ADVICE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: str('Zwei bis drei Sätze: Was bedeutet dieser Eintrag für die Pflanze?'),
+    adjustIntervals: { type: 'boolean', description: 'true, wenn sich die Gießabstände ändern sollten' },
+    plantWaterSummerDays: int('Neuer oder bisheriger Gießabstand in Tagen, Sommer'),
+    plantWaterWinterDays: int('Neuer oder bisheriger Gießabstand in Tagen, Winter'),
+    intervalReason: str('Begründung für die Gießabstände in ein bis zwei Sätzen'),
+    fertilizePauseUntil: str('Datum JJJJ-MM-TT, bis zu dem nicht gedüngt werden soll, sonst leer'),
+    aftercareUntil: str('Datum JJJJ-MM-TT, bis zu dem die Nachsorge gilt, sonst leer'),
+    aftercare: {
+      type: 'array',
+      maxItems: 6,
+      items: { type: 'object', properties: { when: str('Zeitpunkt, z. B. "Heute", "Woche 1 bis 2", "Ab Woche 4"'), task: str('Was zu tun ist') }, required: ['when', 'task'] },
+    },
+    watchFor: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Woran man erkennt, ob es gut oder schlecht läuft' },
+    health: HEALTH_SCHEMA,
+  },
+  required: ['summary', 'adjustIntervals', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'fertilizePauseUntil', 'aftercareUntil', 'aftercare', 'watchFor'],
+};
+
+const EVENT_TEXT = {
+  water: (e) => 'gegossen',
+  fertilize: (e) => `gedüngt${e.product ? ` mit ${e.product}` : ''}`,
+  repot: (e) => `umgetopft${e.potSize ? `, neuer Topf ${e.potSize}` : ''}${e.potMaterial ? `, Material ${e.potMaterial}` : ''}${e.soil ? `, Erde: ${e.soil}` : ''}`,
+  pest: (e) => `Schädlinge behandelt${e.pest ? `: ${e.pest}` : ''}${e.treatment ? `, Behandlung: ${e.treatment}` : ''}`,
+  check: (e) => `Gesundheitscheck: ${e.health?.status || ''}`,
+};
+export const describeEvent = (e) => (EVENT_TEXT[e.type] || (() => e.type))(e) + (e.note ? ` (Notiz: ${e.note})` : '');
+
+export async function adviseCare({ plant, species, event, history = [], photoBlob = null }) {
+  const today = todayISO();
+  const ctx = plant.context || {};
+  const lines = [
+    'Du bist ein sehr erfahrener Zimmerpflanzen-Gärtner. Der Nutzer will das Bestmögliche aus seiner Pflanze herausholen.',
+    'Er hat gerade einen Pflegeschritt eingetragen. Leite daraus konkrete Folgen und Empfehlungen ab. Antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    `Heute ist der ${formatFull(today)} (${today}). Es ist ${isWinter(today) ? 'Winterhalbjahr (Oktober bis März)' : 'Sommerhalbjahr (April bis September)'}.`,
+    'Wohnung in Deutschland, im Winter trockene Heizungsluft und wenig Licht.',
+    '',
+    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    `Bisherige Gießabstände dieser Pflanze: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
+    `Typische Düngemonate der Art: ${(species?.fertilizeMonths || []).join(', ') || 'unbekannt'}.`,
+    `Standort: Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
+    plant.soil ? `Aktuelle Erde: ${plant.soil}.` : '',
+    '',
+    `Neuer Eintrag vom ${event.date}: ${describeEvent(event)}.`,
+    '',
+    'Bisheriger Verlauf, neueste zuerst:',
+    ...(history.length ? history.slice(0, 12).map((e) => `- ${e.date}: ${describeEvent(e)}`) : ['- keine Einträge']),
+    '',
+    'Regeln:',
+    '- Setze adjustIntervals nur auf true, wenn sich die Gießabstände wirklich ändern sollten, z. B. durch neuen Topf, andere Erde oder einen Schädlingsbefall. Gib sonst die bisherigen Werte zurück.',
+    '- Nach dem Umtopfen: Düngepause setzen, Nachsorge für die nächsten Wochen planen, normale Reaktionen wie kurz hängende Blätter erwähnen.',
+    '- Nach dem Düngen: prüfen, ob Düngen in dieser Jahreszeit sinnvoll war, und den nächsten sinnvollen Zeitpunkt nennen.',
+    '- Nach einer Schädlingsbehandlung: Wiederholungen der Behandlung mit Abständen planen und Quarantäne-Hinweise geben.',
+    '- Nenne konkrete Tage, Daten und Mengen.',
+    photoBlob ? '- Ein aktuelles Foto ist dabei. Fülle health mit einem Gesundheitscheck, nur nach dem, was zu sehen ist.' : '- Es ist kein Foto dabei. Lass health weg.',
+  ].filter((l) => l !== null);
+  const out = await generateJson({ prompt: lines.join('\n'), schema: ADVICE_SCHEMA, photoBlob, timeoutMs: 120000 });
+  const j = out.json || {};
+  const oldSummer = num0(plant.customSummer) || num0(species?.waterSummer) || 7;
+  const oldWinter = num0(plant.customWinter) || num0(species?.waterWinter) || 10;
+  return {
+    summary: s(j.summary),
+    adjustIntervals: j.adjustIntervals === true,
+    plantSummer: clampDays(j.plantWaterSummerDays, oldSummer),
+    plantWinter: clampDays(j.plantWaterWinterDays, oldWinter),
+    oldSummer,
+    oldWinter,
+    intervalReason: s(j.intervalReason),
+    fertilizePauseUntil: futureDate(j.fertilizePauseUntil),
+    aftercareUntil: futureDate(j.aftercareUntil),
+    aftercare: (Array.isArray(j.aftercare) ? j.aftercare : []).map((a) => ({ when: s(a?.when), task: s(a?.task) })).filter((a) => a.task).slice(0, 6),
+    watchFor: (Array.isArray(j.watchFor) ? j.watchFor : []).map(s).filter(Boolean).slice(0, 4),
+    health: photoBlob && j.health ? normHealth(j.health) : null,
+    usedModel: out.usedModel,
+    fallbackFrom: out.fallbackFrom,
+  };
+}
+
+const num0 = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : 0; };
 
 export async function testConnection() {
   const controller = new AbortController();

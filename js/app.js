@@ -295,26 +295,49 @@ async function viewPlant(urls, id) {
       `Sommer alle ${summer} Tage, Winter alle ${winterDays} Tage${ownSummer || ownWinter ? ' (eigene Werte für diese Pflanze)' : ''}`,
       plant.intervalReason,
     )],
+    ['Erde dieser Pflanze', plant.soil],
     ...careItems(species || {}),
     ['Notizen', plant.notes],
   ].filter(([, v]) => v);
 
   const lastCheck = events.find((e) => e.type === 'check' && e.health);
 
+  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug };
+  const tlTitle = (e) => {
+    if (e.type === 'check') return e.health ? `Gesundheitscheck: ${HEALTH_LABEL[e.health.status] || ''}` : 'Gesundheitscheck';
+    if (e.type === 'fertilize') return `Gedüngt${e.product ? `: ${e.product}` : ''}`;
+    if (e.type === 'repot') return `Umgetopft${[e.potSize, e.potMaterial].filter(Boolean).length ? `: ${[e.potSize, e.potMaterial].filter(Boolean).join(', ')}` : ''}`;
+    if (e.type === 'pest') return `Schädlinge: ${e.pest || ''}`;
+    return 'Gegossen';
+  };
   const historyItems = await Promise.all(events.map(async (e) => {
     const thumb = await photoUrl(e.photoId, 'thumb', urls);
-    const isCheck = e.type === 'check';
-    return `<li class="tl-item ${isCheck ? 'is-check' : ''}">
-      <div class="tl-dot">${isCheck ? icon.pulse : icon.dropFilled}</div>
+    const details = [
+      e.type === 'check' && e.health ? e.health.summary : '',
+      e.type === 'repot' && e.soil ? `Erde: ${e.soil}` : '',
+      e.type === 'pest' && e.treatment ? `Behandlung: ${e.treatment}` : '',
+      e.note,
+      e.advice?.summary ? `KI: ${e.advice.summary}` : '',
+    ].filter(Boolean);
+    return `<li class="tl-item is-${esc(e.type)}">
+      <div class="tl-dot">${TL_ICON[e.type] || icon.dropFilled}</div>
       <div class="tl-body">
         <p class="tl-date">${esc(D.formatFull(e.date))} <span>${esc(D.relativePast(D.diffDays(e.date, today)))}</span></p>
-        ${isCheck && e.health ? `<p class="tl-note"><strong>Gesundheitscheck: ${esc(HEALTH_LABEL[e.health.status] || '')}.</strong> ${esc(e.health.summary)}</p>` : ''}
-        ${e.note ? `<p class="tl-note">${esc(e.note)}</p>` : ''}
+        <p class="tl-title">${esc(tlTitle(e))}</p>
+        ${details.map((d) => `<p class="tl-note">${esc(d)}</p>`).join('')}
         ${thumb ? `<button class="tl-photo" type="button" data-photo="${esc(e.photoId)}" aria-label="Foto vergrößern"><img src="${thumb}" alt="Foto vom ${esc(D.formatFull(e.date))}"></button>` : ''}
       </div>
       <button class="tl-del" type="button" data-del-event="${esc(e.id)}" aria-label="Eintrag vom ${esc(D.formatFull(e.date))} löschen">${icon.trash}</button>
     </li>`;
   }));
+
+  const lastOf = (type) => events.find((e) => e.type === type);
+  const facts = [
+    lastOf('fertilize') ? ['Zuletzt gedüngt', D.relativePast(D.diffDays(lastOf('fertilize').date, today))] : null,
+    lastOf('repot') ? ['Zuletzt umgetopft', D.relativePast(D.diffDays(lastOf('repot').date, today))] : null,
+    plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? ['Düngepause bis', D.formatFull(plant.fertilizePauseUntil)] : null,
+  ].filter(Boolean);
+  const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
   const html = topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
     + `<div class="cover ${cover ? '' : 'cover-empty'}">${cover ? `<button type="button" class="cover-btn" data-photo="${esc(coverPhotoId(plant, events))}" aria-label="Foto vergrößern"><img src="${cover}" alt=""></button>` : `<span>${initials(plant.name)}</span>`}</div>
@@ -330,8 +353,20 @@ async function viewPlant(urls, id) {
       </div>
       <p class="status-line">${esc(nextLine)}</p>
       ${lastLine ? `<p class="status-line muted">${esc(lastLine)}. ${esc(currentInterval)}.</p>` : `<p class="status-line muted">${esc(currentInterval)}.</p>`}
-      <button class="btn primary block" type="button" id="water-open">${icon.drop}<span>Gießen eintragen</span></button>
+      <div class="care-buttons">
+        <button class="btn primary" type="button" id="water-open">${icon.drop}<span>Gießen eintragen</span></button>
+        <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Düngen, Umtopfen und mehr</span></button>
+      </div>
+      ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     </section>
+    ${aftercare ? `<section class="block-sec">
+      <h2 class="sec-title">Nachsorge</h2>
+      <p class="muted small sec-note">Wegen: ${esc(aftercare.title)}. Gilt bis ${esc(D.formatFull(aftercare.until))}.</p>
+      <div class="health">
+        ${aftercare.items?.length ? `<ul class="aftercare">${aftercare.items.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul>` : ''}
+        ${aftercare.watchFor?.length ? `<p class="steps-title">Darauf achten</p><ul class="watch">${aftercare.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      </div>
+    </section>` : ''}
     ${lastCheck ? `<section class="block-sec">
       <h2 class="sec-title">Gesundheit</h2>
       <p class="muted small sec-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>
@@ -344,14 +379,15 @@ async function viewPlant(urls, id) {
     </section>
     <section class="block-sec">
       <h2 class="sec-title">Verlauf</h2>
-      ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted">Noch kein Gießen eingetragen.</p>'}
+      ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted">Noch keine Einträge.</p>'}
     </section>`;
 
   return {
     html,
     title: plant.name,
     bind() {
-      app.querySelector('#water-open').addEventListener('click', () => openWaterSheet(plant));
+      app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
+      app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'repot'));
       app.querySelectorAll('[data-del-event]').forEach((b) => b.addEventListener('click', async () => {
         const ev = events.find((e) => e.id === b.dataset.delEvent);
         const ok = await confirmBox(`Eintrag vom ${D.formatFull(ev.date)} löschen?`, 'Eintrag löschen');
@@ -432,47 +468,223 @@ function bindPhotoPicker(root, name, initialUrl = null, onClear = () => {}) {
   };
 }
 
-function openWaterSheet(plant) {
+const CARE_TYPES = {
+  water: { label: 'Gießen', action: 'Gießen eintragen', done: 'Gießen eingetragen', note: 'z. B. Erde war sehr trocken' },
+  fertilize: { label: 'Düngen', action: 'Düngen eintragen', done: 'Düngen eingetragen', note: 'z. B. halbe Dosis' },
+  repot: { label: 'Umtopfen', action: 'Umtopfen eintragen', done: 'Umtopfen eingetragen', note: 'z. B. Wurzeln waren stark verfilzt' },
+  pest: { label: 'Schädlinge', action: 'Behandlung eintragen', done: 'Behandlung eingetragen', note: 'z. B. nur Blattunterseiten betroffen' },
+};
+
+const shortEvent = (e) => `${CARE_TYPES[e.type]?.label || 'Eintrag'} am ${D.formatFull(e.date)}`;
+
+const segRow = (name, opts, selected) => `<div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-seg="${name}" data-v="${esc(val)}" aria-pressed="${selected === val}">${esc(lab)}</button>`).join('')}</div>`;
+
+function openCareSheet(plant, startType = 'water') {
   const today = D.todayISO();
+  const pot = (key) => CONTEXT_QUESTIONS.find(([k]) => k === key)[2];
+  const ctx = plant.context || {};
+  const aiOn = AI.hasKey();
+  const seg = { type: startType, potSize: '', potMaterial: ctx.potMaterial || '' };
+
   sheet.innerHTML = `<form class="sheet-form" novalidate>
     <div class="sheet-grip" aria-hidden="true"></div>
-    <h2 class="sheet-title" tabindex="-1" autofocus>Gießen eintragen</h2>
+    <h2 class="sheet-title" tabindex="-1" autofocus>Pflege eintragen</h2>
     <p class="sheet-sub">${esc(plant.name)}</p>
+    <div class="type-tabs" role="tablist">${Object.entries(CARE_TYPES).map(([k, t]) => `<button type="button" role="tab" class="type-tab" data-type="${k}" aria-selected="${k === startType}">${esc(t.label)}</button>`).join('')}</div>
     <label class="field"><span>Datum</span><input type="date" name="date" value="${today}" max="${today}" required></label>
-    ${photoPicker('wphoto', 'Foto hinzufügen')}
-    <label class="field"><span>Notiz <em>optional</em></span><textarea name="note" rows="2" placeholder="z. B. Erde war sehr trocken"></textarea></label>
+    <div class="type-fields" data-for="fertilize">
+      ${plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? `<p class="pause-note">Für diese Pflanze gilt eine Düngepause bis ${esc(D.formatFull(plant.fertilizePauseUntil))}.</p>` : ''}
+      <label class="field"><span>Dünger <em>optional</em></span><input name="product" placeholder="z. B. COMPO Grünpflanzendünger" autocomplete="off"></label>
+    </div>
+    <div class="type-fields" data-for="repot">
+      <fieldset class="seg-group"><legend>Neue Topfgröße</legend>${segRow('potSize', pot('potSize'), '')}</fieldset>
+      <fieldset class="seg-group"><legend>Topf</legend>${segRow('potMaterial', pot('potMaterial'), seg.potMaterial)}</fieldset>
+      <label class="field"><span>Erde <em>optional</em></span><input name="soil" value="${esc(plant.soil || '')}" placeholder="z. B. 2 Teile Pflanzerde, 1 Teil PON" autocomplete="off"></label>
+    </div>
+    <div class="type-fields" data-for="pest">
+      <label class="field"><span>Was war los?</span><input name="pest" placeholder="z. B. Spinnmilben, Trauermücken" autocomplete="off"></label>
+      <label class="field"><span>Behandlung <em>optional</em></span><input name="treatment" placeholder="z. B. abgeduscht, Neemöl gesprüht" autocomplete="off"></label>
+    </div>
+    ${photoPicker('cphoto', 'Foto hinzufügen')}
+    <label class="field"><span>Notiz <em>optional</em></span><textarea name="note" rows="2"></textarea></label>
+    <label class="check ai-check" ${aiOn ? '' : 'hidden'}><input type="checkbox" name="ask" checked><span>Danach KI-Empfehlung holen</span></label>
     <p class="form-error" role="alert"></p>
     <div class="sheet-actions">
       <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
-      <button type="submit" class="btn primary">Gießen eintragen</button>
+      <button type="submit" class="btn primary"></button>
     </div>
   </form>`;
+
   const form = sheet.querySelector('form');
-  const picker = bindPhotoPicker(sheet, 'wphoto');
+  const picker = bindPhotoPicker(sheet, 'cphoto');
+  const submit = form.querySelector('[type="submit"]');
+  const showType = (type) => {
+    seg.type = type;
+    sheet.querySelectorAll('.type-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === type)));
+    sheet.querySelectorAll('.type-fields').forEach((f) => { f.hidden = f.dataset.for !== type; });
+    sheet.querySelector('.ai-check').hidden = !aiOn || type === 'water';
+    form.note.placeholder = CARE_TYPES[type].note;
+    submit.textContent = CARE_TYPES[type].action;
+  };
+  sheet.querySelectorAll('.type-tab').forEach((b) => b.addEventListener('click', () => showType(b.dataset.type)));
+  sheet.querySelectorAll('.seg-btn[data-seg]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.seg;
+    seg[k] = seg[k] === b.dataset.v ? '' : b.dataset.v;
+    sheet.querySelectorAll(`.seg-btn[data-seg="${k}"]`).forEach((x) => x.setAttribute('aria-pressed', String(seg[k] === x.dataset.v)));
+  }));
+  showType(startType);
+
   const close = () => { picker.cleanup(); sheet.close(); };
   form.querySelector('[data-cancel]').addEventListener('click', close);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const date = form.date.value;
     const err = form.querySelector('.form-error');
+    const type = seg.type;
     if (!date) { err.textContent = 'Wähl ein Datum aus.'; return; }
     if (date > today) { err.textContent = 'Das Datum darf nicht in der Zukunft liegen.'; return; }
-    const submit = form.querySelector('[type="submit"]');
+    if (type === 'pest' && !form.pest.value.trim()) { err.textContent = 'Trag ein, welche Schädlinge oder welches Problem es war.'; form.pest.focus(); return; }
     submit.disabled = true;
     try {
       const ph = await picker.result();
       const photoId = await savePhoto(ph.blobs);
-      await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date, note: form.note.value.trim(), photoId, createdAt: Date.now() });
+      const ev = { id: uid(), plantId: plant.id, type, date, note: form.note.value.trim(), photoId, createdAt: Date.now() };
+      if (type === 'fertilize') ev.product = form.product.value.trim();
+      if (type === 'repot') {
+        ev.potSize = seg.potSize;
+        ev.potMaterial = seg.potMaterial;
+        ev.soil = form.soil.value.trim();
+      }
+      if (type === 'pest') {
+        ev.pest = form.pest.value.trim();
+        ev.treatment = form.treatment.value.trim();
+      }
+      await db.put('events', ev);
+      if (type === 'repot') {
+        // Der Topf ist jetzt ein anderer: Angaben an der Pflanze aktualisieren
+        const fresh = await db.get('plants', plant.id);
+        fresh.context = { ...(fresh.context || {}), ...(ev.potSize ? { potSize: ev.potSize } : {}), ...(ev.potMaterial ? { potMaterial: ev.potMaterial } : {}) };
+        if (ev.soil) fresh.soil = ev.soil;
+        await db.put('plants', fresh);
+      }
       requestPersistence();
+      const ask = aiOn && type !== 'water' && form.ask.checked;
       close();
       await render();
-      toast(`Gießen eingetragen: ${plant.name}`);
+      toast(`${CARE_TYPES[type].done}: ${plant.name}`);
+      if (ask) openAdviceSheet(plant.id, ev.id, ph.blobs ? ph.blobs.full : null);
     } catch (ex) {
       err.textContent = `Speichern fehlgeschlagen: ${ex.message}`;
       submit.disabled = false;
     }
   });
   sheet.showModal();
+}
+
+async function openAdviceSheet(plantId, eventId, photoBlob) {
+  const plant = await db.get('plants', plantId);
+  const event = await db.get('events', eventId);
+  if (!plant || !event) return;
+  const species = await db.get('species', plant.speciesId);
+  const history = ((await db.byIndex('events', 'plantId', plantId)) || [])
+    .filter((e) => e.id !== eventId)
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+  const shell = (inner) => `<div class="sheet-form">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>KI-Empfehlung</h2>
+    <p class="sheet-sub">${esc(plant.name)}, ${esc(shortEvent(event))}</p>
+    ${inner}
+  </div>`;
+
+  const run = async () => {
+    sheet.innerHTML = shell(`<div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>Die KI wertet deinen Eintrag aus …</p></div>
+      <div class="sheet-actions single"><button type="button" class="btn ghost" data-close>Im Hintergrund lassen</button></div>`);
+    sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+    if (!sheet.open) sheet.showModal();
+    try {
+      const adv = await AI.adviseCare({ plant, species, event, history, photoBlob });
+      if (!sheet.open) sheet.showModal();
+      showAdvice(adv);
+    } catch (ex) {
+      if (!sheet.open) sheet.showModal();
+      sheet.innerHTML = shell(`<p class="form-error" role="alert">${esc(ex.message)}</p>
+        <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Schließen</button><button type="button" class="btn primary" data-retry>Noch einmal</button></div>`);
+      sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+      sheet.querySelector('[data-retry]').addEventListener('click', run);
+    }
+  };
+
+  const showAdvice = (adv) => {
+    const changed = adv.adjustIntervals && (adv.plantSummer !== adv.oldSummer || adv.plantWinter !== adv.oldWinter);
+    sheet.innerHTML = shell(`<form class="advice" novalidate>
+      ${adv.summary ? `<p class="advice-summary">${esc(adv.summary)}</p>` : ''}
+      ${adv.health ? healthCard(adv.health) : ''}
+      ${changed ? `<section class="advice-block">
+        <h3>Neue Gießabstände</h3>
+        <p class="muted small">Bisher: Sommer alle ${adv.oldSummer} Tage, Winter alle ${adv.oldWinter} Tage</p>
+        <div class="two">
+          <label class="field"><span>Sommer, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="summer" value="${adv.plantSummer}"></label>
+          <label class="field"><span>Winter, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="winter" value="${adv.plantWinter}"></label>
+        </div>
+        ${adv.intervalReason ? `<p class="reason">${esc(adv.intervalReason)}</p>` : ''}
+        <label class="check"><input type="checkbox" name="takeIntervals" checked><span>Neue Gießabstände übernehmen</span></label>
+      </section>` : ''}
+      ${adv.fertilizePauseUntil ? `<section class="advice-block"><h3>Düngepause</h3><p>Nicht düngen bis ${esc(D.formatFull(adv.fertilizePauseUntil))}.</p></section>` : ''}
+      ${adv.aftercare.length ? `<section class="advice-block"><h3>Nachsorge</h3><ul class="aftercare">${adv.aftercare.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul></section>` : ''}
+      ${adv.watchFor.length ? `<section class="advice-block"><h3>Darauf achten</h3><ul class="watch">${adv.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></section>` : ''}
+      <p class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-close>Verwerfen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>`);
+    if (adv.fallbackFrom) toast(`${AI.modelName(adv.fallbackFrom)} war nicht erreichbar, ${AI.modelName(adv.usedModel)} hat übernommen.`);
+    const form = sheet.querySelector('form');
+    sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = form.querySelector('.form-error');
+      try {
+        const p = await db.get('plants', plantId);
+        const sp = await db.get('species', p.speciesId);
+        if (changed && form.takeIntervals.checked) {
+          const su = num(form.summer.value);
+          const wi = num(form.winter.value);
+          if (!su || !wi || su > 365 || wi > 365) { err.textContent = 'Trag für Sommer und Winter eine Zahl zwischen 1 und 365 Tagen ein.'; return; }
+          p.customSummer = su !== num(sp?.waterSummer) ? su : null;
+          p.customWinter = wi !== num(sp?.waterWinter) ? wi : null;
+          if (adv.intervalReason) p.intervalReason = adv.intervalReason;
+        }
+        if (adv.fertilizePauseUntil) p.fertilizePauseUntil = adv.fertilizePauseUntil;
+        if (adv.aftercare.length || adv.watchFor.length) {
+          p.aftercare = {
+            from: event.date,
+            until: adv.aftercareUntil || D.addDays(D.todayISO(), 42),
+            title: shortEvent(event),
+            items: adv.aftercare,
+            watchFor: adv.watchFor,
+          };
+        }
+        await db.put('plants', p);
+        const ev = await db.get('events', eventId);
+        if (ev) {
+          ev.advice = { summary: adv.summary, at: Date.now() };
+          await db.put('events', ev);
+        }
+        if (adv.health) {
+          await db.put('events', { id: uid(), plantId, type: 'check', date: D.todayISO(), health: adv.health, note: '', photoId: null, createdAt: Date.now() });
+        }
+        sheet.close();
+        await render();
+        toast('Empfehlung gespeichert');
+      } catch (ex) {
+        err.textContent = `Speichern fehlgeschlagen: ${ex.message}`;
+      }
+    });
+  };
+
+  run();
 }
 
 // ---------- Ansicht: Pflanze anlegen oder bearbeiten
@@ -913,6 +1125,7 @@ const CONTEXT_QUESTIONS = [
   ['potSize', 'Topfgröße', [['Klein, bis 12 cm', 'klein, bis 12 cm Durchmesser'], ['Mittel, 12 bis 20 cm', 'mittel, 12 bis 20 cm Durchmesser'], ['Groß, 20 bis 30 cm', 'groß, 20 bis 30 cm Durchmesser'], ['Sehr groß', 'sehr groß, über 30 cm Durchmesser']]],
   ['potMaterial', 'Topf', [['Plastik', 'Plastik'], ['Ton', 'Ton oder Terrakotta, unglasiert'], ['Keramik', 'Keramik, glasiert'], ['Selbstbewässerung', 'Selbstbewässerungstopf mit Wasserreservoir']]],
   ['heating', 'Heizung', [['In der Nähe', 'steht nah an einer Heizung'], ['Nicht in der Nähe', 'steht nicht nah an einer Heizung']]],
+  ['repotted', 'Kürzlich umgetopft?', [['Heute', 'heute'], ['Diese Woche', 'in den letzten 7 Tagen'], ['Vor 1 bis 4 Wochen', 'vor 1 bis 4 Wochen'], ['Länger her', 'vor mehr als einem Monat']]],
 ];
 
 function findSpeciesMatch(list, idn) {
@@ -995,6 +1208,7 @@ async function viewScan() {
               <legend>${esc(label)}</legend>
               <div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-q="${key}" data-v="${esc(val)}" aria-pressed="${state.context[key] === val}">${esc(lab)}</button>`).join('')}</div>
             </fieldset>`).join('')}
+            <label class="field"><span>Aktuelle Erde <em>optional</em></span><input id="scan-soil" value="${esc(state.context.soil || '')}" placeholder="z. B. 2 Teile Pflanzerde, 1 Teil PON" autocomplete="off"></label>
           </section>
           <p class="form-error" role="alert">${esc(state.error)}</p>
           <button type="button" class="btn primary block" id="analyze" ${state.blobs ? '' : 'disabled'}>${icon.scan}<span>Pflanze analysieren</span></button>
@@ -1021,6 +1235,8 @@ async function viewScan() {
           state.context[q] = state.context[q] === v ? undefined : v;
           root.querySelectorAll(`.seg-btn[data-q="${q}"]`).forEach((x) => x.setAttribute('aria-pressed', String(state.context[q] === x.dataset.v)));
         }));
+        const soilInput = root.querySelector('#scan-soil');
+        soilInput.addEventListener('input', () => { state.context.soil = soilInput.value.trim() || undefined; });
         root.querySelector('#analyze').addEventListener('click', () => analyze(null));
       };
 
@@ -1096,6 +1312,7 @@ async function viewScan() {
               </div>
               ${c.intervalReason ? `<p class="reason">${esc(c.intervalReason)}</p>` : ''}
               <p class="muted small">Typisch für die Art: Sommer alle ${c.waterSummer} Tage, Winter alle ${c.waterWinter} Tage.</p>
+              ${c.fertilizePauseUntil ? `<p class="pause-note">Wegen des Umtopfens: nicht düngen bis ${esc(D.formatFull(c.fertilizePauseUntil))}.</p>` : ''}
             </section>
 
             <details class="more">
@@ -1155,12 +1372,17 @@ async function viewScan() {
               customWinter: pWinter !== num(species.waterWinter) ? pWinter : null,
               intervalReason: c.intervalReason,
               context: { ...state.context },
+              soil: state.context.soil || '',
+              fertilizePauseUntil: c.fertilizePauseUntil || null,
               notes: '',
             };
             await db.put('plants', plant);
             await db.put('events', { id: uid(), plantId: plant.id, type: 'check', date: today, health: r.health, note: '', photoId: null, createdAt: Date.now() });
             if (form.lastWatered.value) {
               await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date: form.lastWatered.value, note: '', photoId: null, createdAt: Date.now() - 1 });
+            }
+            if (state.context.repotted === 'heute') {
+              await db.put('events', { id: uid(), plantId: plant.id, type: 'repot', date: today, potSize: state.context.potSize || '', potMaterial: state.context.potMaterial || '', soil: state.context.soil || '', note: '', photoId: null, createdAt: Date.now() - 2 });
             }
             requestPersistence();
             toast(`${plant.name} hinzugefügt`);

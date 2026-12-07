@@ -1,5 +1,5 @@
 // Offline-Unterstützung: erst Netz, bei fehlender Verbindung der gespeicherte Stand.
-const CACHE = 'pflanzen-v3';
+const CACHE = 'pflanzen-v4';
 const ASSETS = [
   './',
   './index.html',

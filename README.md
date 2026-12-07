@@ -6,6 +6,8 @@ Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
 
 **Pflanze per Foto hinzufügen (Phase 2):** Foto machen, ein paar Fragen zum Standort beantworten, und die KI (Google Gemini) erkennt die Art, erstellt ein komplettes Pflegeprofil mit an den Standort angepassten Gießabständen und macht einen Gesundheitscheck. Den kostenlosen Schlüssel trägst du unter „Einstellungen“ ein. Er bleibt auf dem Gerät.
 
+**Pflege eintragen:** Gießen, Düngen, Umtopfen und Schädlingsbehandlung mit Foto und Notiz. Auf Wunsch wertet die KI den Eintrag aus und schlägt neue Gießabstände, eine Düngepause und einen Nachsorgeplan vor.
+
 **Grundfunktionen (Phase 1):**
 
 - Pflanzenarten anlegen, mit Gießabstand für Sommer (April bis September) und Winter (Oktober bis März), Dünge- und Umtopfmonaten, Licht, Erde und Hinweisen
