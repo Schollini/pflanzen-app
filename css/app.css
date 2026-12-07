@@ -1321,3 +1321,8 @@ html.standalone #splash {
 .tour-title:focus { outline: none; }
 .hint-bar.is-ai { background: var(--ochre-soft); color: var(--ochre); }
 .hint-bar + .hint-bar { margin-top: 8px; }
+
+.loading-plan { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 30px 10px; }
+.loading-plan img { width: 96px; height: 96px; object-fit: cover; border-radius: 20px; }
+.loading-plan .status-big { margin: 4px 0 0; font-size: 20px; }
+.loading-plan .muted { margin: 0; max-width: 32ch; }

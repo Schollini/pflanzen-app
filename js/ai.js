@@ -133,11 +133,13 @@ const SCHEMA = {
 
 // ---------- Anfrage
 
-function buildPrompt(context, forcedSpecies) {
+function buildPrompt(context, forcedSpecies, { noPhoto = false } = {}) {
   const today = todayISO();
   const lines = [
     'Du bist ein sehr erfahrener Zimmerpflanzen-Gärtner. Der Nutzer will das Bestmögliche aus seiner Pflanze herausholen.',
-    'Analysiere das Foto und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
+    noPhoto
+      ? 'Es gibt kein Foto. Erstelle das Pflegeprofil für die unten festgelegte Art und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.'
+      : 'Analysiere das Foto und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
     '',
     `Heute ist der ${formatFull(today)}. Es ist ${isWinter(today) ? 'Winterhalbjahr (Oktober bis März)' : 'Sommerhalbjahr (April bis September)'}.`,
     'Die Pflanze steht in einer Wohnung in Deutschland. Im Winter ist die Heizungsluft trocken und das Licht schwach.',
@@ -152,10 +154,29 @@ function buildPrompt(context, forcedSpecies) {
     ...(context.soil ? [`- Aktuelle Erde: ${context.soil}`] : []),
     '',
   ];
-  if (forcedSpecies?.typed) {
+  if (forcedSpecies && noPhoto) {
+    const given = forcedSpecies.typed ? forcedSpecies.commonName : `${forcedSpecies.commonName} (${forcedSpecies.scientificName})`;
+    lines.push(
+      `Die Art ist vom Nutzer festgelegt: „${given}“. Bestimme keine andere Art.`,
+      'Trag bei commonName den gebräuchlichen deutschen Namen und bei scientificName den korrekten botanischen Namen genau dieser Art ein. Korrigiere nur Schreibfehler. Wurde die Gattung umbenannt, nimm den im Handel bekannten Namen, z. B. Calathea statt Goeppertia.',
+      'Setze isPlant auf true, confidence auf 1 und alternatives auf eine leere Liste.',
+      '',
+    );
+  } else if (forcedSpecies?.typed) {
     lines.push(`Der Nutzer hat die Art selbst angegeben: „${forcedSpecies.commonName}“. Das Foto zeigt diese Pflanze. Verwende genau diese Art, ergänze den gebräuchlichen deutschen und den korrekten botanischen Namen (korrigiere Schreibfehler) und setze confidence auf 1. Gib keine Alternativen an.`, '');
   } else if (forcedSpecies) {
     lines.push(`Der Nutzer hat bestätigt, dass es sich um ${forcedSpecies.commonName} (${forcedSpecies.scientificName}) handelt. Verwende genau diese Art und setze confidence auf 1.`, '');
+  }
+  if (noPhoto) {
+    lines.push(
+      'Regeln:',
+      '- waterSummerDays und waterWinterDays sind typische Werte für die Art.',
+      '- plantWaterSummerDays und plantWaterWinterDays passt du an die Standortangaben an: Licht, Abstand zum Fenster, Topfgröße, Topfmaterial (Ton trocknet schneller, Selbstbewässerung langsamer) und Heizungsnähe.',
+      '- Nenne konkrete Zahlen, Monate und Mengen statt allgemeiner Aussagen.',
+      '- Schreib knapp: höchstens zwei kurze Sätze pro Textfeld, keine Wiederholungen. Die Felder in short haben höchstens 5 Wörter.',
+      '- Wurde die Pflanze kürzlich umgetopft, setze fertilizePauseUntil auf das Datum, bis zu dem nicht gedüngt werden soll, sonst auf einen leeren Text.',
+    );
+    return lines.join('\n');
   }
   lines.push(
     'Regeln:',
@@ -378,6 +399,29 @@ async function generateJson({ prompt, schema, photoBlob = null, timeoutMs = 1500
 export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null) {
   const out = await generateJson({ prompt: buildPrompt(context, forcedSpecies), schema: SCHEMA, photoBlob });
   const result = normalize(out.json);
+  result.usedModel = out.usedModel;
+  result.fallbackFrom = out.fallbackFrom;
+  return result;
+}
+
+// Pflegeprofil für eine vom Nutzer festgelegte Art, bewusst ohne Foto,
+// damit die KI nicht wieder auf ihre eigene Bildbestimmung zurückfällt.
+const PROFILE_SCHEMA = {
+  type: 'object',
+  properties: { identification: SCHEMA.properties.identification, care: SCHEMA.properties.care },
+  required: ['identification', 'care'],
+};
+
+export async function profileForSpecies(forced, context = {}) {
+  const out = await generateJson({ prompt: buildPrompt(context, forced, { noPhoto: true }), schema: PROFILE_SCHEMA });
+  const result = normalize(out.json);
+  const idn = result.identification;
+  idn.isPlant = true;
+  idn.confidence = 1;
+  idn.alternatives = [];
+  if (!idn.scientificName) idn.scientificName = forced.scientificName || forced.commonName;
+  if (!idn.commonName) idn.commonName = forced.typed ? '' : forced.commonName;
+  result.health = null;
   result.usedModel = out.usedModel;
   result.fallbackFrom = out.fallbackFrom;
   return result;

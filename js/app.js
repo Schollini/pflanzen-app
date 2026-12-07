@@ -13,7 +13,7 @@ import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
 import { startTour, tourDone } from './tour.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1718,6 +1718,15 @@ async function viewScan() {
       };
 
       const showLoading = (forced) => {
+        if (forced) {
+          root.innerHTML = `<div class="loading-plan" role="status">
+              <img src="${state.previewUrl}" alt="">
+              <span class="spinner" aria-hidden="true"></span>
+              <p class="status-big">Pflegeplan für ${esc(forced.commonName)} wird erstellt …</p>
+              <p class="muted">Ohne neue Bildanalyse. Der Gesundheitscheck von deinem Foto bleibt erhalten.</p>
+            </div>`;
+          return;
+        }
         root.innerHTML = `<div class="scan-frame has-photo is-scanning">
             <img src="${state.previewUrl}" alt="">
             <span class="scan-line" aria-hidden="true"></span>
@@ -1732,7 +1741,14 @@ async function viewScan() {
         showLoading(forced);
         window.scrollTo(0, 0);
         try {
-          state.result = await AI.analyzePlant(state.blobs.full, state.context, forced);
+          if (forced) {
+            const res = await AI.profileForSpecies(forced, state.context);
+            res.health = state.baseHealth || null;
+            state.result = res;
+          } else {
+            state.result = await AI.analyzePlant(state.blobs.full, state.context);
+            state.baseHealth = state.result.health;
+          }
           state.error = '';
           showReview();
           if (state.result.fallbackFrom) toast(`${AI.modelName(state.result.fallbackFrom)} war nicht erreichbar, ${AI.modelName(state.result.usedModel)} hat übernommen.`);
@@ -1879,7 +1895,7 @@ async function viewScan() {
               notes: '',
             };
             await db.put('plants', plant);
-            await db.put('events', { id: uid(), plantId: plant.id, type: 'check', date: today, health: r.health, note: '', photoId: null, createdAt: Date.now() });
+            if (r.health) await db.put('events', { id: uid(), plantId: plant.id, type: 'check', date: today, health: r.health, note: '', photoId: null, createdAt: Date.now() });
             if (form.lastWatered.value) {
               await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date: form.lastWatered.value, note: '', photoId: null, createdAt: Date.now() - 1 });
             }
