@@ -4,8 +4,9 @@ import { processPhoto } from './images.js';
 import { icon } from './icons.js';
 import * as AI from './ai.js';
 import * as Backup from './backup.js';
+import * as Cal from './calendar.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1045,6 +1046,9 @@ async function viewSpeciesForm(urls, id, params) {
 // ---------- Ansicht: Einstellungen
 
 async function viewSettings() {
+  const reminder = Cal.getPrefs();
+  const all = await loadAll();
+  const seasonItems = Cal.seasonEvents(all.plants, all.speciesById);
   const hasKey = AI.hasKey();
   const model = AI.getModel();
   const known = AI.MODELS.some((m) => m.id === model);
@@ -1052,9 +1056,27 @@ async function viewSettings() {
   const html = `<header class="hero">
       <div>
         <h1 class="display">Einstellungen</h1>
-        <p class="hero-date">KI-Erkennung und Datenschutz</p>
+        <p class="hero-date">Erinnerung, KI und Datensicherung</p>
       </div>
     </header>
+    <section class="block-sec">
+      <h2 class="sec-title">Gieß-Erinnerung</h2>
+      <p class="key-state ${reminder.addedAt ? 'is-on' : ''}" id="rem-state">${reminder.addedAt ? `Im Kalender eingetragen: ${esc(reminderText(reminder))}.` : 'Noch nicht im Kalender.'}</p>
+      <p class="muted small">Ein wiederkehrender Kalendertermin mit Hinweiston erinnert dich, in die App zu schauen. Dort steht, was fällig ist.</p>
+      <div class="form rem-form">
+        <label class="field"><span>Uhrzeit</span><input type="time" id="rem-time" value="${esc(reminder.time)}"></label>
+        <fieldset class="seg-group"><legend>Tage</legend><div class="seg days">${Cal.WEEKDAYS.map(([k, l]) => `<button type="button" class="seg-btn" data-day="${k}" aria-pressed="${reminder.days.includes(k)}">${l}</button>`).join('')}</div></fieldset>
+        <button type="button" class="btn primary block" id="rem-add">${icon.calendar}<span>Zum Kalender hinzufügen</span></button>
+        <button type="button" class="text-link link-btn" id="rem-share">Klappt nicht? Als Datei teilen</button>
+        <p class="form-status" id="rem-status" role="status"></p>
+      </div>
+      <details class="why season-box">
+        <summary>Saison-Termine</summary>
+        <p>Einmalige Termine wie „Düngesaison beginnt“ oder „Umtopfzeit“, berechnet aus deinen Pflanzen für die nächsten 12 Monate.</p>
+        ${seasonItems.length ? `<ul class="season-list">${seasonItems.map((e) => `<li><span>${esc(D.formatDayMonth(e.iso))}</span>${esc(e.summary)}</li>`).join('')}</ul>
+        <button type="button" class="btn ghost block" id="season-add">${icon.calendar}<span>Saison-Termine hinzufügen</span></button>` : '<p class="muted small">Noch keine Saison-Termine. Sie entstehen, sobald deine Arten Dünge- oder Umtopfmonate haben.</p>'}
+      </details>
+    </section>
     <section class="block-sec">
       <h2 class="sec-title">KI-Pflanzenerkennung</h2>
       <p class="key-state ${hasKey ? 'is-on' : ''}">${hasKey ? 'Ein Schlüssel ist eingetragen.' : 'Noch kein Schlüssel eingetragen.'}</p>
@@ -1157,6 +1179,7 @@ async function viewSettings() {
       });
 
       bindBackup();
+      bindReminder(reminder, seasonItems);
 
       const del = app.querySelector('#ai-delete');
       if (del) {
@@ -1170,6 +1193,45 @@ async function viewSettings() {
       }
     },
   };
+}
+
+// ---------- Gieß-Erinnerung im Kalender
+
+function reminderText(r) {
+  const days = r.days.length === 7 ? 'täglich' : Cal.WEEKDAYS.filter(([k]) => r.days.includes(k)).map(([, l]) => l).join(', ');
+  return `${days} um ${r.time} Uhr`;
+}
+
+function bindReminder(reminder, seasonItems) {
+  const state = { ...reminder, days: [...reminder.days] };
+  const status = app.querySelector('#rem-status');
+  app.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.day;
+    state.days = state.days.includes(k) ? state.days.filter((d) => d !== k) : [...state.days, k];
+    state.days.sort((a, c) => Cal.WEEKDAYS.findIndex(([x]) => x === a) - Cal.WEEKDAYS.findIndex(([x]) => x === c));
+    b.setAttribute('aria-pressed', String(state.days.includes(k)));
+  }));
+  const send = async (mode) => {
+    state.time = app.querySelector('#rem-time').value || '09:00';
+    status.classList.remove('ok');
+    if (!state.days.length) { status.textContent = 'Wähl mindestens einen Tag aus.'; return; }
+    const res = await Cal.openIcs(Cal.dailyReminderIcs(state), 'Pflanzen-Erinnerung.ics', mode);
+    if (res === 'cancelled') return;
+    Cal.setPrefs({ time: state.time, days: state.days, addedAt: Date.now() });
+    const st = app.querySelector('#rem-state');
+    st.textContent = `Im Kalender eingetragen: ${reminderText(state)}.`;
+    st.classList.add('is-on');
+    status.textContent = mode === 'share'
+      ? 'Wähl im Menü „Kalender“ oder sichere die Datei und öffne sie in der Dateien-App. Ändern kannst du den Termin später direkt im Kalender.'
+      : 'Tipp im Kalender-Fenster auf „Hinzufügen“. Ändern kannst du den Termin später direkt im Kalender.';
+    status.classList.add('ok');
+  };
+  app.querySelector('#rem-add').addEventListener('click', () => send('open'));
+  app.querySelector('#rem-share').addEventListener('click', () => send('share'));
+  const seasonBtn = app.querySelector('#season-add');
+  if (seasonBtn) {
+    seasonBtn.addEventListener('click', () => Cal.openIcs(Cal.seasonIcs(seasonItems, state.time), 'Pflanzen-Saison.ics', 'open'));
+  }
 }
 
 // ---------- Datensicherung

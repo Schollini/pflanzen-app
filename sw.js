@@ -1,5 +1,5 @@
 // Offline-Unterstützung: erst Netz, bei fehlender Verbindung der gespeicherte Stand.
-const CACHE = 'pflanzen-0.6.0';
+const CACHE = 'pflanzen-0.7.0';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/icons.js',
   './js/ai.js',
   './js/backup.js',
+  './js/calendar.js',
   './fonts/bricolage.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',

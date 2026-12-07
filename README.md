@@ -8,6 +8,8 @@ Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
 
 **Pflege eintragen:** Gießen, Düngen, Umtopfen und Schädlingsbehandlung mit Foto und Notiz. Auf Wunsch wertet die KI den Eintrag aus und schlägt neue Gießabstände, eine Düngepause und einen Nachsorgeplan vor.
 
+**Gieß-Erinnerung:** Unter „Einstellungen“ einen wiederkehrenden Kalendertermin mit Hinweiston anlegen, dazu optional Saison-Termine wie „Düngesaison beginnt“ oder „Umtopfzeit“.
+
 **Datensicherung:** Unter „Einstellungen“ alles inklusive Fotos als eine Datei sichern, z. B. über „In Dateien sichern“ in iCloud Drive, und auf jedem Gerät wieder importieren. Beim Import bleibt Vorhandenes erhalten.
 
 **Updates:** Die App prüft beim Öffnen, ob es eine neue Version gibt, und bietet dann „Jetzt laden“ an.
@@ -46,7 +48,7 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 
 1. Grundversion ✓
 2. KI-Erkennung mit Pflegeprofil und Gesundheitscheck ✓
-3. Kalender-Erinnerungen und Datensicherung (Sicherung ✓)
-4. Push-Benachrichtigungen
+3. Kalender-Erinnerungen und Datensicherung ✓
+4. Push-Benachrichtigungen (entfällt, ersetzt durch Kalender-Erinnerung)
 5. Pflegekalender: Düngen, Umtopfen, Ableger, KI-Check bei jedem Gieß-Foto
 6. Feinschliff

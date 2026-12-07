@@ -30,6 +30,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
@@ -888,3 +889,16 @@ details[open] > summary .crow-chev { transform: rotate(180deg); }
 }
 .update-banner button svg { width: 16px; height: 16px; }
 body.has-update #app { padding-top: 8px; }
+
+/* ---------- Kalender */
+
+.rem-form { gap: 14px; margin-top: 12px; }
+.seg.days { flex-wrap: nowrap; gap: 6px; }
+.seg.days .seg-btn { flex: 1; padding: 11px 0; min-width: 0; }
+input[type="time"] { min-height: 50px; }
+.link-btn { appearance: none; border: 0; background: none; padding: 4px 0; font: 500 15px var(--body); text-align: center; justify-self: center; cursor: pointer; text-decoration: underline; }
+.season-box { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px 12px; }
+.season-box p { margin: 6px 0 10px; }
+.season-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; color: var(--ink); }
+.season-list li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 15px; }
+.season-list li span { color: var(--moss); font-weight: 600; }
