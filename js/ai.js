@@ -152,7 +152,9 @@ function buildPrompt(context, forcedSpecies) {
     ...(context.soil ? [`- Aktuelle Erde: ${context.soil}`] : []),
     '',
   ];
-  if (forcedSpecies) {
+  if (forcedSpecies?.typed) {
+    lines.push(`Der Nutzer hat die Art selbst angegeben: „${forcedSpecies.commonName}“. Das Foto zeigt diese Pflanze. Verwende genau diese Art, ergänze den gebräuchlichen deutschen und den korrekten botanischen Namen (korrigiere Schreibfehler) und setze confidence auf 1. Gib keine Alternativen an.`, '');
+  } else if (forcedSpecies) {
     lines.push(`Der Nutzer hat bestätigt, dass es sich um ${forcedSpecies.commonName} (${forcedSpecies.scientificName}) handelt. Verwende genau diese Art und setze confidence auf 1.`, '');
   }
   lines.push(

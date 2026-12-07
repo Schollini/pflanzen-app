@@ -12,7 +12,7 @@ import { askPanelHtml, bindAskPanel } from './ask.js';
 import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1765,6 +1765,17 @@ async function viewScan() {
             <p class="muted small">Doch eine andere Art? Tipp sie an, dann wird der Pflegeplan neu erstellt.</p>
             <div class="seg">${idn.alternatives.map((a, i) => `<button type="button" class="seg-btn" data-alt="${i}">${esc(a.commonName || a.scientificName)}</button>`).join('')}</div>
           </div>` : ''}
+          <details class="why own-species">
+            <summary>Falsche Art? Selbst angeben</summary>
+            <div class="own-row">
+              <input id="own-name" list="own-list" placeholder="z. B. Ficus lyrata" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <button type="button" class="btn ghost" id="own-go">Übernehmen</button>
+            </div>
+            <datalist id="own-list">${speciesList.flatMap((sp) => [sp.name, sp.scientificName]).filter(Boolean).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+            ${speciesList.length ? `<div class="seg own-existing">${speciesList.slice(0, 8).map((sp) => `<button type="button" class="seg-btn" data-own="${esc(sp.id)}">${esc(sp.name)}</button>`).join('')}</div>` : ''}
+            <p class="muted small">Lateinischer oder deutscher Name. Die KI erstellt den Pflegeplan dann mit deinem Foto für genau diese Art.</p>
+            <p class="form-error own-error" role="alert"></p>
+          </details>
 
           <div class="glance">
             <div class="g-item"><span class="g-k">${icon.drop}Gießen</span><span class="g-v">Alle ${c.plantSummer} / ${c.plantWinter} Tage</span></div>
@@ -1806,6 +1817,18 @@ async function viewScan() {
           </form>`;
 
         root.querySelectorAll('[data-alt]').forEach((b) => b.addEventListener('click', () => analyze(idn.alternatives[Number(b.dataset.alt)])));
+        const ownInput = root.querySelector('#own-name');
+        const useOwn = (sp) => analyze(sp
+          ? { commonName: sp.name, scientificName: sp.scientificName || sp.name }
+          : { commonName: ownInput.value.trim(), scientificName: ownInput.value.trim(), typed: true });
+        root.querySelector('#own-go').addEventListener('click', () => {
+          const name = ownInput.value.trim();
+          if (!name) { root.querySelector('.own-error').textContent = 'Gib einen Namen ein, z. B. Monstera deliciosa.'; ownInput.focus(); return; }
+          const norm = name.toLowerCase();
+          useOwn(speciesList.find((sp) => sp.name.toLowerCase() === norm || (sp.scientificName || '').toLowerCase() === norm) || null);
+        });
+        ownInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('#own-go').click(); } });
+        root.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', () => useOwn(speciesList.find((sp) => sp.id === b.dataset.own))));
         root.querySelector('#new-photo').addEventListener('click', () => { state.result = null; showCapture(); window.scrollTo(0, 0); });
 
         const form = root.querySelector('#scan-save');

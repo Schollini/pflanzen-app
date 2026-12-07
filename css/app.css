@@ -1283,3 +1283,14 @@ html.standalone #splash {
 .danger-link { color: var(--alarm); text-decoration: none; font-weight: 600; font-size: 15px; justify-self: center; }
 .set-body .season-list { margin: 0; }
 .set-body .why { margin-top: -2px; }
+
+/* ---------- Art selbst angeben */
+
+.own-species { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 2px 14px 10px; }
+.own-species[open] { padding-bottom: 14px; }
+.own-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+.own-row .btn { min-height: 50px; padding: 12px 14px; }
+.own-existing { margin-top: 10px; }
+.own-existing .seg-btn { font-size: 14px; min-height: 36px; padding: 8px 12px; }
+.own-species .muted { margin: 10px 0 0; }
+.own-error:empty { display: none; }
