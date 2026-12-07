@@ -67,7 +67,7 @@ const SCHEMA = {
         waterWinterDays: int('Typischer Gießabstand der Art in Tagen von Oktober bis März'),
         plantWaterSummerDays: int('Gießabstand in Tagen für genau diese Pflanze an ihrem Standort und in ihrem Topf, Sommer'),
         plantWaterWinterDays: int('Gießabstand in Tagen für genau diese Pflanze an ihrem Standort und in ihrem Topf, Winter'),
-        intervalReason: str('Ein bis zwei Sätze, warum die Abstände für diese Pflanze so gewählt sind'),
+        intervalReason: str('Ein kurzer Satz, warum die Abstände für diese Pflanze so gewählt sind'),
         waterMethod: str('Wie gießen, z. B. von oben bis Wasser unten austritt, Überschuss nach 15 Minuten abgießen'),
         waterType: str('Welches Wasser, z. B. kalkarm, zimmerwarm'),
         light: { type: 'string', enum: LIGHT_OPTIONS },
@@ -85,29 +85,45 @@ const SCHEMA = {
         toxicity: str('Giftigkeit für Katzen, Hunde und Kinder'),
         problems: {
           type: 'array',
-          maxItems: 5,
+          maxItems: 3,
           items: { type: 'object', properties: { problem: str('Typisches Problem'), solution: str('Was hilft') }, required: ['problem', 'solution'] },
         },
-        tips: str('Zwei bis drei Profi-Tipps, um das Beste aus dieser Art herauszuholen'),
+        tips: str('Ein bis zwei Profi-Tipps in kurzen Sätzen'),
         fertilizePauseUntil: str('Datum JJJJ-MM-TT, bis zu dem nach dem Umtopfen nicht gedüngt wird, sonst leer'),
+        short: {
+          type: 'object',
+          description: 'Kurzfassungen mit höchstens 5 Wörtern für die Übersicht',
+          properties: {
+            water: str('z. B. "Erde 2 cm antrocknen lassen"'),
+            light: str('z. B. "Hell, keine Mittagssonne"'),
+            temp: str('z. B. "18 bis 24 °C"'),
+            humidity: str('z. B. "Hoch, ab 60 %"'),
+            soil: str('z. B. "Erde, Rinde, Perlite"'),
+            fertilize: str('z. B. "Alle 2 Wochen, halbe Dosis"'),
+            repot: str('z. B. "Alle 2 Jahre"'),
+            propagation: str('z. B. "Kopfsteckling in Wasser"'),
+            toxicity: str('z. B. "Giftig für Katzen"'),
+          },
+          required: ['water', 'light', 'temp', 'humidity', 'soil', 'fertilize', 'repot', 'propagation', 'toxicity'],
+        },
       },
-      required: ['waterSummerDays', 'waterWinterDays', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'waterMethod', 'waterType', 'light', 'lightDetail', 'tempMinC', 'tempIdeal', 'humidity', 'soil', 'fertilizeMonths', 'fertilizeDetail', 'repotMonths', 'repotSigns', 'propagation', 'propagationMonths', 'toxicity', 'problems', 'tips'],
+      required: ['waterSummerDays', 'waterWinterDays', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'waterMethod', 'waterType', 'light', 'lightDetail', 'tempMinC', 'tempIdeal', 'humidity', 'soil', 'fertilizeMonths', 'fertilizeDetail', 'repotMonths', 'repotSigns', 'propagation', 'propagationMonths', 'toxicity', 'problems', 'tips', 'short'],
     },
     health: {
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['gut', 'mittel', 'kritisch'] },
-        summary: str('Ein bis zwei Sätze zum sichtbaren Zustand'),
+        summary: str('Ein kurzer Satz zum sichtbaren Zustand'),
         issues: {
           type: 'array',
-          maxItems: 5,
+          maxItems: 3,
           items: {
             type: 'object',
             properties: { problem: str('Was ist zu sehen'), cause: str('Wahrscheinliche Ursache'), action: str('Was jetzt zu tun ist') },
             required: ['problem', 'cause', 'action'],
           },
         },
-        nextSteps: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Konkrete nächste Schritte in sinnvoller Reihenfolge' },
+        nextSteps: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'Höchstens drei konkrete nächste Schritte, je ein kurzer Satz' },
       },
       required: ['status', 'summary', 'issues', 'nextSteps'],
     },
@@ -145,6 +161,7 @@ function buildPrompt(context, forcedSpecies) {
     '- waterSummerDays und waterWinterDays sind typische Werte für die Art.',
     '- plantWaterSummerDays und plantWaterWinterDays passt du an diese Pflanze an: Licht, Abstand zum Fenster, Topfgröße, Topfmaterial (Ton trocknet schneller, Selbstbewässerung langsamer), Heizungsnähe und die Größe der Pflanze auf dem Foto.',
     '- Nenne konkrete Zahlen, Monate und Mengen statt allgemeiner Aussagen.',
+    '- Schreib knapp: höchstens zwei kurze Sätze pro Textfeld, keine Wiederholungen. Die Felder in short haben höchstens 5 Wörter.',
     '- Beim Gesundheitscheck bewertest du nur, was auf dem Foto wirklich zu sehen ist. Erfinde keine Probleme.',
     '- Wurde die Pflanze kürzlich umgetopft, berücksichtige das: frische Erde enthält Nährstoffe, die Wurzeln brauchen Ruhe, und die Gießabstände ändern sich mit Topf und Erde. Setze dann fertilizePauseUntil auf das Datum, bis zu dem nicht gedüngt werden soll, sonst auf einen leeren Text.',
     '- Ist keine Pflanze zu sehen, setze isPlant auf false und fülle die übrigen Felder mit leeren Werten oder 0.',
@@ -236,8 +253,8 @@ const normHealth = (health) => ({
   issues: (Array.isArray(health?.issues) ? health.issues : [])
     .map((i) => ({ problem: s(i?.problem), cause: s(i?.cause), action: s(i?.action) }))
     .filter((i) => i.problem)
-    .slice(0, 5),
-  nextSteps: (Array.isArray(health?.nextSteps) ? health.nextSteps : []).map(s).filter(Boolean).slice(0, 4),
+    .slice(0, 3),
+  nextSteps: (Array.isArray(health?.nextSteps) ? health.nextSteps : []).map(s).filter(Boolean).slice(0, 3),
 });
 
 function normalize(raw) {
@@ -281,9 +298,11 @@ function normalize(raw) {
       problems: (Array.isArray(care.problems) ? care.problems : [])
         .map((p) => ({ problem: s(p?.problem), solution: s(p?.solution) }))
         .filter((p) => p.problem)
-        .slice(0, 5),
+        .slice(0, 3),
       tips: s(care.tips),
       fertilizePauseUntil: futureDate(care.fertilizePauseUntil),
+      short: Object.fromEntries(['water', 'light', 'temp', 'humidity', 'soil', 'fertilize', 'repot', 'propagation', 'toxicity']
+        .map((k) => [k, s(care.short?.[k]).slice(0, 48)])),
     },
     health: normHealth(health),
   };
@@ -369,19 +388,19 @@ const HEALTH_SCHEMA = SCHEMA.properties.health;
 const ADVICE_SCHEMA = {
   type: 'object',
   properties: {
-    summary: str('Zwei bis drei Sätze: Was bedeutet dieser Eintrag für die Pflanze?'),
+    summary: str('Ein bis zwei kurze Sätze: Was bedeutet dieser Eintrag für die Pflanze?'),
     adjustIntervals: { type: 'boolean', description: 'true, wenn sich die Gießabstände ändern sollten' },
     plantWaterSummerDays: int('Neuer oder bisheriger Gießabstand in Tagen, Sommer'),
     plantWaterWinterDays: int('Neuer oder bisheriger Gießabstand in Tagen, Winter'),
-    intervalReason: str('Begründung für die Gießabstände in ein bis zwei Sätzen'),
+    intervalReason: str('Begründung für die Gießabstände in einem kurzen Satz'),
     fertilizePauseUntil: str('Datum JJJJ-MM-TT, bis zu dem nicht gedüngt werden soll, sonst leer'),
     aftercareUntil: str('Datum JJJJ-MM-TT, bis zu dem die Nachsorge gilt, sonst leer'),
     aftercare: {
       type: 'array',
-      maxItems: 6,
-      items: { type: 'object', properties: { when: str('Zeitpunkt, z. B. "Heute", "Woche 1 bis 2", "Ab Woche 4"'), task: str('Was zu tun ist') }, required: ['when', 'task'] },
+      maxItems: 4,
+      items: { type: 'object', properties: { when: str('Zeitpunkt, z. B. "Heute", "Woche 1 bis 2", "Ab Woche 4"'), task: str('Was zu tun ist, ein kurzer Satz') }, required: ['when', 'task'] },
     },
-    watchFor: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Woran man erkennt, ob es gut oder schlecht läuft' },
+    watchFor: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'Woran man erkennt, ob es gut oder schlecht läuft, je ein kurzer Satz' },
     health: HEALTH_SCHEMA,
   },
   required: ['summary', 'adjustIntervals', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'fertilizePauseUntil', 'aftercareUntil', 'aftercare', 'watchFor'],
@@ -423,6 +442,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     '- Nach dem Düngen: prüfen, ob Düngen in dieser Jahreszeit sinnvoll war, und den nächsten sinnvollen Zeitpunkt nennen.',
     '- Nach einer Schädlingsbehandlung: Wiederholungen der Behandlung mit Abständen planen und Quarantäne-Hinweise geben.',
     '- Nenne konkrete Tage, Daten und Mengen.',
+    '- Schreib knapp: kurze Sätze, keine Wiederholungen, höchstens vier Nachsorge-Schritte.',
     photoBlob ? '- Ein aktuelles Foto ist dabei. Fülle health mit einem Gesundheitscheck, nur nach dem, was zu sehen ist.' : '- Es ist kein Foto dabei. Lass health weg.',
   ].filter((l) => l !== null);
   const out = await generateJson({ prompt: lines.join('\n'), schema: ADVICE_SCHEMA, photoBlob, timeoutMs: 120000 });
@@ -439,8 +459,8 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     intervalReason: s(j.intervalReason),
     fertilizePauseUntil: futureDate(j.fertilizePauseUntil),
     aftercareUntil: futureDate(j.aftercareUntil),
-    aftercare: (Array.isArray(j.aftercare) ? j.aftercare : []).map((a) => ({ when: s(a?.when), task: s(a?.task) })).filter((a) => a.task).slice(0, 6),
-    watchFor: (Array.isArray(j.watchFor) ? j.watchFor : []).map(s).filter(Boolean).slice(0, 4),
+    aftercare: (Array.isArray(j.aftercare) ? j.aftercare : []).map((a) => ({ when: s(a?.when), task: s(a?.task) })).filter((a) => a.task).slice(0, 4),
+    watchFor: (Array.isArray(j.watchFor) ? j.watchFor : []).map(s).filter(Boolean).slice(0, 3),
     health: photoBlob && j.health ? normHealth(j.health) : null,
     usedModel: out.usedModel,
     fallbackFrom: out.fallbackFrom,

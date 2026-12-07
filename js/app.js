@@ -113,36 +113,71 @@ function gauge(fill, state, extraClass = '') {
 
 const joinLines = (...parts) => parts.filter(Boolean).join('\n');
 
-// Pflegeinfos einer Art als Liste [Bezeichnung, Text]
-function careItems(sp) {
-  return [
-    ['So gießen', joinLines(sp.waterMethod, sp.waterType)],
-    ['Licht', joinLines(sp.light, sp.lightDetail)],
-    ['Temperatur', joinLines(sp.tempIdeal ? `Ideal ${sp.tempIdeal}` : '', Number.isFinite(sp.tempMinC) ? `Nicht unter ${sp.tempMinC} °C` : '')],
-    ['Luftfeuchte', sp.humidity],
-    ['Erde', sp.soil],
-    ['Düngen', joinLines(D.monthsText(sp.fertilizeMonths) || 'Nicht festgelegt', sp.fertilizeDetail)],
-    ['Umtopfen', joinLines(D.monthsText(sp.repotMonths) || 'Nicht festgelegt', sp.repotSigns)],
-    ['Vermehrung', joinLines(sp.propagation, D.monthsText(sp.propagationMonths) ? `Beste Zeit: ${D.monthsText(sp.propagationMonths)}` : '')],
-    ['Giftigkeit', sp.toxicity],
-    ['Probleme', sp.problems],
-    ['Profi-Tipps', sp.notes],
-  ].filter(([, v]) => v);
+
+// Kurzfassung aus einem längeren Text: erster Satzteil, höchstens ~30 Zeichen
+function shortText(text, max = 30) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  let first = t.split(/[.;:\n(]/)[0].trim() || t;
+  if (first.length <= max) return first;
+  first = first.slice(0, max);
+  const cut = first.lastIndexOf(' ');
+  return `${(cut > 12 ? first.slice(0, cut) : first).replace(/[,\s]+$/, '')} …`;
 }
 
-const careList = (rows) => `<dl class="care">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+// Pflegezeilen: { icon, label, short, body }
+function careRows(sp, plant = null, water = null) {
+  const sh = sp.short || {};
+  const rows = [];
+  if (water) {
+    rows.push({
+      icon: icon.drop,
+      label: 'Gießen',
+      short: `Alle ${water.summer} / ${water.winter} Tage`,
+      body: joinLines(
+        `Sommer alle ${water.summer} Tage, Winter alle ${water.winter} Tage${water.own ? ' (eigene Werte)' : ''}.`,
+        water.reason,
+        sp.waterMethod,
+        sp.waterType ? `Wasser: ${sp.waterType}` : '',
+      ),
+    });
+  }
+  const add = (ic, label, shortVal, body) => { if (shortVal || body) rows.push({ icon: ic, label, short: shortVal || shortText(body), body }); };
+  add(icon.sun, 'Licht', sh.light || sp.light, joinLines(sp.light, sp.lightDetail));
+  add(icon.thermo, 'Temperatur', sh.temp || sp.tempIdeal, joinLines(sp.tempIdeal ? `Ideal ${sp.tempIdeal}` : '', Number.isFinite(sp.tempMinC) ? `Nicht unter ${sp.tempMinC} °C` : ''));
+  add(icon.mist, 'Luftfeuchte', sh.humidity, sp.humidity);
+  add(icon.layers, 'Erde', plant?.soil ? shortText(plant.soil) : (sh.soil || shortText(sp.soil)),
+    joinLines(plant?.soil ? `Aktuell: ${plant.soil}` : '', sp.soil && sp.soil !== plant?.soil ? `Empfohlen: ${sp.soil}` : ''));
+  add(icon.bottle, 'Düngen', D.monthsShort(sp.fertilizeMonths) || sh.fertilize, joinLines(D.monthsText(sp.fertilizeMonths), sp.fertilizeDetail));
+  add(icon.pot, 'Umtopfen', D.monthsShort(sp.repotMonths) || sh.repot, joinLines(D.monthsText(sp.repotMonths), sp.repotSigns));
+  add(icon.scissors, 'Vermehrung', sh.propagation, joinLines(sp.propagation, D.monthsText(sp.propagationMonths) ? `Beste Zeit: ${D.monthsText(sp.propagationMonths)}` : ''));
+  add(icon.alert, 'Giftig', sh.toxicity, sp.toxicity);
+  if (sp.problems) {
+    const n = String(sp.problems).split('\n').filter(Boolean).length;
+    rows.push({ icon: icon.bug, label: 'Probleme', short: n > 1 ? `${n} typische` : shortText(sp.problems), body: sp.problems });
+  }
+  add(icon.spark, 'Profi-Tipps', '', sp.notes);
+  if (plant?.notes) add(icon.note, 'Notizen', '', plant.notes);
+  return rows;
+}
 
-function healthCard(h) {
+const careAccordion = (rows) => `<div class="crows">${rows.map((r) => `<details class="crow">
+    <summary><span class="crow-k">${r.icon}<span>${esc(r.label)}</span></span><span class="crow-v">${esc(r.short)}</span><span class="crow-chev">${icon.chevDown}</span></summary>
+    <div class="crow-body">${esc(r.body)}</div>
+  </details>`).join('')}</div>`;
+
+function healthCard(h, { compact = false } = {}) {
   if (!h) return '';
   return `<div class="health is-${esc(h.status)}">
-    <p class="health-status"><span class="health-pill">${esc(HEALTH_LABEL[h.status] || h.status)}</span></p>
-    ${h.summary ? `<p class="health-summary">${esc(h.summary)}</p>` : ''}
-    ${h.issues?.length ? `<ul class="issues">${h.issues.map((i) => `<li>
-      <p class="issue-problem">${esc(i.problem)}</p>
-      ${i.cause ? `<p class="issue-line"><span>Ursache</span>${esc(i.cause)}</p>` : ''}
-      ${i.action ? `<p class="issue-line"><span>Tun</span>${esc(i.action)}</p>` : ''}
-    </li>`).join('')}</ul>` : ''}
-    ${h.nextSteps?.length ? `<p class="steps-title">Nächste Schritte</p><ol class="steps">${h.nextSteps.map((st) => `<li>${esc(st)}</li>`).join('')}</ol>` : ''}
+    <p class="health-head"><span class="health-pill">${esc(HEALTH_LABEL[h.status] || h.status)}</span>${h.summary ? `<span class="health-summary">${esc(h.summary)}</span>` : ''}</p>
+    ${h.issues?.length ? `<div class="issues">${h.issues.map((i) => `<details class="issue">
+      <summary><span>${esc(i.problem)}</span><span class="crow-chev">${icon.chevDown}</span></summary>
+      <div class="issue-body">
+        ${i.cause ? `<p class="issue-line"><span>Ursache</span>${esc(i.cause)}</p>` : ''}
+        ${i.action ? `<p class="issue-line"><span>Tun</span>${esc(i.action)}</p>` : ''}
+      </div>
+    </details>`).join('')}</div>` : ''}
+    ${h.nextSteps?.length && !compact ? `<ol class="steps">${h.nextSteps.map((st) => `<li>${esc(st)}</li>`).join('')}</ol>` : ''}
   </div>`;
 }
 
@@ -266,6 +301,8 @@ async function quickWater(plantId, btn) {
 
 // ---------- Ansicht: Pflanze
 
+let plantTab = 'care';
+
 async function viewPlant(urls, id) {
   const plant = await db.get('plants', id);
   if (!plant) return { redirect: '/' };
@@ -274,112 +311,102 @@ async function viewPlant(urls, id) {
     .sort((a, b) => (b.date === a.date ? (b.createdAt || 0) - (a.createdAt || 0) : b.date < a.date ? -1 : 1));
   const today = D.todayISO();
   const st = plantStatus(plant, species, events, today);
-  const cover = await photoUrl(coverPhotoId(plant, events), 'full', urls);
+  const coverId = coverPhotoId(plant, events);
+  const thumb = await photoUrl(coverId, 'thumb', urls);
 
   const ownSummer = num(plant.customSummer);
   const ownWinter = num(plant.customWinter);
-  const summer = ownSummer || num(species?.waterSummer) || 7;
-  const winterDays = ownWinter || num(species?.waterWinter) || 7;
+  const water = {
+    summer: ownSummer || num(species?.waterSummer) || 7,
+    winter: ownWinter || num(species?.waterWinter) || 7,
+    own: !!(ownSummer || ownWinter),
+    reason: plant.intervalReason,
+  };
 
   const nextLine = st.state === 'unknown'
-    ? 'Trag das letzte Gießen ein, dann wird der nächste Termin berechnet.'
-    : st.daysLeft < 0
-      ? `Fällig seit ${D.formatLong(st.next)}`
-      : `Nächstes Gießen am ${D.formatLong(st.next)}`;
+    ? 'Trag das letzte Gießen ein, dann wird der Termin berechnet.'
+    : `${st.daysLeft < 0 ? 'Fällig seit' : 'Nächstes Mal'} ${D.formatShort(st.next)}, zuletzt ${D.relativePast(D.diffDays(st.last, today))}`;
 
-  const lastLine = st.last ? `Zuletzt gegossen ${D.relativePast(D.diffDays(st.last, today))}` : '';
-  const currentInterval = `Jetzt alle ${st.interval} Tage, ${D.isWinter(today) ? 'Winterabstand' : 'Sommerabstand'}`;
-
-  const care = [
-    ['Gießen', joinLines(
-      `Sommer alle ${summer} Tage, Winter alle ${winterDays} Tage${ownSummer || ownWinter ? ' (eigene Werte für diese Pflanze)' : ''}`,
-      plant.intervalReason,
-    )],
-    ['Erde dieser Pflanze', plant.soil],
-    ...careItems(species || {}),
-    ['Notizen', plant.notes],
-  ].filter(([, v]) => v);
-
+  const lastOf = (type) => events.find((e) => e.type === type);
   const lastCheck = events.find((e) => e.type === 'check' && e.health);
+  const chips = [
+    lastCheck ? [`is-${lastCheck.health.status}`, HEALTH_LABEL[lastCheck.health.status]] : null,
+    plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? ['', `Düngepause bis ${D.formatDayMonth(plant.fertilizePauseUntil)}`] : null,
+    lastOf('repot') ? ['', `Umgetopft ${D.relativePast(D.diffDays(lastOf('repot').date, today))}`] : null,
+    lastOf('fertilize') ? ['', `Gedüngt ${D.relativePast(D.diffDays(lastOf('fertilize').date, today))}`] : null,
+    lastOf('pest') ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
+  ].filter(Boolean);
+  const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
+  // Verlauf
   const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug };
   const tlTitle = (e) => {
     if (e.type === 'check') return e.health ? `Gesundheitscheck: ${HEALTH_LABEL[e.health.status] || ''}` : 'Gesundheitscheck';
     if (e.type === 'fertilize') return `Gedüngt${e.product ? `: ${e.product}` : ''}`;
-    if (e.type === 'repot') return `Umgetopft${[e.potSize, e.potMaterial].filter(Boolean).length ? `: ${[e.potSize, e.potMaterial].filter(Boolean).join(', ')}` : ''}`;
+    if (e.type === 'repot') return 'Umgetopft';
     if (e.type === 'pest') return `Schädlinge: ${e.pest || ''}`;
     return 'Gegossen';
   };
   const historyItems = await Promise.all(events.map(async (e) => {
-    const thumb = await photoUrl(e.photoId, 'thumb', urls);
+    const tn = await photoUrl(e.photoId, 'thumb', urls);
     const details = [
       e.type === 'check' && e.health ? e.health.summary : '',
-      e.type === 'repot' && e.soil ? `Erde: ${e.soil}` : '',
-      e.type === 'pest' && e.treatment ? `Behandlung: ${e.treatment}` : '',
+      e.type === 'repot' ? [e.potSize, e.potMaterial, e.soil].filter(Boolean).join(', ') : '',
+      e.type === 'pest' && e.treatment ? e.treatment : '',
       e.note,
       e.advice?.summary ? `KI: ${e.advice.summary}` : '',
     ].filter(Boolean);
     return `<li class="tl-item is-${esc(e.type)}">
       <div class="tl-dot">${TL_ICON[e.type] || icon.dropFilled}</div>
       <div class="tl-body">
-        <p class="tl-date">${esc(D.formatFull(e.date))} <span>${esc(D.relativePast(D.diffDays(e.date, today)))}</span></p>
-        <p class="tl-title">${esc(tlTitle(e))}</p>
-        ${details.map((d) => `<p class="tl-note">${esc(d)}</p>`).join('')}
-        ${thumb ? `<button class="tl-photo" type="button" data-photo="${esc(e.photoId)}" aria-label="Foto vergrößern"><img src="${thumb}" alt="Foto vom ${esc(D.formatFull(e.date))}"></button>` : ''}
+        <p class="tl-head"><span class="tl-title">${esc(tlTitle(e))}</span><span class="tl-when">${esc(D.formatDayMonth(e.date))}</span></p>
+        ${details.length ? `<p class="tl-note">${esc(details.join('\n'))}</p>` : ''}
+        ${tn ? `<button class="tl-photo" type="button" data-photo="${esc(e.photoId)}" aria-label="Foto vergrößern"><img src="${tn}" alt="Foto vom ${esc(D.formatFull(e.date))}"></button>` : ''}
       </div>
       <button class="tl-del" type="button" data-del-event="${esc(e.id)}" aria-label="Eintrag vom ${esc(D.formatFull(e.date))} löschen">${icon.trash}</button>
     </li>`;
   }));
 
-  const lastOf = (type) => events.find((e) => e.type === type);
-  const facts = [
-    lastOf('fertilize') ? ['Zuletzt gedüngt', D.relativePast(D.diffDays(lastOf('fertilize').date, today))] : null,
-    lastOf('repot') ? ['Zuletzt umgetopft', D.relativePast(D.diffDays(lastOf('repot').date, today))] : null,
-    plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? ['Düngepause bis', D.formatFull(plant.fertilizePauseUntil)] : null,
-  ].filter(Boolean);
-  const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
+  const tabs = [['care', 'Pflege'], ['health', 'Gesundheit'], ['history', 'Verlauf']];
 
   const html = topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
-    + `<div class="cover ${cover ? '' : 'cover-empty'}">${cover ? `<button type="button" class="cover-btn" data-photo="${esc(coverPhotoId(plant, events))}" aria-label="Foto vergrößern"><img src="${cover}" alt=""></button>` : `<span>${initials(plant.name)}</span>`}</div>
-    <div class="plant-head">
-      <h1 class="display small">${esc(plant.name)}</h1>
-      <p class="plant-meta">${esc([species?.name, plant.location].filter(Boolean).join(', '))}</p>
-      ${species?.scientificName ? `<p class="sci">${esc(species.scientificName)}</p>` : ''}
-    </div>
-    <section class="status-card is-${st.state}">
-      <div class="status-top">
-        <p class="status-big">${esc(statusText(st))}</p>
-        ${gauge(st.fill, st.state, 'wide')}
+    + `<header class="p-head">
+      ${thumb ? `<button type="button" class="p-thumb" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${thumb}" alt=""></button>` : `<span class="p-thumb p-thumb-empty">${initials(plant.name)}</span>`}
+      <div class="p-text">
+        <h1 class="p-name">${esc(plant.name)}</h1>
+        <p class="p-meta">${esc([species?.name, plant.location].filter(Boolean).join(', '))}</p>
+        ${species?.scientificName ? `<p class="sci">${esc(species.scientificName)}</p>` : ''}
       </div>
+    </header>
+    <section class="status-card is-${st.state}">
+      <div class="status-row">
+        <p class="status-big">${esc(statusText(st))}</p>
+        <span class="status-int">alle ${st.interval} Tage</span>
+      </div>
+      ${gauge(st.fill, st.state, 'wide')}
       <p class="status-line">${esc(nextLine)}</p>
-      ${lastLine ? `<p class="status-line muted">${esc(lastLine)}. ${esc(currentInterval)}.</p>` : `<p class="status-line muted">${esc(currentInterval)}.</p>`}
       <div class="care-buttons">
         <button class="btn primary" type="button" id="water-open">${icon.drop}<span>Gießen eintragen</span></button>
-        <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Düngen, Umtopfen und mehr</span></button>
+        <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
-      ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     </section>
-    ${aftercare ? `<section class="block-sec">
-      <h2 class="sec-title">Nachsorge</h2>
-      <p class="muted small sec-note">Wegen: ${esc(aftercare.title)}. Gilt bis ${esc(D.formatFull(aftercare.until))}.</p>
-      <div class="health">
-        ${aftercare.items?.length ? `<ul class="aftercare">${aftercare.items.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul>` : ''}
-        ${aftercare.watchFor?.length ? `<p class="steps-title">Darauf achten</p><ul class="watch">${aftercare.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-      </div>
-    </section>` : ''}
-    ${lastCheck ? `<section class="block-sec">
-      <h2 class="sec-title">Gesundheit</h2>
-      <p class="muted small sec-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>
-      ${healthCard(lastCheck.health)}
-    </section>` : ''}
-    <section class="block-sec">
-      <h2 class="sec-title">Pflege</h2>
-      ${careList(care)}
-      ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art ${esc(species.name)} bearbeiten</a>` : ''}
+    ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
+    ${aftercare ? `<details class="aftercare-card">
+      <summary><span><strong>Nachsorge</strong> bis ${esc(D.formatDayMonth(aftercare.until))}</span><span class="crow-chev">${icon.chevDown}</span></summary>
+      ${aftercare.items?.length ? `<ul class="aftercare">${aftercare.items.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul>` : ''}
+      ${aftercare.watchFor?.length ? `<ul class="watch">${aftercare.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    </details>` : ''}
+    <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
+    <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
+      ${careAccordion(careRows(species || {}, plant, water))}
+      ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
     </section>
-    <section class="block-sec">
-      <h2 class="sec-title">Verlauf</h2>
-      ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted">Noch keine Einträge.</p>'}
+    <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
+      ${lastCheck ? `<p class="muted small panel-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>${healthCard(lastCheck.health)}`
+        : '<p class="muted panel-note">Noch kein Gesundheitscheck. Mach beim nächsten Pflegeeintrag ein Foto, dann prüft die KI die Pflanze.</p>'}
+    </section>
+    <section class="ppanel" data-panel="history" ${plantTab === 'history' ? '' : 'hidden'}>
+      ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted panel-note">Noch keine Einträge.</p>'}
     </section>`;
 
   return {
@@ -387,13 +414,18 @@ async function viewPlant(urls, id) {
     title: plant.name,
     bind() {
       app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
-      app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'repot'));
+      app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
+      app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
+        plantTab = b.dataset.tab;
+        app.querySelectorAll('.ptab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+        app.querySelectorAll('.ppanel').forEach((p) => { p.hidden = p.dataset.panel !== plantTab; });
+      }));
       app.querySelectorAll('[data-del-event]').forEach((b) => b.addEventListener('click', async () => {
         const ev = events.find((e) => e.id === b.dataset.delEvent);
         const ok = await confirmBox(`Eintrag vom ${D.formatFull(ev.date)} löschen?`, 'Eintrag löschen');
         if (!ok) return;
         await db.del('events', ev.id);
-        if (ev.photoId) await db.del('photos', ev.photoId);
+        if (ev.photoId && ev.photoId !== plant.photoId) await db.del('photos', ev.photoId);
         render();
       }));
     },
@@ -619,20 +651,19 @@ async function openAdviceSheet(plantId, eventId, photoBlob) {
     const changed = adv.adjustIntervals && (adv.plantSummer !== adv.oldSummer || adv.plantWinter !== adv.oldWinter);
     sheet.innerHTML = shell(`<form class="advice" novalidate>
       ${adv.summary ? `<p class="advice-summary">${esc(adv.summary)}</p>` : ''}
-      ${adv.health ? healthCard(adv.health) : ''}
+      ${adv.health ? healthCard(adv.health, { compact: true }) : ''}
       ${changed ? `<section class="advice-block">
-        <h3>Neue Gießabstände</h3>
-        <p class="muted small">Bisher: Sommer alle ${adv.oldSummer} Tage, Winter alle ${adv.oldWinter} Tage</p>
+        <h3>Neue Gießabstände <span class="muted small">bisher ${adv.oldSummer} / ${adv.oldWinter} Tage</span></h3>
         <div class="two">
           <label class="field"><span>Sommer, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="summer" value="${adv.plantSummer}"></label>
           <label class="field"><span>Winter, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="winter" value="${adv.plantWinter}"></label>
         </div>
-        ${adv.intervalReason ? `<p class="reason">${esc(adv.intervalReason)}</p>` : ''}
-        <label class="check"><input type="checkbox" name="takeIntervals" checked><span>Neue Gießabstände übernehmen</span></label>
+        ${adv.intervalReason ? `<details class="why"><summary>Warum?</summary><p>${esc(adv.intervalReason)}</p></details>` : ''}
+        <label class="check"><input type="checkbox" name="takeIntervals" checked><span>Übernehmen</span></label>
       </section>` : ''}
-      ${adv.fertilizePauseUntil ? `<section class="advice-block"><h3>Düngepause</h3><p>Nicht düngen bis ${esc(D.formatFull(adv.fertilizePauseUntil))}.</p></section>` : ''}
+      ${adv.fertilizePauseUntil ? `<p class="pause-note">Düngepause bis ${esc(D.formatFull(adv.fertilizePauseUntil))}</p>` : ''}
       ${adv.aftercare.length ? `<section class="advice-block"><h3>Nachsorge</h3><ul class="aftercare">${adv.aftercare.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul></section>` : ''}
-      ${adv.watchFor.length ? `<section class="advice-block"><h3>Darauf achten</h3><ul class="watch">${adv.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></section>` : ''}
+      ${adv.watchFor.length ? `<details class="why"><summary>Darauf achten</summary><ul class="watch">${adv.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
       <p class="form-error" role="alert"></p>
       <div class="sheet-actions">
         <button type="button" class="btn ghost" data-close>Verwerfen</button>
@@ -1160,6 +1191,7 @@ function speciesFromResult(result) {
     toxicity: c.toxicity,
     problems: c.problems.map((p) => `${p.problem}: ${p.solution}`).join('\n'),
     notes: c.tips,
+    short: c.short,
     source: 'ki',
     updatedAt: Date.now(),
   };
@@ -1298,28 +1330,30 @@ async function viewScan() {
             <div class="seg">${idn.alternatives.map((a, i) => `<button type="button" class="seg-btn" data-alt="${i}">${esc(a.commonName || a.scientificName)}</button>`).join('')}</div>
           </div>` : ''}
 
-          <section class="block-sec">
-            <h2 class="sec-title">Gesundheit</h2>
-            ${healthCard(r.health)}
-          </section>
+          <div class="glance">
+            <div class="g-item"><span class="g-k">${icon.drop}Gießen</span><span class="g-v">Alle ${c.plantSummer} / ${c.plantWinter} Tage</span></div>
+            <div class="g-item"><span class="g-k">${icon.sun}Licht</span><span class="g-v">${esc(c.short.light || shortText(c.light) || 'Keine Angabe')}</span></div>
+            <div class="g-item"><span class="g-k">${icon.thermo}Temperatur</span><span class="g-v">${esc(c.short.temp || shortText(c.tempIdeal) || 'Keine Angabe')}</span></div>
+            <div class="g-item"><span class="g-k">${icon.alert}Giftig</span><span class="g-v">${esc(c.short.toxicity || shortText(c.toxicity) || 'Keine Angabe')}</span></div>
+          </div>
+
+          ${healthCard(r.health)}
 
           <form id="scan-save" class="form" novalidate>
-            <section class="block-sec plan">
-              <h2 class="sec-title">Gießplan für diese Pflanze</h2>
+            <section class="plan">
+              <h2 class="sec-title">Gießplan</h2>
               <div class="two">
                 <label class="field"><span>Sommer, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="plantSummer" value="${c.plantSummer}"></label>
                 <label class="field"><span>Winter, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="plantWinter" value="${c.plantWinter}"></label>
               </div>
-              ${c.intervalReason ? `<p class="reason">${esc(c.intervalReason)}</p>` : ''}
-              <p class="muted small">Typisch für die Art: Sommer alle ${c.waterSummer} Tage, Winter alle ${c.waterWinter} Tage.</p>
-              ${c.fertilizePauseUntil ? `<p class="pause-note">Wegen des Umtopfens: nicht düngen bis ${esc(D.formatFull(c.fertilizePauseUntil))}.</p>` : ''}
+              ${c.intervalReason ? `<details class="why"><summary>Warum diese Abstände?</summary><p>${esc(c.intervalReason)} Typisch für die Art sind ${c.waterSummer} / ${c.waterWinter} Tage.</p></details>` : ''}
+              ${c.fertilizePauseUntil ? `<p class="pause-note">Düngepause bis ${esc(D.formatFull(c.fertilizePauseUntil))}</p>` : ''}
             </section>
 
-            <details class="more">
-              <summary>Komplettes Pflegeprofil ansehen</summary>
-              ${careList(careItems(preview))}
-              <p class="muted small">Du kannst alles später unter „Arten“ ändern.</p>
-            </details>
+            <section>
+              <h2 class="sec-title">Pflegeprofil</h2>
+              ${careAccordion(careRows(preview, { soil: state.context.soil || '' }))}
+            </section>
 
             ${match ? `<div class="match">
               <p>Du hast die Art <strong>${esc(match.name)}</strong> schon angelegt. Die neue Pflanze wird ihr zugeordnet.</p>

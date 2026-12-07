@@ -78,3 +78,26 @@ export function monthsText(months) {
   if (parts.length === 1) return parts[0];
   return parts.slice(0, -1).join(', ') + ' und ' + parts[parts.length - 1];
 }
+
+const MONTH_ABBR = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+// [3,4,5,6,7,8,9] -> "Mär–Sep"
+export function monthsShort(months) {
+  const set = [...new Set(months || [])].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b);
+  if (!set.length) return '';
+  if (set.length === 12) return 'Ganzjährig';
+  const runs = [];
+  for (const m of set) {
+    const last = runs[runs.length - 1];
+    if (last && m === last[1] + 1) last[1] = m;
+    else runs.push([m, m]);
+  }
+  if (runs.length > 1 && runs[0][0] === 1 && runs[runs.length - 1][1] === 12) {
+    const first = runs.shift();
+    runs[runs.length - 1][1] = first[1];
+  }
+  return runs.map(([a, b]) => (a === b ? MONTH_ABBR[a - 1] : `${MONTH_ABBR[a - 1]}–${MONTH_ABBR[b - 1]}`)).join(', ');
+}
+
+const fmtDayMonth = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' });
+export const formatDayMonth = (iso) => fmtDayMonth.format(parseISO(iso));
