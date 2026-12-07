@@ -902,3 +902,19 @@ input[type="time"] { min-height: 50px; }
 .season-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; color: var(--ink); }
 .season-list li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 15px; }
 .season-list li span { color: var(--moss); font-weight: 600; }
+
+/* ---------- Pflegekalender und Checks */
+
+.month-card { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; }
+.month-title { margin: 0 0 6px; font-family: var(--display); font-size: 18px; font-weight: 640; letter-spacing: -0.01em; }
+.month-card ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.month-card li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; padding: 6px 0; font-size: 15px; }
+.month-card li + li { border-top: 1px solid var(--line); }
+.m-k { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); white-space: nowrap; }
+.m-k svg { width: 17px; height: 17px; color: var(--moss); align-self: center; }
+.m-v { text-align: right; font-weight: 500; font-size: 14px; line-height: 1.35; }
+.chip-info.is-season { background: var(--water-soft); border-color: transparent; color: #1F4F6E; }
+.check-btn { margin-bottom: 10px; }
+.trend { margin: 0; font-size: 14px; font-weight: 600; display: inline-flex; align-self: start; padding: 5px 11px; border-radius: 999px; background: var(--water-soft); color: #1F4F6E; }
+.trend.is-besser { background: var(--moss-soft); color: var(--moss); }
+.trend.is-schlechter { background: var(--alarm-soft); color: var(--alarm); }

@@ -135,6 +135,7 @@ export function seasonEvents(plants, speciesById) {
     for (const s of seasonStarts(sp.fertilizeMonths)) add('duengen', s.iso, p.name);
     for (const s of seasonEnds(sp.fertilizeMonths)) add('duengepause', s.iso, p.name);
     for (const s of seasonStarts(sp.repotMonths)) add('umtopfen', s.iso, p.name);
+    for (const s of seasonStarts(sp.propagationMonths)) add('ableger', s.iso, p.name);
     if (p.fertilizePauseUntil && p.fertilizePauseUntil > todayISO()) add('pauseende', addDays(p.fertilizePauseUntil, 1), p.name);
   }
   const LABEL = {
@@ -142,6 +143,7 @@ export function seasonEvents(plants, speciesById) {
     duengepause: (n) => [`Düngepause: ${list(n)}`, 'Ab jetzt nicht mehr düngen, die Pflanzen gehen in die Winterruhe.'],
     umtopfen: (n) => [`Umtopfzeit: ${list(n)}`, 'Prüfen, ob Umtopfen nötig ist: Wurzeln unten aus dem Topf, Erde verdichtet, Pflanze zu groß.'],
     pauseende: (n) => [`Düngepause vorbei: ${list(n)}`, 'Nach dem Umtopfen darf jetzt wieder gedüngt werden.'],
+    ableger: (n) => [`Ablegerzeit: ${list(n)}`, 'Gute Zeit für Stecklinge und Ableger. Die Anleitung steht in der Pflanzen-App unter „Pflege“, „Vermehrung“.'],
   };
   return [...byKey.values()]
     .sort((a, b) => (a.iso < b.iso ? -1 : 1))

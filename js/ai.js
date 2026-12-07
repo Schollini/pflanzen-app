@@ -402,6 +402,7 @@ const ADVICE_SCHEMA = {
     },
     watchFor: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'Woran man erkennt, ob es gut oder schlecht läuft, je ein kurzer Satz' },
     health: HEALTH_SCHEMA,
+    trend: { type: 'string', enum: ['besser', 'gleich', 'schlechter', 'erster Check'], description: 'Entwicklung im Vergleich zum letzten Gesundheitscheck' },
   },
   required: ['summary', 'adjustIntervals', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'fertilizePauseUntil', 'aftercareUntil', 'aftercare', 'watchFor'],
 };
@@ -411,7 +412,7 @@ const EVENT_TEXT = {
   fertilize: (e) => `gedüngt${e.product ? ` mit ${e.product}` : ''}`,
   repot: (e) => `umgetopft${e.potSize ? `, neuer Topf ${e.potSize}` : ''}${e.potMaterial ? `, Material ${e.potMaterial}` : ''}${e.soil ? `, Erde: ${e.soil}` : ''}`,
   pest: (e) => `Schädlinge behandelt${e.pest ? `: ${e.pest}` : ''}${e.treatment ? `, Behandlung: ${e.treatment}` : ''}`,
-  check: (e) => `Gesundheitscheck: ${e.health?.status || ''}`,
+  check: (e) => `Gesundheitscheck${e.health?.status ? `: ${e.health.status}` : ''}${e.health?.summary ? ` (${e.health.summary})` : ''}`,
 };
 export const describeEvent = (e) => (EVENT_TEXT[e.type] || (() => e.type))(e) + (e.note ? ` (Notiz: ${e.note})` : '');
 
@@ -441,6 +442,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     '- Nach dem Umtopfen: Düngepause setzen, Nachsorge für die nächsten Wochen planen, normale Reaktionen wie kurz hängende Blätter erwähnen.',
     '- Nach dem Düngen: prüfen, ob Düngen in dieser Jahreszeit sinnvoll war, und den nächsten sinnvollen Zeitpunkt nennen.',
     '- Nach einer Schädlingsbehandlung: Wiederholungen der Behandlung mit Abständen planen und Quarantäne-Hinweise geben.',
+    '- Nach dem Gießen mit Foto oder bei einem Gesundheitscheck: Zustand bewerten, mit früheren Gesundheitschecks im Verlauf vergleichen und trend setzen. Prüfen, ob der Gießabstand passt: schlaffe Blätter bei trockener Erde deuten auf zu seltenes Gießen, gelbe weiche Blätter bei nasser Erde auf zu häufiges. Nachsorge nur, wenn wirklich etwas zu tun ist, sonst leer lassen.',
     '- Nenne konkrete Tage, Daten und Mengen.',
     '- Schreib knapp: kurze Sätze, keine Wiederholungen, höchstens vier Nachsorge-Schritte.',
     photoBlob ? '- Ein aktuelles Foto ist dabei. Fülle health mit einem Gesundheitscheck, nur nach dem, was zu sehen ist.' : '- Es ist kein Foto dabei. Lass health weg.',
@@ -462,6 +464,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     aftercare: (Array.isArray(j.aftercare) ? j.aftercare : []).map((a) => ({ when: s(a?.when), task: s(a?.task) })).filter((a) => a.task).slice(0, 4),
     watchFor: (Array.isArray(j.watchFor) ? j.watchFor : []).map(s).filter(Boolean).slice(0, 3),
     health: photoBlob && j.health ? normHealth(j.health) : null,
+    trend: photoBlob && ['besser', 'gleich', 'schlechter', 'erster Check'].includes(j.trend) ? j.trend : '',
     usedModel: out.usedModel,
     fallbackFrom: out.fallbackFrom,
   };

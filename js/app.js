@@ -6,7 +6,7 @@ import * as AI from './ai.js';
 import * as Backup from './backup.js';
 import * as Cal from './calendar.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -265,6 +265,7 @@ async function viewHome(urls) {
   const html = head
     + `<p class="season">${winter ? 'Winterzeit, Oktober bis März: Es gelten die Winter-Gießabstände.' : 'Sommerzeit, April bis September: Es gelten die Sommer-Gießabstände.'}</p>`
     + backupHint
+    + monthCard(monthTasks(data.plants, data.speciesById, today), today)
     + allDone
     + group('Heute gießen', due)
     + group('In den nächsten Tagen', soon)
@@ -288,6 +289,40 @@ async function viewHome(urls) {
       }
     },
   };
+}
+
+// Was steht diesen Monat an? Aus den Monatsangaben der Arten.
+function monthTasks(plants, speciesById, today) {
+  const month = Number(today.slice(5, 7));
+  const has = (arr) => Array.isArray(arr) && arr.includes(month);
+  const rows = { fertilize: [], repot: [], propagate: [], pause: [] };
+  for (const p of plants) {
+    const sp = speciesById.get(p.speciesId) || {};
+    const paused = p.fertilizePauseUntil && p.fertilizePauseUntil >= today;
+    if (paused) rows.pause.push(p.name);
+    else if (has(sp.fertilizeMonths)) rows.fertilize.push(p.name);
+    if (has(sp.repotMonths)) rows.repot.push(p.name);
+    if (has(sp.propagationMonths)) rows.propagate.push(p.name);
+  }
+  return rows;
+}
+
+const nameList = (names, max = 3) => (names.length <= max
+  ? names.join(', ')
+  : `${names.slice(0, max).join(', ')} und ${names.length - max} weitere`);
+
+function monthCard(tasks, today) {
+  const items = [
+    [icon.bottle, 'Düngen', tasks.fertilize],
+    [icon.pot, 'Umtopfen prüfen', tasks.repot],
+    [icon.scissors, 'Ableger möglich', tasks.propagate],
+    [icon.alert, 'Düngepause', tasks.pause],
+  ].filter(([, , n]) => n.length);
+  if (!items.length) return '';
+  return `<section class="month-card">
+    <h2 class="month-title">Im ${esc(D.MONTH_NAMES[Number(today.slice(5, 7)) - 1])}</h2>
+    <ul>${items.map(([ic, label, names]) => `<li><span class="m-k">${ic}${esc(label)}</span><span class="m-v">${esc(nameList(names))}</span></li>`).join('')}</ul>
+  </section>`;
 }
 
 async function quickWater(plantId, btn) {
@@ -345,6 +380,7 @@ async function viewPlant(urls, id) {
     lastOf('repot') ? ['', `Umgetopft ${D.relativePast(D.diffDays(lastOf('repot').date, today))}`] : null,
     lastOf('fertilize') ? ['', `Gedüngt ${D.relativePast(D.diffDays(lastOf('fertilize').date, today))}`] : null,
     lastOf('pest') ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
+    (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
   ].filter(Boolean);
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
@@ -360,6 +396,7 @@ async function viewPlant(urls, id) {
   const historyItems = await Promise.all(events.map(async (e) => {
     const tn = await photoUrl(e.photoId, 'thumb', urls);
     const details = [
+      e.type === 'check' && e.trend && e.trend !== 'erster Check' ? `Entwicklung: ${e.trend}` : '',
       e.type === 'check' && e.health ? e.health.summary : '',
       e.type === 'repot' ? [e.potSize, e.potMaterial, e.soil].filter(Boolean).join(', ') : '',
       e.type === 'pest' && e.treatment ? e.treatment : '',
@@ -412,8 +449,9 @@ async function viewPlant(urls, id) {
       ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
     </section>
     <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
+      ${AI.hasKey() ? `<button type="button" class="btn ghost block check-btn" id="check-open">${icon.camera}<span>Neuer Check mit Foto</span></button>` : '<p class="muted small panel-note">Für Gesundheitschecks brauchst du den KI-Schlüssel unter „Einstellungen“.</p>'}
       ${lastCheck ? `<p class="muted small panel-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>${healthCard(lastCheck.health)}`
-        : '<p class="muted panel-note">Noch kein Gesundheitscheck. Mach beim nächsten Pflegeeintrag ein Foto, dann prüft die KI die Pflanze.</p>'}
+        : '<p class="muted panel-note">Noch kein Gesundheitscheck.</p>'}
     </section>
     <section class="ppanel" data-panel="history" ${plantTab === 'history' ? '' : 'hidden'}>
       ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted panel-note">Noch keine Einträge.</p>'}
@@ -425,6 +463,7 @@ async function viewPlant(urls, id) {
     bind() {
       app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
       app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
+      app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
       app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
         plantTab = b.dataset.tab;
         app.querySelectorAll('.ptab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
@@ -482,6 +521,7 @@ function bindPhotoPicker(root, name, initialUrl = null, onClear = () => {}) {
       state.url = URL.createObjectURL(blobs.thumb);
       show(state.url);
       status.textContent = '';
+      wrap.dispatchEvent(new CustomEvent('photochange', { detail: true }));
     }).catch((err) => {
       status.textContent = err.message;
     }).finally(() => {
@@ -497,6 +537,7 @@ function bindPhotoPicker(root, name, initialUrl = null, onClear = () => {}) {
     state.removed = true;
     show(null);
     onClear();
+    wrap.dispatchEvent(new CustomEvent('photochange', { detail: false }));
   });
 
   return {
@@ -517,7 +558,7 @@ const CARE_TYPES = {
   pest: { label: 'Schädlinge', action: 'Behandlung eintragen', done: 'Behandlung eingetragen', note: 'z. B. nur Blattunterseiten betroffen' },
 };
 
-const shortEvent = (e) => `${CARE_TYPES[e.type]?.label || 'Eintrag'} am ${D.formatFull(e.date)}`;
+const shortEvent = (e) => `${e.type === 'check' ? 'Gesundheitscheck' : (CARE_TYPES[e.type]?.label || 'Eintrag')} am ${D.formatFull(e.date)}`;
 
 const segRow = (name, opts, selected) => `<div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-seg="${name}" data-v="${esc(val)}" aria-pressed="${selected === val}">${esc(lab)}</button>`).join('')}</div>`;
 
@@ -549,7 +590,7 @@ function openCareSheet(plant, startType = 'water') {
     </div>
     ${photoPicker('cphoto', 'Foto hinzufügen')}
     <label class="field"><span>Notiz <em>optional</em></span><textarea name="note" rows="2"></textarea></label>
-    <label class="check ai-check" ${aiOn ? '' : 'hidden'}><input type="checkbox" name="ask" checked><span>Danach KI-Empfehlung holen</span></label>
+    <label class="check ai-check" ${aiOn ? '' : 'hidden'}><input type="checkbox" name="ask" checked><span class="ai-label">Danach KI-Empfehlung holen</span></label>
     <p class="form-error" role="alert"></p>
     <div class="sheet-actions">
       <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
@@ -560,11 +601,18 @@ function openCareSheet(plant, startType = 'water') {
   const form = sheet.querySelector('form');
   const picker = bindPhotoPicker(sheet, 'cphoto');
   const submit = form.querySelector('[type="submit"]');
+  let hasPhoto = false;
+  const updateAi = () => {
+    const water = seg.type === 'water';
+    sheet.querySelector('.ai-check').hidden = !aiOn || (water && !hasPhoto);
+    sheet.querySelector('.ai-label').textContent = water ? 'Foto von der KI prüfen lassen' : 'Danach KI-Empfehlung holen';
+  };
+  sheet.querySelector('[data-picker="cphoto"]').addEventListener('photochange', (e) => { hasPhoto = e.detail; updateAi(); });
   const showType = (type) => {
     seg.type = type;
     sheet.querySelectorAll('.type-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === type)));
     sheet.querySelectorAll('.type-fields').forEach((f) => { f.hidden = f.dataset.for !== type; });
-    sheet.querySelector('.ai-check').hidden = !aiOn || type === 'water';
+    updateAi();
     form.note.placeholder = CARE_TYPES[type].note;
     submit.textContent = CARE_TYPES[type].action;
   };
@@ -610,7 +658,7 @@ function openCareSheet(plant, startType = 'water') {
         await db.put('plants', fresh);
       }
       requestPersistence();
-      const ask = aiOn && type !== 'water' && form.ask.checked;
+      const ask = aiOn && form.ask.checked && (type !== 'water' || !!ph.blobs);
       close();
       await render();
       toast(`${CARE_TYPES[type].done}: ${plant.name}`);
@@ -623,10 +671,46 @@ function openCareSheet(plant, startType = 'water') {
   sheet.showModal();
 }
 
-async function openAdviceSheet(plantId, eventId, photoBlob) {
+function openCheckSheet(plant) {
+  const today = D.todayISO();
+  sheet.innerHTML = `<form class="sheet-form" novalidate>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>Gesundheitscheck</h2>
+    <p class="sheet-sub">${esc(plant.name)}</p>
+    <p class="muted small">Fotografier die ganze Pflanze bei Tageslicht. Bei Problemen hilft ein zweites Foto von nahem bei einem weiteren Check.</p>
+    ${photoPicker('kphoto', 'Foto aufnehmen')}
+    <label class="field"><span>Was ist dir aufgefallen? <em>optional</em></span><textarea name="note" rows="2" placeholder="z. B. untere Blätter werden gelb"></textarea></label>
+    <p class="form-error" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
+      <button type="submit" class="btn primary">Prüfen lassen</button>
+    </div>
+  </form>`;
+  const form = sheet.querySelector('form');
+  const picker = bindPhotoPicker(sheet, 'kphoto');
+  const close = () => { picker.cleanup(); sheet.close(); };
+  form.querySelector('[data-cancel]').addEventListener('click', close);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = form.querySelector('.form-error');
+    const ph = await picker.result();
+    if (!ph.blobs) { err.textContent = 'Mach zuerst ein Foto von der Pflanze.'; return; }
+    const photoId = await savePhoto(ph.blobs);
+    const ev = { id: uid(), plantId: plant.id, type: 'check', date: today, note: form.note.value.trim(), photoId, createdAt: Date.now() };
+    picker.cleanup();
+    openAdviceSheet(plant.id, ev, ph.blobs.full);
+  });
+  sheet.showModal();
+}
+
+// eventOrId: gespeicherter Eintrag (id) oder neuer Gesundheitscheck (Objekt, wird erst beim Speichern angelegt)
+async function openAdviceSheet(plantId, eventOrId, photoBlob) {
+  const transient = typeof eventOrId === 'object';
+  const eventId = transient ? eventOrId.id : eventOrId;
   const plant = await db.get('plants', plantId);
-  const event = await db.get('events', eventId);
+  const event = transient ? eventOrId : await db.get('events', eventId);
   if (!plant || !event) return;
+  const discard = async () => { if (transient && event.photoId) await db.del('photos', event.photoId); };
   const species = await db.get('species', plant.speciesId);
   const history = ((await db.byIndex('events', 'plantId', plantId)) || [])
     .filter((e) => e.id !== eventId)
@@ -640,7 +724,7 @@ async function openAdviceSheet(plantId, eventId, photoBlob) {
   </div>`;
 
   const run = async () => {
-    sheet.innerHTML = shell(`<div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>Die KI wertet deinen Eintrag aus …</p></div>
+    sheet.innerHTML = shell(`<div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>${transient ? 'Die KI prüft dein Foto …' : 'Die KI wertet deinen Eintrag aus …'}</p></div>
       <div class="sheet-actions single"><button type="button" class="btn ghost" data-close>Im Hintergrund lassen</button></div>`);
     sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
     if (!sheet.open) sheet.showModal();
@@ -652,7 +736,7 @@ async function openAdviceSheet(plantId, eventId, photoBlob) {
       if (!sheet.open) sheet.showModal();
       sheet.innerHTML = shell(`<p class="form-error" role="alert">${esc(ex.message)}</p>
         <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Schließen</button><button type="button" class="btn primary" data-retry>Noch einmal</button></div>`);
-      sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+      sheet.querySelector('[data-close]').addEventListener('click', async () => { await discard(); sheet.close(); });
       sheet.querySelector('[data-retry]').addEventListener('click', run);
     }
   };
@@ -660,6 +744,7 @@ async function openAdviceSheet(plantId, eventId, photoBlob) {
   const showAdvice = (adv) => {
     const changed = adv.adjustIntervals && (adv.plantSummer !== adv.oldSummer || adv.plantWinter !== adv.oldWinter);
     sheet.innerHTML = shell(`<form class="advice" novalidate>
+      ${adv.trend && adv.trend !== 'erster Check' ? `<p class="trend is-${esc(adv.trend)}">${adv.trend === 'besser' ? 'Besser als beim letzten Check' : adv.trend === 'schlechter' ? 'Schlechter als beim letzten Check' : 'Unverändert seit dem letzten Check'}</p>` : ''}
       ${adv.summary ? `<p class="advice-summary">${esc(adv.summary)}</p>` : ''}
       ${adv.health ? healthCard(adv.health, { compact: true }) : ''}
       ${changed ? `<section class="advice-block">
@@ -682,7 +767,7 @@ async function openAdviceSheet(plantId, eventId, photoBlob) {
     </form>`);
     if (adv.fallbackFrom) toast(`${AI.modelName(adv.fallbackFrom)} war nicht erreichbar, ${AI.modelName(adv.usedModel)} hat übernommen.`);
     const form = sheet.querySelector('form');
-    sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+    sheet.querySelector('[data-close]').addEventListener('click', async () => { await discard(); sheet.close(); });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = form.querySelector('.form-error');
@@ -708,13 +793,17 @@ async function openAdviceSheet(plantId, eventId, photoBlob) {
           };
         }
         await db.put('plants', p);
-        const ev = await db.get('events', eventId);
-        if (ev) {
-          ev.advice = { summary: adv.summary, at: Date.now() };
-          await db.put('events', ev);
-        }
-        if (adv.health) {
-          await db.put('events', { id: uid(), plantId, type: 'check', date: D.todayISO(), health: adv.health, note: '', photoId: null, createdAt: Date.now() });
+        if (transient) {
+          await db.put('events', { ...event, health: adv.health, trend: adv.trend, advice: { summary: adv.summary, at: Date.now() } });
+        } else {
+          const ev = await db.get('events', eventId);
+          if (ev) {
+            ev.advice = { summary: adv.summary, at: Date.now() };
+            await db.put('events', ev);
+          }
+          if (adv.health) {
+            await db.put('events', { id: uid(), plantId, type: 'check', date: D.todayISO(), health: adv.health, trend: adv.trend, note: '', photoId: null, createdAt: Date.now() });
+          }
         }
         sheet.close();
         await render();
