@@ -37,5 +37,6 @@ export const icon = {
   check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   skip: svg('<path d="M6 6l8 6-8 6zM17 6v12"/>'),
   undo: svg('<path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/>'),
+  lock: svg('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
   image: svg('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>'),
 };

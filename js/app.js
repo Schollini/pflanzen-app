@@ -12,7 +12,7 @@ import { askPanelHtml, bindAskPanel } from './ask.js';
 import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1292,79 +1292,85 @@ async function viewSettings() {
   const model = AI.getModel();
   const known = AI.MODELS.some((m) => m.id === model);
 
-  const html = `<header class="hero">
-      <div>
-        <h1 class="display">Einstellungen</h1>
-        <p class="hero-date">Erinnerung, KI und Datensicherung</p>
+  const theme = getTheme();
+  const open = (k) => (openSettings.has(k) ? 'open' : '');
+  const row = (k, ic, label, value, body, idV = '') => `<details class="set-row" data-sec="${k}" ${open(k)}>
+      <summary><span class="set-k">${ic}<span>${label}</span></span><span class="set-v"${idV ? ` id="${idV}"` : ''}>${value}</span><span class="crow-chev">${icon.chevDown}</span></summary>
+      <div class="set-body">${body}</div>
+    </details>`;
+
+  const html = `<header class="hero"><div><h1 class="display">Einstellungen</h1></div></header>
+
+    <div class="set-group">
+      <div class="set-row static">
+        <span class="set-k">${icon.sun}<span>Darstellung</span></span>
+        <div class="mini-seg" role="group" aria-label="Darstellung">
+          ${[['auto', 'Auto'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}
+        </div>
       </div>
-    </header>
-    <section class="block-sec">
-      <h2 class="sec-title">Gieß-Erinnerung</h2>
-      <p class="key-state ${reminder.addedAt ? 'is-on' : ''}" id="rem-state">${reminder.addedAt ? `Im Kalender eingetragen: ${esc(reminderText(reminder))}.` : 'Noch nicht im Kalender.'}</p>
-      <p class="muted small">Ein wiederkehrender Kalendertermin mit Hinweiston erinnert dich, in die App zu schauen. Dort steht, was fällig ist.</p>
-      <div class="form rem-form">
-        <label class="field"><span>Uhrzeit</span><input type="time" id="rem-time" value="${esc(reminder.time)}"></label>
-        <fieldset class="seg-group"><legend>Tage</legend><div class="seg days">${Cal.WEEKDAYS.map(([k, l]) => `<button type="button" class="seg-btn" data-day="${k}" aria-pressed="${reminder.days.includes(k)}">${l}</button>`).join('')}</div></fieldset>
+    </div>
+
+    <div class="set-group">
+      ${row('reminder', icon.calendar, 'Gieß-Erinnerung', esc(reminder.addedAt ? reminderShort(reminder) : 'Aus'), `
+        <p class="muted small">Ein wiederkehrender Kalendertermin erinnert dich, in die App zu schauen.</p>
+        <div class="rem-grid">
+          <label class="field"><span>Uhrzeit</span><input type="time" id="rem-time" value="${esc(reminder.time)}"></label>
+          <div class="seg days">${Cal.WEEKDAYS.map(([k, l]) => `<button type="button" class="seg-btn" data-day="${k}" aria-pressed="${reminder.days.includes(k)}">${l}</button>`).join('')}</div>
+        </div>
         <button type="button" class="btn primary block" id="rem-add">${icon.calendar}<span>Zum Kalender hinzufügen</span></button>
         <button type="button" class="text-link link-btn" id="rem-share">Klappt nicht? Als Datei teilen</button>
-        <p class="form-status" id="rem-status" role="status"></p>
-      </div>
-      <details class="why season-box">
-        <summary>Saison-Termine</summary>
-        <p>Einmalige Termine wie „Düngesaison beginnt“ oder „Umtopfzeit“, berechnet aus deinen Pflanzen für die nächsten 12 Monate.</p>
-        ${seasonItems.length ? `<ul class="season-list">${seasonItems.map((e) => `<li><span>${esc(D.formatDayMonth(e.iso))}</span>${esc(e.summary)}</li>`).join('')}</ul>
-        <button type="button" class="btn ghost block" id="season-add">${icon.calendar}<span>Saison-Termine hinzufügen</span></button>` : '<p class="muted small">Noch keine Saison-Termine. Sie entstehen, sobald deine Arten Dünge- oder Umtopfmonate haben.</p>'}
-      </details>
-    </section>
-    <section class="block-sec">
-      <h2 class="sec-title">KI-Pflanzenerkennung</h2>
-      <p class="key-state ${hasKey ? 'is-on' : ''}">${hasKey ? 'Ein Schlüssel ist eingetragen.' : 'Noch kein Schlüssel eingetragen.'}</p>
-      <form class="form" id="ai-form" novalidate>
-        <label class="field"><span>${hasKey ? 'Neuer Schlüssel' : 'Schlüssel'} <em>${hasKey ? 'nur ausfüllen, wenn du ihn ändern willst' : ''}</em></span>
-          <input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${hasKey ? '••••••••••••' : 'AIza…'}">
-        </label>
-        <label class="field"><span>Modell</span>
-          <select name="model">
-            ${AI.MODELS.map((m) => `<option value="${esc(m.id)}" ${m.id === model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
-            <option value="custom" ${known ? '' : 'selected'}>Anderes Modell</option>
-          </select>
-        </label>
-        <label class="field" id="custom-model" ${known ? 'hidden' : ''}><span>Modellname</span>
-          <input name="customModel" value="${esc(known ? '' : model)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. gemini-3.6-flash">
-        </label>
-        <p class="form-status" role="status"></p>
-        <button type="submit" class="btn primary block">Speichern</button>
-        <button type="button" class="btn ghost block" id="ai-test">Verbindung testen</button>
-        ${hasKey ? `<button type="button" class="btn danger block" id="ai-delete">${icon.trash}<span>Schlüssel löschen</span></button>` : ''}
-      </form>
-    </section>
-    <section class="block-sec">
-      <h2 class="sec-title">So bekommst du einen Schlüssel</h2>
-      <ol class="steps">
-        <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li>
-        <li>Tipp auf „Create API key“ bzw. „API-Schlüssel erstellen“.</li>
-        <li>Kopier den Schlüssel, er beginnt meist mit „AIza“.</li>
-        <li>Füg ihn oben ein und tipp auf „Speichern“, dann auf „Verbindung testen“.</li>
-      </ol>
-      <p class="muted small">Der Schlüssel ist kostenlos. Hinterlege bei Google keine Zahlungsdaten, dann können auch keine Kosten entstehen.</p>
-    </section>
-    <section class="block-sec">
-      <h2 class="sec-title">Datensicherung</h2>
-      <p class="key-state ${Backup.lastBackup() ? 'is-on' : ''}" id="backup-state">${esc(backupStateText())}</p>
-      <p class="muted small">Die Sicherung enthält alle Arten, Pflanzen, Einträge und Fotos. Speicher sie am besten in iCloud Drive über „In Dateien sichern“.</p>
-      <div class="form backup-actions">
-        <button type="button" class="btn primary block" id="backup-make">${icon.download}<span>Sicherung erstellen</span></button>
-        <button type="button" class="btn primary block" id="backup-save" hidden>${icon.download}<span>Sicherung speichern</span></button>
-        <label class="btn ghost block" for="backup-file">${icon.upload}<span>Sicherung importieren</span></label>
+        <p class="form-status" id="rem-status" role="status"></p>`, 'rem-state')}
+      ${row('season', icon.spark, 'Saison-Termine', seasonItems.length ? `${seasonItems.length} ${seasonItems.length === 1 ? 'Termin' : 'Termine'}` : 'Keine', seasonItems.length
+        ? `<ul class="season-list">${seasonItems.map((e) => `<li><span>${esc(D.formatDayMonth(e.iso))}</span>${esc(e.summary)}</li>`).join('')}</ul>
+          <button type="button" class="btn ghost block" id="season-add">${icon.calendar}<span>Saison-Termine hinzufügen</span></button>`
+        : '<p class="muted small">Sie entstehen, sobald deine Arten Dünge-, Umtopf- oder Ablegermonate haben.</p>')}
+    </div>
+
+    <div class="set-group">
+      ${row('ai', icon.scan, 'KI', esc(hasKey ? AI.modelName(model) : 'Kein Schlüssel'), `
+        <form class="form compact" id="ai-form" novalidate>
+          <label class="field"><span>${hasKey ? 'Neuer Schlüssel' : 'Schlüssel'}</span>
+            <input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${hasKey ? 'Gespeichert, nur zum Ändern ausfüllen' : 'AIza…'}">
+          </label>
+          <label class="field"><span>Modell</span>
+            <select name="model">
+              ${AI.MODELS.map((m) => `<option value="${esc(m.id)}" ${m.id === model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+              <option value="custom" ${known ? '' : 'selected'}>Anderes Modell</option>
+            </select>
+          </label>
+          <label class="field" id="custom-model" ${known ? 'hidden' : ''}><span>Modellname</span>
+            <input name="customModel" value="${esc(known ? '' : model)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. gemini-3.6-flash">
+          </label>
+          <p class="form-status" role="status"></p>
+          <div class="btn-row">
+            <button type="button" class="btn ghost" id="ai-test">Testen</button>
+            <button type="submit" class="btn primary">Speichern</button>
+          </div>
+          ${hasKey ? '<button type="button" class="link-btn danger-link" id="ai-delete">Schlüssel löschen</button>' : ''}
+        </form>
+        <details class="why"><summary>So bekommst du einen Schlüssel</summary>
+          <ol class="steps">
+            <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit Google an.</li>
+            <li>Tipp auf „Create API key“ und kopier den Schlüssel.</li>
+            <li>Füg ihn oben ein, dann „Speichern“ und „Testen“.</li>
+          </ol>
+          <p class="muted small">Kostenlos. Hinterlege bei Google keine Zahlungsdaten, dann entstehen auch keine Kosten.</p>
+        </details>`, 'ai-state')}
+      ${row('backup', icon.download, 'Datensicherung', esc(backupShort()), `
+        <p class="muted small">Alle Arten, Pflanzen, Einträge und Fotos in einer Datei, am besten in iCloud Drive über „In Dateien sichern“.</p>
+        <div class="btn-row backup-actions">
+          <button type="button" class="btn primary" id="backup-make">${icon.download}<span>Sichern</span></button>
+          <button type="button" class="btn primary" id="backup-save" hidden>${icon.download}<span>Speichern</span></button>
+          <label class="btn ghost" for="backup-file">${icon.upload}<span>Importieren</span></label>
+        </div>
         <input type="file" id="backup-file" accept=".json,application/json" class="visually-hidden">
-        <p class="form-status" id="backup-status" role="status"></p>
-      </div>
-    </section>
-    <section class="block-sec">
-      <h2 class="sec-title">Datenschutz</h2>
-      <p class="prose">Deine Pflanzen, Fotos und Einträge bleiben auf diesem iPhone. Nur wenn du eine Pflanze per Foto analysierst, wird dieses eine Foto mit deinen Standortangaben an Google Gemini geschickt. Der Schlüssel ist nur auf diesem Gerät gespeichert.</p>
-    </section>
-    <p class="version-line">Version ${APP_VERSION}</p>`;
+        <p class="form-status" id="backup-status" role="status"></p>`, 'backup-state')}
+    </div>
+
+    <div class="set-group">
+      ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', '<p class="prose small">Pflanzen, Fotos und Einträge bleiben auf diesem iPhone. Nur bei KI-Funktionen wird das jeweilige Foto mit den nötigen Angaben an Google Gemini geschickt. Der Schlüssel liegt nur auf diesem Gerät.</p>')}
+      <div class="set-row static"><span class="set-k">${icon.leaf}<span>Version</span></span><span class="set-v">${APP_VERSION}</span></div>
+    </div>`;
 
   return {
     html,
@@ -1407,8 +1413,7 @@ async function viewSettings() {
             ? `${AI.modelName(t.fallbackFrom)} ist gerade nicht erreichbar. ${AI.modelName(t.model)} funktioniert und wird bei Bedarf automatisch verwendet.`
             : 'Verbindung klappt. Die KI ist bereit.';
           status.classList.add('ok');
-          app.querySelector('.key-state').textContent = 'Ein Schlüssel ist eingetragen.';
-          app.querySelector('.key-state').classList.add('is-on');
+          app.querySelector('#ai-state').textContent = AI.modelName(t.model);
         } catch (ex) {
           status.classList.remove('ok');
           status.textContent = ex.message;
@@ -1419,6 +1424,13 @@ async function viewSettings() {
 
       bindBackup();
       bindReminder(reminder, seasonItems);
+      app.querySelectorAll('.set-row[data-sec]').forEach((d) => d.addEventListener('toggle', () => {
+        if (d.open) openSettings.add(d.dataset.sec); else openSettings.delete(d.dataset.sec);
+      }));
+      app.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+        setTheme(b.dataset.themeSet);
+        app.querySelectorAll('[data-theme-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      }));
 
       const del = app.querySelector('#ai-delete');
       if (del) {
@@ -1434,11 +1446,52 @@ async function viewSettings() {
   };
 }
 
+// ---------- Darstellung
+
+const THEME_KEY = 'pflanzen.theme';
+const openSettings = new Set();
+
+function getTheme() {
+  try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'auto'; } catch { return 'auto'; }
+}
+
+function applyTheme(t) {
+  const root = document.documentElement;
+  if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
+  const [light, dark] = document.querySelectorAll('meta[name="theme-color"]');
+  if (light && dark) {
+    if (t === 'auto') {
+      light.setAttribute('media', '(prefers-color-scheme: light)'); light.content = '#F2F5F1';
+      dark.setAttribute('media', '(prefers-color-scheme: dark)'); dark.content = '#101512';
+    } else {
+      const c = t === 'dark' ? '#101512' : '#F2F5F1';
+      light.removeAttribute('media'); dark.removeAttribute('media');
+      light.content = c; dark.content = c;
+    }
+  }
+}
+
+function setTheme(t) {
+  try { if (t === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, t); } catch { /* egal */ }
+  applyTheme(t);
+}
+
 // ---------- Gieß-Erinnerung im Kalender
 
-function reminderText(r) {
-  const days = r.days.length === 7 ? 'täglich' : Cal.WEEKDAYS.filter(([k]) => r.days.includes(k)).map(([, l]) => l).join(', ');
-  return `${days} um ${r.time} Uhr`;
+function reminderShort(r) {
+  const k = r.days.join(',');
+  const days = r.days.length === 7 ? 'Täglich'
+    : k === 'MO,TU,WE,TH,FR' ? 'Mo–Fr'
+      : k === 'SA,SU' ? 'Sa und So'
+        : Cal.WEEKDAYS.filter(([d]) => r.days.includes(d)).map(([, l]) => l).join(', ');
+  return `${days}, ${r.time}`;
+}
+
+function backupShort() {
+  const t = Backup.lastBackup();
+  if (!t) return 'Noch nie';
+  const days = Math.floor((Date.now() - t) / 86400000);
+  return days === 0 ? 'Heute' : days === 1 ? 'Gestern' : `Vor ${days} Tagen`;
 }
 
 function bindReminder(reminder, seasonItems) {
@@ -1457,9 +1510,7 @@ function bindReminder(reminder, seasonItems) {
     const res = await Cal.openIcs(Cal.dailyReminderIcs(state), 'Pflanzen-Erinnerung.ics', mode);
     if (res === 'cancelled') return;
     Cal.setPrefs({ time: state.time, days: state.days, addedAt: Date.now() });
-    const st = app.querySelector('#rem-state');
-    st.textContent = `Im Kalender eingetragen: ${reminderText(state)}.`;
-    st.classList.add('is-on');
+    app.querySelector('#rem-state').textContent = reminderShort(state);
     status.textContent = mode === 'share'
       ? 'Wähl im Menü „Kalender“ oder sichere die Datei und öffne sie in der Dateien-App. Ändern kannst du den Termin später direkt im Kalender.'
       : 'Tipp im Kalender-Fenster auf „Hinzufügen“. Ändern kannst du den Termin später direkt im Kalender.';
@@ -1474,13 +1525,6 @@ function bindReminder(reminder, seasonItems) {
 }
 
 // ---------- Datensicherung
-
-function backupStateText() {
-  const t = Backup.lastBackup();
-  if (!t) return 'Noch keine Sicherung erstellt.';
-  const days = Math.floor((Date.now() - t) / 86400000);
-  return `Letzte Sicherung ${D.relativePast(days)}.`;
-}
 
 function bindBackup() {
   const make = app.querySelector('#backup-make');
@@ -1512,9 +1556,7 @@ function bindBackup() {
     if (res === 'cancelled') { status.textContent = 'Speichern abgebrochen. Du kannst es noch einmal versuchen.'; return; }
     status.textContent = res === 'shared' ? 'Sicherung gespeichert.' : 'Sicherung heruntergeladen.';
     status.classList.add('ok');
-    const st = app.querySelector('#backup-state');
-    st.textContent = backupStateText();
-    st.classList.add('is-on');
+    app.querySelector('#backup-state').textContent = backupShort();
     save.hidden = true;
     make.hidden = false;
     prepared = null;
@@ -1999,6 +2041,7 @@ tabbar.innerHTML = `
   <a href="#/species" data-tab="species">${icon.leaf}<span>Arten</span></a>
   <a href="#/settings" data-tab="settings">${icon.gear}<span>Einstellungen</span></a>`;
 
+applyTheme(getTheme());
 render();
 checkForUpdate(true);
 
