@@ -22,7 +22,7 @@ import * as Water from './water.js';
 import * as Weather from './weather.js';
 import * as Twin from './twin.js';
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.0.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -155,7 +155,7 @@ function twinCard(a) {
     <p class="tw-legend"><span><i class="tw-key"></i>Feuchte</span><span><i class="tw-key thr"></i>Gießpunkt: obere Erde trocken</span>${Weather.hasData() ? '<span><i class="tw-key sun"></i>Sonnige Tage</span>' : ''}</p>
     <p class="muted small">${esc(Twin.learnedText(a))}</p>
     <p class="muted small">${place && Weather.hasData()
-      ? `Rechnet mit dem Wetter in ${esc(place.name)}: Sonnenstunden und Temperatur, je nach Fensterseite.`
+      ? `Rechnet mit dem Wetter in ${esc(place.name)}: Sonnenstunden und Temperatur, je nach Fensterseite. Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).`
       : `Noch ohne Wetter. <a href="#/settings?open=twin">Ort festlegen</a>, dann rechnet die App mit Sonne und Temperatur.`}</p>
   </details>`;
 }
@@ -1602,7 +1602,7 @@ async function viewSettings(urls, params) {
 
     <div class="set-group">
       ${row('twin', icon.cloud, 'Vorhersage und Wetter', esc(!Twin.enabled() ? 'Aus' : Weather.place() ? Weather.place().name : 'Ohne Wetter'), `
-        <p class="muted small">Die App simuliert für jede Pflanze, wie die Erde austrocknet, und lernt aus deinen Rückmeldungen beim Gießen. Mit deinem Ort rechnet sie zusätzlich mit Sonnenstunden und Temperatur. Das Wetter kommt von Open-Meteo, kostenlos und ohne Konto. Übertragen wird nur der auf etwa einen Kilometer gerundete Ort.</p>
+        <p class="muted small">Die App simuliert für jede Pflanze, wie die Erde austrocknet, und lernt aus deinen Rückmeldungen beim Gießen. Mit deinem Ort rechnet sie zusätzlich mit Sonnenstunden und Temperatur. Das Wetter kommt von Open-Meteo, kostenlos und ohne Konto. Übertragen wird nur der auf etwa einen Kilometer gerundete Ort. Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).</p>
         <label class="look-line check-line"><span class="look-k">Intelligente Vorhersage<small>Aus: feste Gießabstände wie früher</small></span><input type="checkbox" class="switch" id="twin-set" ${Twin.enabled() ? 'checked' : ''}></label>
         <div class="look-line col"><span class="look-k">Ort für das Wetter<small>${Weather.place() ? esc(Weather.place().name) : 'Noch keiner festgelegt'}</small></span>
           <div class="own-row"><input id="place-q" placeholder="z. B. Köln" autocomplete="off" enterkeyhint="search"><button type="button" class="btn ghost" id="place-go">Suchen</button></div>
