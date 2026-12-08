@@ -19,8 +19,10 @@ import * as Tasks from './tasks.js';
 import { viewAlbum } from './album.js';
 import * as Look from './look.js';
 import * as Water from './water.js';
+import * as Weather from './weather.js';
+import * as Twin from './twin.js';
 
-export const APP_VERSION = '1.10.0';
+export const APP_VERSION = '2.0.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -87,6 +89,14 @@ function intervalFor(plant, species, iso) {
 }
 
 function plantStatus(plant, species, events, today) {
+  if (Twin.applies(plant)) {
+    const a = Twin.analyze(plant, species, events, today);
+    if (!a.lastWater) return { state: 'unknown', last: null, next: today, daysLeft: 0, interval: a.expectedGap, fill: 0, twin: a };
+    const daysLeft = D.diffDays(today, a.due);
+    const fill = Math.max(0, Math.min(1, (a.theta - Twin.THR) / (1 - Twin.THR)));
+    const state = daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : daysLeft <= 2 ? 'soon' : 'ok';
+    return { state, last: a.lastWater, next: a.due, daysLeft, interval: a.expectedGap, fill, twin: a };
+  }
   const water = (events || []).filter((e) => e.type === 'water' && e.date <= today);
   const last = water.length ? water[0].date : null;
   if (!last) {
@@ -109,6 +119,45 @@ function statusText(st, p = null) {
   if (st.state === 'unknown') return 'Noch kein Gießen eingetragen';
   if (st.daysLeft === 0) return 'Heute gießen';
   return `Gießen ${D.relativeDue(st.daysLeft)}`;
+}
+
+const fmtDow2 = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
+
+function twinCard(a) {
+  const pct = Math.round(a.theta * 100);
+  const W = 300;
+  const H = 96;
+  const pad = 14;
+  const bw = (W - pad * 2) / a.curve.length;
+  const y = (t) => H - 18 - t * (H - 30);
+  const thrY = y(Twin.THR);
+  const bars = a.curve.map((p, i) => {
+    const h = Math.max(2, (H - 18) - y(p.theta));
+    const x = pad + i * bw + 3;
+    const dry = p.theta <= Twin.THR + 1e-6;
+    const dow = fmtDow2.format(D.parseISO(p.date)).replace('.', '');
+    return `<rect class="tw-bar ${dry ? 'is-dry' : ''} ${i === 0 ? 'is-today' : ''}" x="${x.toFixed(1)}" y="${y(p.theta).toFixed(1)}" width="${(bw - 6).toFixed(1)}" height="${h.toFixed(1)}" rx="3"/>
+      <text class="tw-dow" x="${(x + (bw - 6) / 2).toFixed(1)}" y="${H - 4}">${i === 0 ? 'Heute' : esc(dow)}</text>
+      ${p.sun !== null && p.sun >= 3 ? `<circle class="tw-sun" cx="${(x + (bw - 6) / 2).toFixed(1)}" cy="7" r="${Math.min(5, 1.5 + p.sun / 3).toFixed(1)}"/>` : ''}`;
+  }).join('');
+  const place = Weather.place();
+  const dueTxt = a.due <= D.todayISO() ? 'jetzt' : D.relativeDue(D.diffDays(D.todayISO(), a.due));
+  return `<details class="twin-card">
+    <summary>
+      <span class="tw-moist"><b>${pct} %</b><small>Erdfeuchte</small></span>
+      <span class="tw-sum"><b>Trocken ${esc(dueTxt)}</b><small>${esc(a.n ? `lernt seit ${a.n} ${a.n === 1 ? 'Rückmeldung' : 'Rückmeldungen'}` : 'Vorhersage aus Abstand und Wetter')}</small></span>
+      <span class="crow-chev">${icon.chevDown}</span>
+    </summary>
+    <svg class="tw-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vorhersage der Erdfeuchte für die nächsten 10 Tage">
+      <line class="tw-thr" x1="${pad}" x2="${W - pad}" y1="${thrY.toFixed(1)}" y2="${thrY.toFixed(1)}"/>
+      ${bars}
+    </svg>
+    <p class="tw-legend"><span><i class="tw-key"></i>Feuchte</span><span><i class="tw-key thr"></i>Gießpunkt: obere Erde trocken</span>${Weather.hasData() ? '<span><i class="tw-key sun"></i>Sonnige Tage</span>' : ''}</p>
+    <p class="muted small">${esc(Twin.learnedText(a))}</p>
+    <p class="muted small">${place && Weather.hasData()
+      ? `Rechnet mit dem Wetter in ${esc(place.name)}: Sonnenstunden und Temperatur, je nach Fensterseite.`
+      : `Noch ohne Wetter. <a href="#/settings?open=twin">Ort festlegen</a>, dann rechnet die App mit Sonne und Temperatur.`}</p>
+  </details>`;
 }
 
 function coverPhotoId(plant, events) {
@@ -477,6 +526,24 @@ function monthCard(tasks, today) {
   </section>`;
 }
 
+async function markMoist(plantId, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const plant = await db.get('plants', plantId);
+    if (!plant) return;
+    const ev = { id: uid(), plantId, type: 'soilcheck', moisture: 'feucht', date: D.todayISO(), note: '', photoId: null, createdAt: Date.now() };
+    await db.put('events', ev);
+    requestPersistence();
+    await render();
+    toast(`Gemerkt: ${plant.name} ist noch feucht`, {
+      label: 'Rückgängig',
+      run: async () => { await db.del('events', ev.id); render(); },
+    });
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function quickWater(plantId, btn) {
   if (btn) btn.disabled = true;
   try {
@@ -549,7 +616,7 @@ async function viewPlant(urls, id) {
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
   // Verlauf
-  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors, move: icon.window, clean: icon.mist, bloom: icon.flower };
+  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors, move: icon.window, clean: icon.mist, bloom: icon.flower, soilcheck: icon.check };
   const tlTitle = (e) => {
     if (e.type === 'check') return e.health ? `Gesundheitscheck: ${HEALTH_LABEL[e.health.status] || ''}` : 'Gesundheitscheck';
     if (e.type === 'fertilize') return `Gedüngt${e.product ? `: ${e.product}` : ''}`;
@@ -560,6 +627,7 @@ async function viewPlant(urls, id) {
     if (e.type === 'stage') return `Ableger: ${e.stageLabel || ''}`;
     if (e.type === 'move') return 'Platz gewechselt';
     if (e.type === 'clean') return 'Blätter abgestaubt';
+    if (e.type === 'soilcheck') return `Erde geprüft: ${Twin.SOIL[e.moisture] || 'nachgeschaut'}`;
     if (e.type === 'bloom') return 'Blüte entdeckt';
     return Cut.isActiveCutting(plant) && plant.cutting.stage === 'wasser' ? 'Wasser gewechselt' : 'Gegossen';
   };
@@ -571,6 +639,7 @@ async function viewPlant(urls, id) {
       e.type === 'repot' ? [e.potSize, e.potMaterial, e.soil].filter(Boolean).join(', ') : '',
       e.type === 'pest' && e.treatment ? e.treatment : '',
       e.type === 'move' ? `Vorher: ${e.fromText || 'unbekannt'}\nJetzt: ${e.toText || 'unbekannt'}` : '',
+      e.type === 'water' && e.moisture ? `Erde war vorher: ${Twin.SOIL[e.moisture] || e.moisture}` : '',
       e.note,
       e.advice?.summary ? `KI: ${e.advice.summary}` : '',
     ].filter(Boolean);
@@ -613,15 +682,17 @@ async function viewPlant(urls, id) {
     <section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st, plant))}</p>
-        <span class="status-int">alle ${st.interval} Tage<b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
+        <span class="status-int">${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}<b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
       </div>
       ${gauge(st.fill, st.state, 'wide')}
       <p class="status-line">${esc(nextLine)}</p>
+      ${st.twin?.lastWater && st.state !== 'ok' ? `<button type="button" class="text-link link-btn moist-btn" id="moist-btn">${icon.check}<span>Nachgeschaut: Erde ist noch feucht</span></button>` : ''}
       <div class="care-buttons">
         <button class="btn primary" type="button" id="water-open">${icon.drop}<span>${Cut.inWater(plant) ? 'Wasserwechsel' : 'Gießen eintragen'}</span></button>
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
     </section>
+    ${st.twin?.lastWater ? twinCard(st.twin) : ''}
     ${Progress.plantLevelCard(prog, species)}
     ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${aftercare ? `<details class="aftercare-card">
@@ -669,6 +740,7 @@ async function viewPlant(urls, id) {
         });
       }
       app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
+      app.querySelector('#moist-btn')?.addEventListener('click', (e) => markMoist(plant.id, e.currentTarget));
       app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
       app.querySelector('#cutting-open')?.addEventListener('click', () => Cut.openCuttingSheet(sheet, plant));
@@ -787,7 +859,11 @@ function openCareSheet(plant, startType = 'water') {
     <p class="sheet-sub">${esc(plant.name)}</p>
     <div class="type-tabs" role="tablist">${Object.entries(CARE_TYPES).map(([k, t]) => `<button type="button" role="tab" class="type-tab" data-type="${k}" aria-selected="${k === startType}">${esc(t.label)}</button>`).join('')}</div>
     <label class="field"><span>Datum</span><input type="date" name="date" value="${today}" max="${today}" required></label>
-    <div class="type-fields" data-for="water"><p class="ml-hint" id="ml-hint" hidden></p></div>
+    <div class="type-fields" data-for="water"><p class="ml-hint" id="ml-hint" hidden></p>
+      ${Twin.applies(plant) ? `<fieldset class="seg-group soil-q"><legend>Wie war die Erde vorher? <em>optional, damit lernt die App</em></legend>
+        <div class="seg">${[['feucht', 'Noch feucht'], ['richtig', 'Oben trocken'], ['trocken', 'Knochentrocken']].map(([k, l]) => `<button type="button" class="seg-btn" data-moist="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+      </fieldset>` : ''}
+    </div>
     <div class="type-fields" data-for="fertilize">
       ${plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? `<p class="pause-note">Für diese Pflanze gilt eine Düngepause bis ${esc(D.formatFull(plant.fertilizePauseUntil))}.</p>` : ''}
       <label class="field"><span>Dünger <em>optional</em></span><input name="product" placeholder="z. B. COMPO Grünpflanzendünger" autocomplete="off"></label>
@@ -830,6 +906,11 @@ function openCareSheet(plant, startType = 'water') {
     submit.textContent = CARE_TYPES[type].action;
   };
   sheet.querySelectorAll('.type-tab').forEach((b) => b.addEventListener('click', () => showType(b.dataset.type)));
+  let moistSel = '';
+  sheet.querySelectorAll('[data-moist]').forEach((b) => b.addEventListener('click', () => {
+    moistSel = moistSel === b.dataset.moist ? '' : b.dataset.moist;
+    sheet.querySelectorAll('[data-moist]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.moist === moistSel)));
+  }));
   db.get('species', plant.speciesId).then((sp) => {
     const a = Water.waterAmount(plant, sp, today);
     const el = sheet.querySelector('#ml-hint');
@@ -859,6 +940,7 @@ function openCareSheet(plant, startType = 'water') {
       const ph = await picker.result();
       const photoId = await savePhoto(ph.blobs);
       const ev = { id: uid(), plantId: plant.id, type, date, note: form.note.value.trim(), photoId, createdAt: Date.now() };
+      if (type === 'water' && moistSel) ev.moisture = moistSel;
       if (type === 'fertilize') ev.product = form.product.value.trim();
       if (type === 'repot') {
         ev.potSize = seg.potSize;
@@ -1519,6 +1601,16 @@ async function viewSettings(urls, params) {
     </div>
 
     <div class="set-group">
+      ${row('twin', icon.cloud, 'Vorhersage und Wetter', esc(!Twin.enabled() ? 'Aus' : Weather.place() ? Weather.place().name : 'Ohne Wetter'), `
+        <p class="muted small">Die App simuliert für jede Pflanze, wie die Erde austrocknet, und lernt aus deinen Rückmeldungen beim Gießen. Mit deinem Ort rechnet sie zusätzlich mit Sonnenstunden und Temperatur. Das Wetter kommt von Open-Meteo, kostenlos und ohne Konto. Übertragen wird nur der auf etwa einen Kilometer gerundete Ort.</p>
+        <label class="look-line check-line"><span class="look-k">Intelligente Vorhersage<small>Aus: feste Gießabstände wie früher</small></span><input type="checkbox" class="switch" id="twin-set" ${Twin.enabled() ? 'checked' : ''}></label>
+        <div class="look-line col"><span class="look-k">Ort für das Wetter<small>${Weather.place() ? esc(Weather.place().name) : 'Noch keiner festgelegt'}</small></span>
+          <div class="own-row"><input id="place-q" placeholder="z. B. Köln" autocomplete="off" enterkeyhint="search"><button type="button" class="btn ghost" id="place-go">Suchen</button></div>
+          <ul class="place-results" id="place-results"></ul>
+          <button type="button" class="text-link link-btn" id="place-gps">Aktuellen Standort verwenden</button>
+          ${Weather.place() ? '<button type="button" class="text-link link-btn" id="place-clear">Ort entfernen</button>' : ''}
+          <p class="form-status" id="place-status" role="status"></p>
+        </div>`)}
       ${row('reminder', icon.calendar, 'Gieß-Erinnerung', esc(reminder.addedAt ? reminderShort(reminder) : 'Aus'), `
         <p class="muted small">Ein wiederkehrender Kalendertermin erinnert dich, in die App zu schauen.</p>
         <div class="rem-grid">
@@ -1589,6 +1681,48 @@ async function viewSettings(urls, params) {
     html,
     title: 'Einstellungen',
     bind() {
+      // Vorhersage und Wetter
+      app.querySelector('#twin-set')?.addEventListener('change', (e) => { Twin.setEnabled(e.target.checked); render(); });
+      const placeStatus = app.querySelector('#place-status');
+      const usePlace = async (p) => {
+        placeStatus.textContent = 'Wetter wird geladen …';
+        try {
+          await Weather.setPlace(p);
+          Twin.clearMemo();
+          placeStatus.textContent = '';
+          toast(`Ort gespeichert: ${p.name}`);
+          render();
+        } catch (ex) {
+          placeStatus.textContent = `Ort gespeichert, aber das Wetter kam nicht an (${ex.message}). Die App versucht es später noch einmal.`;
+        }
+      };
+      const placeGo = async () => {
+        const q = app.querySelector('#place-q').value.trim();
+        const list = app.querySelector('#place-results');
+        if (q.length < 2) { placeStatus.textContent = 'Gib mindestens zwei Buchstaben ein.'; return; }
+        placeStatus.textContent = 'Suche …';
+        try {
+          const found = await Weather.searchPlace(q);
+          placeStatus.textContent = found.length ? '' : 'Nichts gefunden. Versuch es mit der nächsten größeren Stadt.';
+          list.innerHTML = found.map((f, i) => `<li><button type="button" class="place-opt" data-pi="${i}">${esc(f.name)}</button></li>`).join('');
+          list.querySelectorAll('[data-pi]').forEach((b) => b.addEventListener('click', () => usePlace(found[Number(b.dataset.pi)])));
+        } catch (ex) {
+          placeStatus.textContent = ex.message;
+        }
+      };
+      app.querySelector('#place-go')?.addEventListener('click', placeGo);
+      app.querySelector('#place-q')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); placeGo(); } });
+      app.querySelector('#place-gps')?.addEventListener('click', () => {
+        if (!navigator.geolocation) { placeStatus.textContent = 'Dein Gerät gibt keinen Standort heraus. Such den Ort stattdessen.'; return; }
+        placeStatus.textContent = 'Standort wird bestimmt …';
+        navigator.geolocation.getCurrentPosition(
+          (pos) => usePlace({ name: 'Aktueller Standort', lat: pos.coords.latitude, lon: pos.coords.longitude }),
+          () => { placeStatus.textContent = 'Kein Zugriff auf den Standort. Such den Ort stattdessen.'; },
+          { maximumAge: 3600000, timeout: 15000 },
+        );
+      });
+      app.querySelector('#place-clear')?.addEventListener('click', async () => { await Weather.clearPlace(); Twin.clearMemo(); render(); });
+
       const form = app.querySelector('#ai-form');
       const status = form.querySelector('.form-status');
       const customWrap = app.querySelector('#custom-model');
@@ -2432,6 +2566,7 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
   checkForUpdate();
+  if (Weather.stale()) refreshWeather();
   // Nur nach längerer Pause neu zeichnen (z. B. über Mitternacht), nicht nach kurzem Kamera-Ausflug
   if (Date.now() - hiddenAt < 5 * 60 * 1000) return;
   // Nach Mitternacht oder nach längerer Pause neu berechnen,
@@ -2449,7 +2584,23 @@ tabbar.innerHTML = `
 
 applyTheme(getTheme());
 Look.applyLook();
-render().then(() => { if (!tourDone()) setTimeout(startTour, 500); });
+
+// Wetter im Hintergrund nachladen, ohne Formulare zu stören
+const calmPath = () => {
+  if (sheet.open || confirmDlg.open) return false;
+  const path = (location.hash.slice(1) || '/').split('?')[0];
+  return path === '/' || path === '/plan' || path === '/profile' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan'].includes(path));
+};
+async function refreshWeather() {
+  try {
+    if (await Weather.refresh()) { Twin.clearMemo(); if (calmPath()) render(); }
+  } catch { /* offline: mit den gespeicherten Werten weiterrechnen */ }
+}
+
+Weather.init().catch(() => {}).then(() => render()).then(() => {
+  if (!tourDone()) setTimeout(startTour, 500);
+  refreshWeather();
+});
 checkForUpdate(true);
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -2459,5 +2610,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 export {
   app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
   shortText, joinLines, careRows, careAccordion, healthCard, toast, confirmBox, openCareSheet, bindPhotoPicker, photoPicker,
-  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet, intervalFor, openCheckSheet,
+  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet, intervalFor, openCheckSheet, markMoist,
 };

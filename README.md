@@ -111,3 +111,11 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Beim Anlegen per Foto optional bis zu drei Zusatzfotos: Blatt nah, Unterseite oder Stiel, Blüte oder Frucht. Gemini bekommt alle Fotos beschriftet in einer Anfrage.
 - Die KI beschreibt zuerst die sichtbaren Merkmale und begründet, erst dann legt sie sich fest („Woran die KI das erkennt“). Alternativen zeigen, woran man sie unterscheidet.
 - Ist die KI unter 70 % sicher, stellt sie bis zu drei Rückfragen zum Antippen und bittet bei Bedarf um ein bestimmtes Zusatzfoto. Danach bestimmt sie einmal neu.
+
+## Digitaler Zwilling (ab 2.0.0)
+
+- Pro Pflanze ein Erdfeuchte-Modell (0 = knochentrocken, 1 = frisch gegossen). Der Gießpunkt ist „obere Erde trocken“ (30 %). Ohne Wetter und ohne Rückmeldung entspricht es genau dem festen Gießabstand.
+- Wetter: Sonnenstunden und Höchsttemperatur von Open-Meteo (kostenlos, ohne Konto), relativ zum Mittel der umliegenden 30 Tage. Wirkung je nach Fensterseite und Abstand, Temperatur vor allem außerhalb der Heizzeit. Ort unter Einstellungen → Vorhersage und Wetter, auf etwa 1 km gerundet.
+- Lernen: Rückmeldung beim Gießen („noch feucht“, „oben trocken“, „knochentrocken“) und „Noch feucht“ ohne Gießen. Daraus ein Faktor pro Pflanze, bei jedem Aufruf aus allen Einträgen neu berechnet.
+- Fälligkeit, Plan, Gießrunde, Statistik und EP nutzen die Vorhersage. Wer früher gießt und „trocken“ meldet, bekommt keinen Abzug.
+- Abschaltbar: dann wieder feste Abstände.

@@ -43,6 +43,11 @@ function cards() {
       text: 'Der Wasserstand neben jeder Pflanze leert sich bis zum nächsten Gießtermin. Tipp darauf, wenn du gegossen hast. Sind mehrere fällig, führt dich die Gießrunde nacheinander durch alle.',
     },
     {
+      art: `<div class="tour-icon">${icon.cloud}</div>`,
+      title: 'Die App lernt mit',
+      text: 'Pflanzpate simuliert, wie die Erde jeder Pflanze austrocknet, und sagt den Gießtag voraus. Fühl beim Gießen kurz in die Erde und tipp an, wie sie war. Mit deinem Ort in den Einstellungen rechnet die App auch mit Sonne und Temperatur.',
+    },
+    {
       art: `<div class="tour-icon">${icon.leaf}</div>`,
       title: 'Pflanzenseite',
       text: 'Unter Pflege, Gesundheit, Verlauf und Fragen findest du alles zu einer Pflanze. Über „Pflege“ trägst du Düngen, Umtopfen und Schädlinge ein, die KI zieht daraus Schlüsse.',

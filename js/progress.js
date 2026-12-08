@@ -7,6 +7,7 @@ import * as D from './dates.js';
 import { icon } from './icons.js';
 import * as Cut from './cuttings.js';
 import * as G from './game.js';
+import * as Twin from './twin.js';
 import { albumTeaserHtml } from './album.js';
 import {
   app, esc, go, loadAll, topBar, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
@@ -127,6 +128,7 @@ export function plantProgress(plant, species, events, today) {
   let lastBloomXp = null;
   let worstSinceGut = null;
   const cutting = Cut.isActiveCutting(plant);
+  const tw = Twin.applies(plant) ? Twin.analyze(plant, species, events || [], today) : null;
   let total = 0;
   let status = null;
   let prevWater = null;
@@ -194,10 +196,16 @@ export function plantProgress(plant, species, events, today) {
         if (!prevWater) { gain(date, 5, 'Erstes Gießen eingetragen'); prevWater = date; facts.firstWater = date; break; }
         const gap = D.diffDays(prevWater, date);
         if (gap <= 0) break;
-        const interval = intervalFor(plant, species, prevWater);
+        const interval = tw?.gaps.get(date) || intervalFor(plant, species, prevWater);
         const tooEarly = Math.max(1, Math.round(interval * 0.6));
         let ok = false;
-        if (gap < tooEarly && interval >= 3 && !cuttingInWater) {
+        const saidDry = e.moisture === 'richtig' || e.moisture === 'trocken';
+        if (saidDry && gap < interval - 1) {
+          // Du hast nachgefühlt und die Erde war trocken: dann lag die Vorhersage daneben, nicht du
+          gain(date, 10, 'Gegossen, als die Erde trocken war');
+          facts.onTime.push(date);
+          ok = true;
+        } else if (gap < tooEarly && interval >= 3 && !cuttingInWater) {
           lose(date, 5, 'Viel zu früh gegossen');
         } else if (gap < interval - 1) {
           add(date, 0, 'Etwas zu früh gegossen, keine EP');
@@ -278,7 +286,7 @@ export function plantProgress(plant, species, events, today) {
   // Gießen gerade überfällig
   let overdueDays = 0;
   if (prevWater) {
-    const interval = intervalFor(plant, species, prevWater);
+    const interval = tw?.lastWater ? tw.expectedGap : intervalFor(plant, species, prevWater);
     const since = D.diffDays(prevWater, today);
     if (since > interval + 1) {
       facts.late.push(D.addDays(prevWater, interval + 2));

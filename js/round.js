@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { emptyArt } from './art.js';
 import { inWater } from './cuttings.js';
 import { waterAmount, formatMl } from './water.js';
+import * as Twin from './twin.js';
 import { plantProgress, figureFor } from './progress.js';
 import {
   esc, loadAll, plantStatus, statusText, photoUrl, coverPhotoId, topBar, shortText, plural, needsWater,
@@ -61,7 +62,7 @@ export async function viewRound(urls) {
           </div>
           <p class="round-count">${i + 1} von ${items.length}${p.location && roomChange ? `, jetzt: <strong>${esc(p.location)}</strong>` : ''}</p>
           ${rest ? `<p class="round-can">${icon.drop}<span>${i === 0 ? 'Für die ganze Runde' : 'Für den Rest der Runde'}: <b>ca. ${esc(formatMl(rest))}</b> Wasser</span></p>` : ''}
-          <article class="round-card">
+          <article class="round-card ${Twin.applies(p) ? 'has-feel' : ''}">
             <div class="round-img">${img ? `<img src="${img}" alt="">` : `<span class="round-fig">${figureFor(plantProgress(p, sp, items[i].evs, today), sp)}</span>`}</div>
             <div class="round-body">
               <h2 class="round-name">${esc(p.name)}</h2>
@@ -72,6 +73,15 @@ export async function viewRound(urls) {
               ${hint ? `<p class="round-hint">${icon.drop}<span>${esc(hint)}</span></p>` : ''}
             </div>
           </article>
+          ${Twin.applies(p) ? `<div class="round-feel">
+            <p class="round-feel-q">Fühl kurz in die Erde:</p>
+            <div class="seg">
+              <button type="button" class="seg-btn" data-feel="feucht">Noch feucht</button>
+              <button type="button" class="seg-btn" data-feel="richtig">Oben trocken</button>
+              <button type="button" class="seg-btn" data-feel="trocken">Knochentrocken</button>
+            </div>
+            <p class="muted small">Noch feucht: nicht gießen, die App merkt es sich. Trocken: wird als gegossen eingetragen.</p>
+          </div>` : ''}
           <div class="round-actions">
             <button type="button" class="btn ghost" id="r-skip">${icon.skip}<span>Überspringen</span></button>
             <button type="button" class="btn primary" id="r-water">${icon.check}<span>${inWater(p) ? 'Wasser gewechselt' : 'Gegossen'}</span></button>
@@ -86,6 +96,18 @@ export async function viewRound(urls) {
           i += 1;
           step();
         });
+        root.querySelectorAll('[data-feel]').forEach((b) => b.addEventListener('click', async () => {
+          root.querySelectorAll('[data-feel]').forEach((x) => { x.disabled = true; });
+          const feel = b.dataset.feel;
+          const ev = feel === 'feucht'
+            ? { id: uid(), plantId: p.id, type: 'soilcheck', moisture: 'feucht', date: today, note: '', photoId: null, createdAt: Date.now() }
+            : { id: uid(), plantId: p.id, type: 'water', moisture: feel, date: today, note: '', photoId: null, createdAt: Date.now() };
+          await db.put('events', ev);
+          requestPersistence();
+          done.push({ item: items[i], action: feel === 'feucht' ? 'moist' : 'water', eventId: ev.id });
+          i += 1;
+          step();
+        }));
         root.querySelector('#r-skip').addEventListener('click', () => {
           done.push({ item: items[i], action: 'skip' });
           i += 1;
@@ -103,11 +125,12 @@ export async function viewRound(urls) {
       const finish = () => {
         const watered = done.filter((d) => d.action === 'water');
         const skipped = done.filter((d) => d.action === 'skip');
+        const moist = done.filter((d) => d.action === 'moist');
         root.innerHTML = `<div class="round-done">
           <div class="empty-art">${emptyArt}</div>
           <h2 class="round-name">Gießrunde fertig</h2>
-          <p class="muted">${esc(plural(watered.length, 'Pflanze', 'Pflanzen'))} gegossen${skipped.length ? `, ${esc(plural(skipped.length, 'übersprungen', 'übersprungen'))}` : ''}.</p>
-          <ul class="round-list">${done.map((d) => `<li class="is-${d.action}">${d.action === 'water' ? icon.check : icon.skip}<span>${esc(d.item.p.name)}</span></li>`).join('')}</ul>
+          <p class="muted">${esc(plural(watered.length, 'Pflanze', 'Pflanzen'))} gegossen${moist.length ? `, ${moist.length} noch feucht` : ''}${skipped.length ? `, ${esc(plural(skipped.length, 'übersprungen', 'übersprungen'))}` : ''}.</p>
+          <ul class="round-list">${done.map((d) => `<li class="is-${d.action}">${d.action === 'water' ? icon.check : d.action === 'moist' ? icon.drop : icon.skip}<span>${esc(d.item.p.name)}${d.action === 'moist' ? ' <small>noch feucht</small>' : ''}</span></li>`).join('')}</ul>
           <a class="btn primary block" href="#/">Zur Startseite</a>
         </div>`;
       };

@@ -2,11 +2,13 @@
 import * as D from './dates.js';
 import { icon } from './icons.js';
 import { esc, loadAll, topBar, HEALTH_LABEL, intervalFor } from './app.js';
+import * as Twin from './twin.js';
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 // Pünktlichkeit: Abstand zwischen zwei Gießvorgängen höchstens Sollabstand plus ein Tag
 function punctuality(plant, species, events, sinceIso) {
+  const tw = Twin.applies(plant) ? Twin.analyze(plant, species, events, D.todayISO()) : null;
   const water = events.filter((e) => e.type === 'water').map((e) => e.date).sort();
   let total = 0;
   let late = 0;
@@ -15,7 +17,7 @@ function punctuality(plant, species, events, sinceIso) {
     const gap = D.diffDays(water[i - 1], water[i]);
     if (gap === 0) continue;
     total += 1;
-    if (gap > intervalFor(plant, species, water[i - 1]) + 1) late += 1;
+    if (gap > (tw?.gaps.get(water[i]) || intervalFor(plant, species, water[i - 1])) + 1) late += 1;
   }
   return { total, late };
 }

@@ -1,5 +1,6 @@
 // Reiter „Plan“: was in den nächsten 14 Tagen ansteht.
 import * as D from './dates.js';
+import * as Twin from './twin.js';
 import { icon } from './icons.js';
 import * as Cal from './calendar.js';
 import { inWater } from './cuttings.js';
@@ -37,7 +38,7 @@ export async function viewPlan(urls) {
     let guard = 0;
     while (next <= end && guard < 40) {
       add(next, { kind: inWater(p) ? 'change' : 'water', plant: p, overdue: first ? overdue : 0, unknown: first && st.state === 'unknown', today: next === today });
-      next = D.addDays(next, intervalFor(p, sp, next));
+      next = D.addDays(next, st.twin ? Twin.gapFrom(p, sp, next, st.twin.c) : intervalFor(p, sp, next));
       first = false;
       guard += 1;
     }
