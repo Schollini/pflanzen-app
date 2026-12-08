@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import * as Cut from './cuttings.js';
 import {
   app, esc, go, loadAll, topBar, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
-  sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL,
+  sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText,
 } from './app.js';
 
 // ---------- Regeln
@@ -31,7 +31,7 @@ const RULES_GOOD = [
   ['Etwas spät gegossen (2 bis 3 Tage)', '+3'],
   ['Gesundheitscheck (einmal pro Woche und Pflanze)', '+15'],
   ['Gedüngt in der Düngesaison', '+15'],
-  ['Umgetopft in der richtigen Zeit', '+20'],
+  ['Umgetopft (egal wann, wenn es nötig war)', '+20'],
   ['Schädlinge behandelt', '+10'],
   ['Ableger genommen / bewurzelt / eingetopft', '+15 / +40 / +20'],
   ['Kranke Pflanze wieder gesund', '+40'],
@@ -43,8 +43,8 @@ const RULES_BAD = [
   ['Viel zu früh gegossen (Gefahr von Staunässe)', '−5'],
   ['Viel zu spät gegossen oder Gießen überfällig (über 3 Tage)', '−10'],
   ['Gedüngt in der Ruhezeit oder kurz nach dem Umtopfen', '−10'],
-  ['Gesundheit verschlechtert auf „Braucht Aufmerksamkeit“', '−20'],
-  ['Gesundheit verschlechtert auf „Kritisch“', '−30'],
+  ['Gesunde Pflanze wird krank: „Braucht Aufmerksamkeit“', '−20'],
+  ['Gesunde Pflanze wird krank: „Kritisch“', '−30'],
 ];
 
 const isoOf = (ms) => D.toISO(new Date(ms));
@@ -108,7 +108,11 @@ export function plantProgress(plant, species, events, today) {
   let lastRepot = null;
   let lastPhotoXp = null;
   let level = 1;
-  const mult = () => (status ? HEALTH_MULT[status] : 1);
+  let debuff = false; // nur nach einer Verschlechterung, die nicht durch Umtopfen oder Umzug erklärt ist
+  let stressUntil = null;
+  const ctxRepot = plant.context?.repotted;
+  if (ctxRepot && ctxRepot !== 'vor mehr als einem Monat') stressUntil = D.addDays(start, 28);
+  const mult = () => (debuff && status ? HEALTH_MULT[status] : 1);
   const add = (date, xp, text, opts = {}) => {
     total += xp;
     log.push({ date, xp, text, plantId: plant.id, plantName: plant.name, debuff: !!opts.debuff });
@@ -123,7 +127,6 @@ export function plantProgress(plant, species, events, today) {
   const lose = (date, amount, text) => add(date, -Math.abs(amount), text);
 
   const fertMonths = species?.fertilizeMonths || [];
-  const repotMonths = species?.repotMonths || [];
   const cuttingInWater = Cut.isActiveCutting(plant) && Cut.inWater(plant);
 
   for (const it of items) {
@@ -137,12 +140,18 @@ export function plantProgress(plant, species, events, today) {
     if (hs && HEALTH_RANK[hs] !== undefined) {
       facts.healthObs.push({ date, status: hs });
       if (status !== null && HEALTH_RANK[hs] > HEALTH_RANK[status]) {
-        lose(date, hs === 'kritisch' ? 30 : 20, `Gesundheit verschlechtert: ${HEALTH_LABEL[hs]}`);
+        if (stressUntil && date <= stressUntil) {
+          add(date, 0, `${HEALTH_LABEL[hs]} nach Umtopfen oder Umzug, kein Abzug`);
+        } else {
+          lose(date, hs === 'kritisch' ? 30 : 20, `Gesundheit verschlechtert: ${HEALTH_LABEL[hs]}`);
+          debuff = true;
+        }
       } else if (status !== null && HEALTH_RANK[hs] < HEALTH_RANK[status]) {
         status = hs;
-        if (hs === 'gut') { gain(date, 40, 'Wieder gesund'); facts.recoveries.push(date); } else gain(date, 15, 'Auf dem Weg der Besserung');
+        if (hs === 'gut') { debuff = false; gain(date, 40, 'Wieder gesund'); facts.recoveries.push(date); } else gain(date, 15, 'Auf dem Weg der Besserung');
       }
       status = hs;
+      if (hs === 'gut') debuff = false;
     }
 
     switch (e.type) {
@@ -184,9 +193,9 @@ export function plantProgress(plant, species, events, today) {
       }
       case 'repot':
         if (lastRepot && D.diffDays(lastRepot, date) < 60) add(date, 0, 'Erneut umgetopft, keine EP');
-        else if (!repotMonths.length || repotMonths.includes(monthOf(date))) gain(date, 20, 'Umgetopft zur richtigen Zeit');
-        else gain(date, 5, 'Umgetopft außerhalb der Saison');
+        else gain(date, 20, 'Umgetopft');
         lastRepot = date;
+        stressUntil = D.addDays(date, 28);
         facts.repots.push(date);
         break;
       case 'pest':
@@ -198,6 +207,9 @@ export function plantProgress(plant, species, events, today) {
       case 'stage':
         if (e.stage === 'bewurzelt') { gain(date, 40, 'Ableger hat Wurzeln'); facts.rooted.push(date); }
         if (e.stage === 'fertig') gain(date, 20, 'Ableger eingetopft');
+        break;
+      case 'move':
+        stressUntil = D.addDays(date, 28);
         break;
       case 'photo':
         if (!lastPhotoXp || D.diffDays(lastPhotoXp, date) >= 7) { gain(date, 5, 'Fortschrittsfoto'); lastPhotoXp = date; }
@@ -226,6 +238,7 @@ export function plantProgress(plant, species, events, today) {
     xp,
     lv: plantLevel(xp),
     status,
+    debuff,
     mult: mult(),
     overdueDays,
     log,
@@ -384,7 +397,7 @@ export async function profileBar(data, today, urls) {
 }
 
 export function debuffText(r) {
-  if (!r || r.mult >= 1) return '';
+  if (!r || !r.debuff || r.mult >= 1) return '';
   return r.status === 'kritisch' ? 'Kritisch: nur ein Viertel der EP, bis sie wieder gesund ist' : 'Angeschlagen: nur halbe EP, bis sie wieder gesund ist';
 }
 
@@ -412,7 +425,7 @@ export function plantLevelCard(r) {
   if (!r) return '';
   const dtext = debuffText(r);
   const recent = r.log.filter((l) => l.text !== 'Eine Woche bei dir').slice(-5).reverse();
-  return `<details class="plv ${r.mult < 1 ? 'is-sick' : ''}">
+  return `<details class="plv ${r.debuff ? 'is-sick' : ''}">
     <summary>
       <span class="plv-badge">${r.lv.level}</span>
       <span class="plv-text"><b>Stufe ${r.lv.level}</b><span>${esc(sinceText(r.sinceDays))}</span></span>
@@ -435,19 +448,40 @@ export async function viewProfile(urls) {
   const pr = computeProgress(data, today);
   const lv = pr.lv;
 
-  const rows = await Promise.all([...pr.perPlant].sort((a, b) => b.xp - a.xp).map(async (r) => {
-    const sp = data.speciesById.get(r.plant.speciesId);
-    const tn = await photoUrl(coverPhotoId(r.plant, data.eventsByPlant.get(r.plant.id)), 'thumb', urls);
-    return `<li><a href="#/plant/${esc(r.plant.id)}">
-      ${tn ? `<img class="col-img" src="${tn}" alt="">` : `<span class="col-img is-empty">${esc(initials(r.plant.name))}</span>`}
-      <span class="col-text">
-        <span class="col-name">${esc(r.plant.name)}</span>
-        <span class="col-sp">${esc(sp?.name || '')}</span>
-        ${xpBar(r.lv.pct, 'small')}
-        ${r.mult < 1 ? `<span class="col-debuff">${icon.alert}${r.status === 'kritisch' ? 'Kritisch, ein Viertel EP' : 'Angeschlagen, halbe EP'}</span>` : ''}
-      </span>
-      <span class="col-lv"><b>${r.lv.level}</b><span>Stufe</span></span>
-    </a></li>`;
+  // Sammlung: ein Steckbrief pro Art, darin die eigenen Pflanzen mit Level
+  const groups = new Map();
+  for (const r of pr.perPlant) {
+    const sid = r.plant.speciesId || '';
+    if (!groups.has(sid)) groups.set(sid, []);
+    groups.get(sid).push(r);
+  }
+  const groupList = [...groups.entries()]
+    .map(([sid, rs]) => ({ sp: data.speciesById.get(sid), rs: rs.sort((a, b) => b.xp - a.xp) }))
+    .sort((a, b) => b.rs[0].xp - a.rs[0].xp);
+  const unusedCount = data.species.filter((sp) => !groups.has(sp.id)).length;
+  const cards = await Promise.all(groupList.map(async ({ sp, rs }) => {
+    const cover = rs.map((r) => coverPhotoId(r.plant, data.eventsByPlant.get(r.plant.id))).find(Boolean);
+    const img = await photoUrl(cover, 'thumb', urls);
+    const sh = sp?.short || {};
+    const facts = sp ? [
+      [icon.drop, num(sp.waterSummer) === num(sp.waterWinter) ? `Alle ${sp.waterSummer} Tage` : `Alle ${sp.waterSummer} / ${sp.waterWinter} Tage`],
+      [icon.sun, sh.light || shortText(sp.light)],
+      [icon.alert, sh.toxicity || shortText(sp.toxicity)],
+    ].filter(([, t]) => t) : [];
+    return `<article class="sp-card">
+      <a class="sp-main" href="${sp ? `#/species/${esc(sp.id)}/edit?back=${encodeURIComponent('/profile')}` : '#/profile'}">
+        <span class="sp-img">${img ? `<img src="${img}" alt="">` : icon.leaf}</span>
+        <span class="sp-text"><span class="sp-name">${esc(sp?.name || 'Ohne Art')}</span>${sp?.scientificName ? `<span class="sci">${esc(sp.scientificName)}</span>` : ''}</span>
+        <span class="row-chevron">${icon.chevron}</span>
+      </a>
+      ${facts.length ? `<div class="sp-facts">${facts.map(([ic, t]) => `<span>${ic}${esc(t)}</span>`).join('')}</div>` : ''}
+      <ul class="sp-plants">${rs.map((r) => `<li><a href="#/plant/${esc(r.plant.id)}">
+        <span class="spp-lv ${r.debuff ? 'is-sick' : ''}">${r.lv.level}</span>
+        <span class="spp-text"><span class="spp-name">${esc(r.plant.name)}</span>${xpBar(r.lv.pct, 'small')}
+          ${r.debuff ? `<span class="col-debuff">${icon.alert}${r.status === 'kritisch' ? 'Kritisch, ein Viertel EP' : 'Angeschlagen, halbe EP'}</span>` : ''}</span>
+        <span class="spp-xp">${r.lv.xp} EP</span>
+      </a></li>`).join('')}</ul>
+    </article>`;
   }));
 
   const earnedFirst = [...pr.badges].sort((a, b) => (!!b.date - !!a.date) || (a.date && b.date ? (a.date < b.date ? -1 : 1) : 0));
@@ -468,8 +502,9 @@ export async function viewProfile(urls) {
     </div>
 
     <section class="block-sec">
-      <h2 class="sec-title">Sammlung</h2>
-      ${rows.length ? `<ul class="collection">${rows.join('')}</ul>` : '<p class="muted">Noch keine Pflanzen. Jede Pflanze sammelt eigene EP und steigt mit guter Pflege auf.</p>'}
+      <div class="sec-head"><h2 class="sec-title">Sammlung</h2><a class="text-link" href="#/species">Alle Arten${unusedCount ? ` (${unusedCount} ohne Pflanze)` : ''}</a></div>
+      <p class="muted small sec-note">Steckbriefe deiner Arten mit dem Level jeder Pflanze.</p>
+      ${cards.length ? `<div class="sp-list">${cards.join('')}</div>` : '<p class="muted">Noch keine Pflanzen. Jede Pflanze sammelt eigene EP und steigt mit guter Pflege auf.</p>'}
     </section>
 
     <section class="block-sec">
@@ -488,7 +523,7 @@ export async function viewProfile(urls) {
 
     <details class="more rules">
       <summary>So sammelst du EP</summary>
-      <p class="muted small">Gute Pflege bringt EP, schlechte kostet welche. Ist eine Pflanze angeschlagen, bekommt sie nur die Hälfte der EP, bei „Kritisch“ nur ein Viertel. Das gilt, bis ein Gesundheitscheck sie wieder als gesund zeigt. Alle EP der Pflanzen zählen auch für dein Gärtner-Level.</p>
+      <p class="muted small">Gute Pflege bringt EP, schlechte kostet welche. Wird eine gesunde Pflanze krank, bekommt sie nur die Hälfte der EP, bei „Kritisch“ nur ein Viertel, bis ein Gesundheitscheck sie wieder als gesund zeigt. Kein Abzug gibt es, wenn eine Pflanze schon krank zu dir kam oder in den 4 Wochen nach dem Umtopfen oder einem Umzug schwächelt. Alle EP der Pflanzen zählen auch für dein Gärtner-Level.</p>
       <h3>Bringt EP</h3>
       <ul class="rule-list">${RULES_GOOD.map(([t, v]) => `<li><span>${esc(t)}</span><b class="is-plus">${esc(v)}</b></li>`).join('')}</ul>
       <h3>Kostet EP</h3>

@@ -55,12 +55,12 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.spark}</div>`,
       title: 'Level und Abzeichen',
-      text: 'Oben auf der Startseite siehst du dein Profil. Gute Pflege bringt Erfahrungspunkte für dich und jede Pflanze, schlechte kostet welche. Ist eine Pflanze krank, sammelt sie weniger, bis sie wieder gesund ist.',
+      text: 'Oben auf der Startseite siehst du dein Profil. Dort findest du auch die Steckbriefe deiner Arten. Gute Pflege bringt Erfahrungspunkte für dich und jede Pflanze, schlechte kostet welche.',
     },
     {
       art: `<div class="tour-icon">${icon.gear}</div>`,
       title: 'Einstellungen',
-      text: 'Hier richtest du die Gieß-Erinnerung im Kalender ein, wählst Hell oder Dunkel, verwaltest deine Arten und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
+      text: 'Hier richtest du die Gieß-Erinnerung im Kalender ein, wählst Hell oder Dunkel und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
     },
   ];
 }

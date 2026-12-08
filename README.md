@@ -79,5 +79,6 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 
 - Oben auf der Startseite: dein Profil mit Bild, Gärtner-Level und Erfahrungspunkten (EP). Tipp darauf für die Profilseite.
 - Jede Pflanze hat ein eigenes Level. Gute Pflege (pünktlich gießen, Checks, Düngen in der Saison) bringt EP, schlechte Pflege (viel zu früh oder zu spät gießen, Düngen in der Ruhezeit, Verschlechterung der Gesundheit) kostet EP.
-- Ist eine Pflanze angeschlagen, bekommt sie nur halbe EP, bei „Kritisch“ ein Viertel, bis ein Check sie wieder als gesund zeigt.
+- Wird eine gesunde Pflanze krank, bekommt sie nur halbe EP, bei „Kritisch“ ein Viertel, bis ein Check sie wieder als gesund zeigt. Kein Abzug, wenn sie schon krank ankam oder in den 4 Wochen nach Umtopfen oder Umzug schwächelt. Umtopfen bringt immer +20.
+- Die Steckbriefe der Arten stehen im Profil unter „Sammlung“.
 - 14 Abzeichen. Alles wird aus den Pflegeeinträgen berechnet, auch rückwirkend.

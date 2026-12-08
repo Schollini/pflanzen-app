@@ -16,7 +16,7 @@ import { viewPlan } from './plan.js';
 import { viewDiscover } from './discover.js';
 import * as Progress from './progress.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1203,7 +1203,7 @@ async function viewSpeciesList(urls) {
   plants.forEach((p) => { if (!byS.has(p.speciesId)) byS.set(p.speciesId, []); byS.get(p.speciesId).push(p); });
   const unused = species.filter((sp) => !byS.has(sp.id));
 
-  const head = topBar({ backTo: '/settings', backLabel: 'Einstellungen', title: 'Arten', action: `<a class="bar-link" href="#/species/new">Neu</a>` });
+  const head = topBar({ backTo: '/profile', backLabel: 'Profil', title: 'Arten', action: `<a class="bar-link" href="#/species/new">Neu</a>` });
   if (!species.length) {
     return { html: head + emptyState('Noch keine Arten. Sie entstehen automatisch, wenn du eine Pflanze per Foto hinzufügst.', '/species/new', 'Art von Hand anlegen'), title: 'Arten' };
   }
@@ -1482,7 +1482,7 @@ async function viewSettings(urls, params) {
     </div>
 
     <div class="set-group">
-      <a class="set-row link" href="#/species"><span class="set-k">${icon.leaf}<span>Arten</span></span><span class="set-v">${all.species.length}</span><span class="crow-chev">${icon.chevron}</span></a>
+
     </div>
 
     <div class="set-group">

@@ -1530,3 +1530,18 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .plv.is-sick .xp-bar > span { background: var(--alarm); }
 .plv-debuff { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--alarm-soft); color: var(--alarm); font-size: 13.5px; line-height: 1.35; }
 .plv-debuff svg { width: 18px; height: 18px; flex: none; }
+
+/* Sammlung im Profil */
+.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sec-head .text-link { font-size: 14px; white-space: nowrap; }
+.sp-plants { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.sp-plants li + li { border-top: 1px solid var(--line); }
+.sp-plants a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: inherit; text-decoration: none; }
+.spp-lv {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 10px;
+  background: var(--moss-fill); color: var(--on-moss); font-family: var(--display); font-weight: 720; font-size: 17px;
+}
+.spp-lv.is-sick { background: var(--alarm-soft); color: var(--alarm); box-shadow: inset 0 0 0 2px var(--alarm); }
+.spp-text { display: grid; flex: 1; min-width: 0; }
+.spp-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spp-xp { flex: none; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
