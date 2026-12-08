@@ -20,7 +20,7 @@ function cards() {
   return [
     {
       art: `<div class="tour-art">${emptyArt}</div>`,
-      title: 'Willkommen',
+      title: 'Willkommen bei Pflanzpate',
       text: 'Dein Pflanzen-Tagebuch: Gießplan, Pflege und Tipps für jede einzelne Pflanze. Deine Daten bleiben auf diesem iPhone.',
     },
     {
@@ -60,7 +60,7 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.gear}</div>`,
       title: 'Einstellungen',
-      text: 'Hier richtest du die Gieß-Erinnerung im Kalender ein, wählst Hell oder Dunkel und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
+      text: 'Die Einstellungen erreichst du über das Zahnrad im Profil. Dort richtest du die Gieß-Erinnerung ein, wählst Farben und Schriftgröße, stellst die Startseite zusammen und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
     },
   ];
 }

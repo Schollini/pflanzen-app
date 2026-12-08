@@ -1757,3 +1757,102 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
   :root:not([data-theme="light"]) .acard.rar-glanz .ac-art { background: linear-gradient(135deg, #1E2D24, #1B3442 55%, #3A3220); }
   :root:not([data-theme="light"]) .acard.rar-gold .ac-art { background: linear-gradient(135deg, #3A3220, #1E2D24); }
 }
+
+/* ---------- Akzentfarben */
+:root[data-accent="ozean"] { --moss: #17707A; --moss-soft: #DCEEEF; --moss-fill: #17707A; --moss-press: #125C64; --dash: #B2D3D6; --fig-pot: #3E8E98; --fig-rim: #2F737C; }
+:root[data-theme="dark"][data-accent="ozean"] { --moss: #7CCFD6; --moss-soft: #15302F; --moss-fill: #2A8791; --moss-press: #23747D; --dash: #2E5153; --fig-pot: #3E8E98; --fig-rim: #2F737C; }
+@media (prefers-color-scheme: dark) { :root[data-accent="ozean"]:not([data-theme="light"]) { --moss: #7CCFD6; --moss-soft: #15302F; --moss-fill: #2A8791; --moss-press: #23747D; --dash: #2E5153; --fig-pot: #3E8E98; --fig-rim: #2F737C; } }
+:root[data-accent="terrakotta"] { --moss: #9C5528; --moss-soft: #F5E6DB; --moss-fill: #9C5528; --moss-press: #834621; --dash: #E2C6B2; --fig-pot: #C26C45; --fig-rim: #A8593A; }
+:root[data-theme="dark"][data-accent="terrakotta"] { --moss: #EDA77D; --moss-soft: #33231A; --moss-fill: #B0643A; --moss-press: #995632; --dash: #5A3F2E; --fig-pot: #C26C45; --fig-rim: #A8593A; }
+@media (prefers-color-scheme: dark) { :root[data-accent="terrakotta"]:not([data-theme="light"]) { --moss: #EDA77D; --moss-soft: #33231A; --moss-fill: #B0643A; --moss-press: #995632; --dash: #5A3F2E; --fig-pot: #C26C45; --fig-rim: #A8593A; } }
+:root[data-accent="lavendel"] { --moss: #6A4FA3; --moss-soft: #ECE6F6; --moss-fill: #6A4FA3; --moss-press: #58418A; --dash: #CFC3E6; --fig-pot: #8C73C2; --fig-rim: #7560A8; }
+:root[data-theme="dark"][data-accent="lavendel"] { --moss: #C2ADF0; --moss-soft: #2A2238; --moss-fill: #7A60B5; --moss-press: #6A52A0; --dash: #45395C; --fig-pot: #8C73C2; --fig-rim: #7560A8; }
+@media (prefers-color-scheme: dark) { :root[data-accent="lavendel"]:not([data-theme="light"]) { --moss: #C2ADF0; --moss-soft: #2A2238; --moss-fill: #7A60B5; --moss-press: #6A52A0; --dash: #45395C; --fig-pot: #8C73C2; --fig-rim: #7560A8; } }
+:root[data-accent="nacht"] { --moss: #2E3E5C; --moss-soft: #E1E6EF; --moss-fill: #2E3E5C; --moss-press: #25334B; --dash: #BCC6D6; --fig-pot: #4A5C80; --fig-rim: #3C4C6C; }
+:root[data-theme="dark"][data-accent="nacht"] { --moss: #A9B8D8; --moss-soft: #1D2433; --moss-fill: #44577D; --moss-press: #3A4B6C; --dash: #3A4459; --fig-pot: #56698F; --fig-rim: #46587B; }
+@media (prefers-color-scheme: dark) { :root[data-accent="nacht"]:not([data-theme="light"]) { --moss: #A9B8D8; --moss-soft: #1D2433; --moss-fill: #44577D; --moss-press: #3A4B6C; --dash: #3A4459; --fig-pot: #56698F; --fig-rim: #46587B; } }
+
+/* ---------- Saison-Look: nur ein Hauch im hellen Modus */
+:root[data-theme="light"][data-season="winter"] { --paper: #EFF3F5; }
+@media (prefers-color-scheme: light) { :root[data-season="winter"]:not([data-theme="dark"]) { --paper: #EFF3F5; } }
+:root[data-theme="light"][data-season="spring"] { --paper: #EEF6EC; }
+@media (prefers-color-scheme: light) { :root[data-season="spring"]:not([data-theme="dark"]) { --paper: #EEF6EC; } }
+:root[data-theme="light"][data-season="summer"] { --paper: #F3F6EC; }
+@media (prefers-color-scheme: light) { :root[data-season="summer"]:not([data-theme="dark"]) { --paper: #F3F6EC; } }
+:root[data-theme="light"][data-season="autumn"] { --paper: #F5F2EC; }
+@media (prefers-color-scheme: light) { :root[data-season="autumn"]:not([data-theme="dark"]) { --paper: #F5F2EC; } }
+
+#app { position: relative; }
+.season-fx {
+  position: absolute; z-index: -1; left: 0; right: 0; top: 0;
+  height: 460px; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent);
+}
+.season-fx i { position: absolute; top: -12px; border-radius: 50%; background: #A9CDE3; opacity: .75; animation: snowfall linear infinite; }
+:root[data-theme="dark"] .season-fx i { background: #fff; opacity: .5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .season-fx i { background: #fff; opacity: .5; } }
+@keyframes snowfall { from { transform: translate(0, -12px); } to { transform: translate(var(--drift), 470px); } }
+
+/* ---------- Schriftgröße groß */
+:root[data-size="large"] #app, :root[data-size="large"] .sheet-form, :root[data-size="large"] .confirm-form { zoom: 1.12; }
+
+/* ---------- Feier-Moment */
+.celebrate { position: fixed; inset: 0; z-index: 9999; overflow: hidden; pointer-events: none; }
+.celebrate svg {
+  position: absolute; top: -30px; width: 22px; height: 24px; opacity: 0;
+  transform: rotate(var(--rot)) scale(var(--scale)); animation-name: leaffall; animation-timing-function: cubic-bezier(.35, .1, .6, 1); animation-fill-mode: forwards;
+}
+@keyframes leaffall {
+  0% { opacity: 0; transform: translate(0, -10px) rotate(var(--rot)) scale(var(--scale)); }
+  12% { opacity: 1; }
+  100% { opacity: .85; transform: translate(var(--drift), 108vh) rotate(calc(var(--rot) + var(--spin))) scale(var(--scale)); }
+}
+
+/* ---------- Darstellung in den Einstellungen */
+.look-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.look-line:first-child { border-top: 0; padding-top: 2px; }
+.look-line.col { flex-direction: column; align-items: stretch; }
+.look-k { display: grid; gap: 2px; font-weight: 600; font-size: 15px; }
+.look-k small { font-weight: 400; font-size: 12.5px; color: var(--ink-2); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 99px;
+  border: 1.5px solid var(--line); background: var(--surface); color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+}
+.sw-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--sw); }
+.swatch[aria-pressed="true"] { border-color: var(--sw); box-shadow: inset 0 0 0 1.5px var(--sw); font-weight: 600; }
+.switch {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 46px; height: 28px; margin: 0;
+  border-radius: 99px; background: var(--line); cursor: pointer; transition: background .15s;
+}
+.switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.switch:checked { background: var(--moss-fill); }
+.switch:checked::before { transform: translateX(18px); }
+.switch:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
+.check-line { cursor: pointer; }
+.card-order { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.card-order li { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
+.card-order li + li { border-top: 1px solid var(--line); }
+.co-name { flex: 1; min-width: 0; font-size: 14.5px; }
+.co-fixed { font-size: 12px; color: var(--ink-2); }
+.co-move { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 10px; background: var(--moss-soft); color: var(--moss); cursor: pointer; }
+.co-move svg { width: 18px; height: 18px; transform: rotate(180deg); }
+.co-move.down svg { transform: none; }
+.co-move[disabled] { opacity: .35; cursor: default; }
+
+.bar-action { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.bar-icon { display: inline-grid; place-items: center; width: 38px; height: 38px; color: var(--moss); }
+.bar-icon svg { width: 22px; height: 22px; }
+.settings-link {
+  display: flex; align-items: center; gap: 12px; margin-top: 28px; padding: 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px; color: inherit; text-decoration: none;
+}
+.settings-link > svg:first-child { width: 22px; height: 22px; color: var(--moss); flex: none; }
+.settings-link > svg:last-child { width: 18px; height: 18px; color: var(--ink-2); flex: none; }
+.settings-link span { display: grid; flex: 1; font-weight: 600; }
+.settings-link small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+.home-custom { display: block; width: max-content; margin: 22px auto 0; font-size: 14px; }
+
+.hero-actions { display: flex; gap: 10px; flex: none; }
+.round-btn.ghost { background: var(--moss-soft); color: var(--moss); border: 0; cursor: pointer; }
+.round-btn svg { width: 22px; height: 22px; }

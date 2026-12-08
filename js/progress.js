@@ -689,7 +689,12 @@ export async function viewProfile(urls) {
   </li>`;
   const secretLi = '<li class="is-locked is-secret"><span class="medal is-locked tone-ochre"><span class="medal-q">?</span></span><span class="b-name">Verstecktes Abzeichen</span><span class="b-sub">Wird sichtbar, wenn du es hast</span></li>';
 
-  const html = topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Profil', action: '<button type="button" class="bar-link" id="profile-edit">Bearbeiten</button>' })
+  const html = `<header class="hero"><div><h1 class="display">Profil</h1><p class="hero-date">Level, Sammlung und Abzeichen</p></div>
+      <div class="hero-actions">
+        <button type="button" class="round-btn ghost" id="profile-edit" aria-label="Profil bearbeiten">${icon.edit}</button>
+        <a class="round-btn ghost" href="#/settings" aria-label="Einstellungen">${icon.gear}</a>
+      </div>
+    </header>`
     + `<section class="me-card">
       <button type="button" class="me-photo" id="profile-photo" aria-label="Profilbild und Rahmen ändern">${await avatarHtml(profile, urls, 'is-big', activeFrame(profile, pr))}</button>
       <h1 class="me-big-name">${esc(profile.name || 'Dein Profil')}</h1>
@@ -723,6 +728,8 @@ export async function viewProfile(urls) {
       <h2 class="sec-title">Letzte Punkte</h2>
       ${pr.log.length ? logList(pr.log.filter((l) => !isNoise(l)).slice(0, 15)) : '<p class="muted">Noch keine Punkte. Trag Gießen und Pflege ein, dann geht es los.</p>'}
     </section>
+
+    <a class="settings-link" href="#/settings">${icon.gear}<span>Einstellungen<small>Darstellung, Erinnerung, KI, Datensicherung</small></span>${icon.chevron}</a>
 
     <details class="more rules">
       <summary>So sammelst du EP</summary>
@@ -862,7 +869,10 @@ export async function checkNews() {
       msg = u.startsWith('f-') ? `Neuer Rahmen frei: ${name}` : `Neuer Titel frei: ${name}`;
     }
     save();
-    if (msg) toast(msg, { label: 'Ansehen', run: () => go(target) });
+    if (msg) {
+      toast(msg, { label: 'Ansehen', run: () => go(target) });
+      G.celebrate(pr.lv.level > (seen.level || 1) || newBadges.some((b) => b.hidden) ? 'gold' : 'leaves');
+    }
   } catch (ex) {
     console.warn('Fortschritt:', ex);
   } finally {

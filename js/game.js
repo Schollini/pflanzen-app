@@ -177,3 +177,32 @@ export function titleOptions(ctx) {
   for (const sp of ctx.speciesMasters) list.push({ id: `sp-${sp.id}`, name: `${sp.name}-Flüsterer`, hint: 'Pflanze dieser Art auf Stufe 5', ok: true });
   return list;
 }
+
+// ---------- Feier-Moment: ein paar Blätter fallen über den Bildschirm
+// Nur bei Aufstieg, Abzeichen und neuer Album-Karte. Bei „Bewegung reduzieren“ gar nicht.
+
+let celebrating = false;
+export function celebrate(kind = 'leaves') {
+  if (celebrating) return;
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  celebrating = true;
+  const layer = document.createElement('div');
+  layer.className = `celebrate is-${kind}`;
+  layer.setAttribute('aria-hidden', 'true');
+  const shapes = ['M0 0 C6 -4 6 -12 0 -17 C-6 -12 -6 -4 0 0Z', 'M0 0 C8 -2 8 -14 0 -18 C-8 -14 -8 -2 0 0Z', 'M0 0 C4 -6 3 -13 0 -16 C-3 -13 -4 -6 0 0Z'];
+  const colors = kind === 'gold' ? ['#F2C14E', '#E0A82E', '#F7DC8A', '#6DB37B'] : ['#3F8A5A', '#6DB37B', '#9FD39A', '#F0A1BC', '#F2C14E'];
+  let html = '';
+  for (let i = 0; i < 26; i += 1) {
+    const left = Math.round(Math.random() * 100);
+    const dur = (1.8 + Math.random() * 1.4).toFixed(2);
+    const delay = (Math.random() * 0.6).toFixed(2);
+    const rot = Math.round(Math.random() * 360);
+    const spin = Math.round((Math.random() - 0.5) * 720);
+    const drift = Math.round((Math.random() - 0.5) * 120);
+    const scale = (0.8 + Math.random() * 0.9).toFixed(2);
+    html += `<svg viewBox="-10 -20 20 22" style="left:${left}%;animation-duration:${dur}s;animation-delay:${delay}s;--rot:${rot}deg;--spin:${spin}deg;--drift:${drift}px;--scale:${scale}"><path d="${shapes[i % 3]}" fill="${colors[i % colors.length]}"/></svg>`;
+  }
+  layer.innerHTML = html;
+  document.body.appendChild(layer);
+  setTimeout(() => { layer.remove(); celebrating = false; }, 3600);
+}

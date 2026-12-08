@@ -1,4 +1,4 @@
-# Pflanzen
+# Pflanzpate
 
 Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
 
@@ -92,3 +92,10 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - **Aufgaben:** Nur wenn sie anstehen (Fortschrittsfoto monatlich, Check alle 30 Tage, Abstauben alle 4 Wochen, Düngen nur in der Saison). +10 EP Bonus.
 - Neue Pflege-Einträge: Abstauben und Blüte.
 - **Pflanzen-Album (ab 1.7.0):** Sammelkarte pro Art (nummeriert nach Reihenfolge), Silhouetten für Wünsche aus „Entdecken“. Karten glänzen ab Stufe 5, golden ab Stufe 10. Im Profil oder unter #/album.
+
+## Darstellung (ab 1.8.0)
+
+- Neuer Name **Pflanzpate** und neues Icon (Trieb mit Herz aus zwei Blättern). Für das neue Icon die App einmal neu zum Home-Bildschirm hinzufügen.
+- Profil ist ein eigener Tab, die Einstellungen sind über das Zahnrad im Profil erreichbar.
+- Profil → Zahnrad → Darstellung: Modus, 5 Akzentfarben (Moos, Ozean, Terrakotta, Lavendel, Nacht), Schriftgröße, Saison-Look (im Winter Schneeflocken), Startseite zusammenstellen.
+- Feier-Animation mit fallenden Blättern bei Aufstieg, Abzeichen und neuer Album-Karte (aus bei „Bewegung reduzieren“).

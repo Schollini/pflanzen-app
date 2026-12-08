@@ -17,8 +17,9 @@ import { viewDiscover } from './discover.js';
 import * as Progress from './progress.js';
 import * as Tasks from './tasks.js';
 import { viewAlbum } from './album.js';
+import * as Look from './look.js';
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.8.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -301,7 +302,7 @@ async function viewHome(urls) {
 
   if (!data.plants.length) {
     return {
-      html: head + `<div class="empty">
+      html: Look.seasonFx() + head + `<div class="empty">
         <div class="empty-art">${emptyArt}</div>
         <p>Mach ein Foto deiner ersten Pflanze. Die KI erkennt die Art und stellt dir einen Pflegeplan zusammen.</p>
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
@@ -395,17 +396,21 @@ async function viewHome(urls) {
 
   const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
 
-  const html = head
-    + seasonCard(today)
+  const cards = Look.getHomeCards();
+  const parts = {
+    season: () => seasonCard(today),
+    month: () => monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today),
+    tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
+    plants: () => roundBtn + tools + groupsHtml,
+    stats: () => statsCard(computeStats(data, today)),
+    tip: () => '<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>',
+  };
+  const html = Look.seasonFx()
+    + head
     + aiHint
     + backupHint
-    + monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today)
-    + roundBtn
-    + Tasks.tasksCard(Tasks.computeTasks(data, pr, today))
-    + tools
-    + groupsHtml
-    + statsCard(computeStats(data, today))
-    + `<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>`;
+    + cards.order.filter((k) => !cards.hidden.includes(k)).map((k) => parts[k]()).join('')
+    + '<a class="text-link home-custom" href="#/settings?open=look">Startseite anpassen</a>';
 
   return {
     html,
@@ -1423,15 +1428,36 @@ async function viewSettings(urls, params) {
       <div class="set-body">${body}</div>
     </details>`;
 
-  const html = `<header class="hero"><div><h1 class="display">Einstellungen</h1></div></header>
-
+  const look = Look.getLook();
+  const homeCards = Look.getHomeCards();
+  const cardName = Object.fromEntries(Look.HOME_CARDS.map(([k, l]) => [k, l]));
+  const accentName = Look.ACCENTS.find(([k]) => k === look.accent)?.[1] || 'Moos';
+  const html = topBar({ backTo: '/profile', backLabel: 'Profil', title: 'Einstellungen' }) + `
     <div class="set-group">
-      <div class="set-row static">
-        <span class="set-k">${icon.sun}<span>Darstellung</span></span>
-        <div class="mini-seg" role="group" aria-label="Darstellung">
-          ${[['auto', 'Auto'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}
+      ${row('look', icon.sun, 'Darstellung', `${theme === 'auto' ? 'Auto' : theme === 'dark' ? 'Dunkel' : 'Hell'}, ${esc(accentName)}`, `
+        <div class="look-line"><span class="look-k">Modus</span>
+          <div class="mini-seg" role="group" aria-label="Modus">
+            ${[['auto', 'Auto'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}
+          </div>
         </div>
-      </div>
+        <div class="look-line col"><span class="look-k">Akzentfarbe</span>
+          <div class="swatches" role="group" aria-label="Akzentfarbe">${Look.ACCENTS.map(([k, l, c]) => `<button type="button" class="swatch" data-accent="${k}" aria-pressed="${look.accent === k}" style="--sw:${c}"><span class="sw-dot"></span><span>${esc(l)}</span></button>`).join('')}</div>
+        </div>
+        <div class="look-line"><span class="look-k">Schriftgröße</span>
+          <div class="mini-seg" role="group" aria-label="Schriftgröße">
+            ${[['normal', 'Normal'], ['large', 'Groß']].map(([k, l]) => `<button type="button" data-size-set="${k}" aria-pressed="${look.size === k}">${l}</button>`).join('')}
+          </div>
+        </div>
+        <label class="look-line check-line"><span class="look-k">Saison-Look<small>Farbton nach Jahreszeit, im Winter ein paar Schneeflocken</small></span><input type="checkbox" class="switch" id="season-set" ${look.season ? 'checked' : ''}></label>
+        <div class="look-line col"><span class="look-k">Startseite<small>Ein- und ausblenden, mit den Pfeilen sortieren</small></span>
+          <ul class="card-order">${homeCards.order.map((k, i) => `<li data-card="${k}">
+            <span class="co-name">${esc(cardName[k])}</span>
+            ${k === 'plants' ? '<span class="co-fixed">immer an</span>' : `<input type="checkbox" class="switch" data-card-show="${k}" aria-label="${esc(cardName[k])} anzeigen" ${homeCards.hidden.includes(k) ? '' : 'checked'}>`}
+            <button type="button" class="co-move" data-move="-1" aria-label="${esc(cardName[k])} nach oben" ${i === 0 ? 'disabled' : ''}>${icon.chevDown}</button>
+            <button type="button" class="co-move down" data-move="1" aria-label="${esc(cardName[k])} nach unten" ${i === homeCards.order.length - 1 ? 'disabled' : ''}>${icon.chevDown}</button>
+          </li>`).join('')}</ul>
+        </div>
+      `)}
     </div>
 
     <div class="set-group">
@@ -1561,6 +1587,31 @@ async function viewSettings(urls, params) {
       app.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
         setTheme(b.dataset.themeSet);
         app.querySelectorAll('[data-theme-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      }));
+      app.querySelectorAll('[data-accent]').forEach((b) => b.addEventListener('click', () => {
+        Look.setLook({ accent: b.dataset.accent });
+        render();
+      }));
+      app.querySelectorAll('[data-size-set]').forEach((b) => b.addEventListener('click', () => {
+        Look.setLook({ size: b.dataset.sizeSet });
+        app.querySelectorAll('[data-size-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      }));
+      app.querySelector('#season-set')?.addEventListener('change', (e) => Look.setLook({ season: e.target.checked }));
+      app.querySelectorAll('[data-card-show]').forEach((c) => c.addEventListener('change', () => {
+        const cfg = Look.getHomeCards();
+        const k = c.dataset.cardShow;
+        cfg.hidden = c.checked ? cfg.hidden.filter((x) => x !== k) : [...new Set([...cfg.hidden, k])];
+        Look.setHomeCards(cfg);
+      }));
+      app.querySelectorAll('.co-move').forEach((b) => b.addEventListener('click', () => {
+        const cfg = Look.getHomeCards();
+        const k = b.closest('li').dataset.card;
+        const i = cfg.order.indexOf(k);
+        const j = i + Number(b.dataset.move);
+        if (j < 0 || j >= cfg.order.length) return;
+        [cfg.order[i], cfg.order[j]] = [cfg.order[j], cfg.order[i]];
+        Look.setHomeCards(cfg);
+        render();
       }));
 
       const del = app.querySelector('#ai-delete');
@@ -2098,10 +2149,10 @@ const routes = [
   [/^\/discover$/, viewDiscover, 'discover'],
   [/^\/species\/new$/, (u, p) => viewSpeciesForm(u, null, p), null],
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
-  [/^\/settings$/, viewSettings, 'settings'],
+  [/^\/settings$/, viewSettings, 'profile'],
   [/^\/round$/, (u) => viewRound(u), null],
   [/^\/stats$/, viewStats, null],
-  [/^\/profile$/, (u) => Progress.viewProfile(u), null],
+  [/^\/profile$/, (u) => Progress.viewProfile(u), 'profile'],
   [/^\/tasks$/, Tasks.viewTasks, null],
   [/^\/album$/, (u) => viewAlbum(u), null],
 ];
@@ -2150,7 +2201,7 @@ async function render() {
   hideSplash();
   liveUrls.forEach(URL.revokeObjectURL);
   liveUrls = urls;
-  document.title = view.title ? `${view.title} – Pflanzen` : 'Pflanzen';
+  document.title = view.title ? `${view.title} – Pflanzpate` : 'Pflanzpate';
   tabbar.hidden = !tab;
   tabbar.querySelectorAll('a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));
   document.body.classList.toggle('has-tabbar', !!tab);
@@ -2216,9 +2267,10 @@ tabbar.innerHTML = `
   <a href="#/" data-tab="home">${icon.pot}<span>Pflanzen</span></a>
   <a href="#/plan" data-tab="plan">${icon.calendar}<span>Plan</span></a>
   <a href="#/discover" data-tab="discover">${icon.spark}<span>Entdecken</span></a>
-  <a href="#/settings" data-tab="settings">${icon.gear}<span>Einstellungen</span></a>`;
+  <a href="#/profile" data-tab="profile">${icon.user}<span>Profil</span></a>`;
 
 applyTheme(getTheme());
+Look.applyLook();
 render().then(() => { if (!tourDone()) setTimeout(startTour, 500); });
 checkForUpdate(true);
 

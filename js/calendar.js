@@ -42,7 +42,7 @@ function wrap(events) {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Pflanzen App//DE',
+    'PRODID:-//Pflanzpate//DE',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     ...events.flat(),
