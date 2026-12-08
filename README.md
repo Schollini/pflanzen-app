@@ -130,3 +130,10 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Startseite, dritte Ansicht „Fensterbank“: pro Raum ein gezeichnetes Fenster (Fensterseite = häufigste Seite der Pflanzen im Raum). Himmel nach Tageszeit (grobe Sonnenauf- und -untergangszeiten für Deutschland), Bewölkung, Regen und Schnee aus dem Wetter von heute, Sonne nur, wenn sie zur Fensterseite und Uhrzeit passt. Pflanzen als Figuren, Durst-Zeichen bei fälligen, Tipp öffnet die Pflanze. Viele Pflanzen: seitlich wischen.
 - Wetter lädt dafür zusätzlich Niederschlag und Schneefall.
 - Album: Karten drehen sich per Tipp um. Rückseite mit Typ (Sonnen-, Schatten-, Wüsten-, Dschungel-, Wasser-Typ, Allrounder), Werten 1 bis 5 (Durst, Lichthunger, Wärmebedarf, Luftfeuchte, Pflegeleicht) aus dem Steckbrief, Giftigkeit und eigenen Zahlen.
+
+## Feinschliff (2.2.0)
+
+- Startseite: Gießrunde-Knopf als eigenes Element ganz oben (in den Einstellungen verschiebbar), Monatskarte nur noch für Saison-Themen (Fortschrittsfoto steht bei den Aufgaben), ruhigere Monatskarte.
+- Pflanzenseite: Termin in einer Zeile, Abstand und Menge als Plaketten; Vorhersage-Karte ohne doppelten Termin.
+- Figuren statt Buchstaben im Plan und in der Artenliste, eigenes Fensterbank-Symbol, aktiver Tab hinterlegt, weiches Einblenden beim Seitenwechsel.
+- Behoben: Schatten der Tab-Leiste im hellen Modus, Silbentrennung in der Statistik, Monatsbalken im Dunkelmodus.

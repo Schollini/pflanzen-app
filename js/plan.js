@@ -5,8 +5,9 @@ import { icon } from './icons.js';
 import * as Cal from './calendar.js';
 import { inWater } from './cuttings.js';
 import {
-  esc, loadAll, plantStatus, intervalFor, needsWater, photoUrl, coverPhotoId, initials,
+  esc, loadAll, plantStatus, intervalFor, needsWater, photoUrl, coverPhotoId,
 } from './app.js';
+import { computeProgress, figureFor } from './progress.js';
 
 const DAYS = 14;
 const fmtDow = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
@@ -20,6 +21,7 @@ function dayLabel(iso, today) {
 
 export async function viewPlan(urls) {
   const data = await loadAll();
+  const pr = computeProgress(data, D.todayISO());
   const today = D.todayISO();
   const end = D.addDays(today, DAYS - 1);
   const byDay = new Map();
@@ -69,7 +71,7 @@ export async function viewPlan(urls) {
     const note = it.unknown ? 'noch nie eingetragen' : it.overdue ? `seit ${it.overdue} ${it.overdue === 1 ? 'Tag' : 'Tagen'} fällig` : '';
     return `<li class="pi ${it.overdue ? 'is-overdue' : ''}">
       <a class="pi-link" href="#/plant/${esc(p.id)}">
-        <span class="pi-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-empty">${initials(p.name)}</span>`}</span>
+        <span class="pi-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${figureFor(pr.byPlant.get(p.id), data.speciesById.get(p.speciesId))}</span>`}</span>
         <span class="pi-text"><span class="pi-name">${esc(p.name)}</span><span class="pi-sub">${esc([what, note, p.location].filter(Boolean).join(', '))}</span></span>
       </a>
       ${it.today ? `<button type="button" class="pi-water" data-water="${esc(p.id)}" aria-label="${esc(what)} eintragen: ${esc(p.name)}">${icon.check}</button>` : ''}

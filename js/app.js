@@ -15,6 +15,7 @@ import { startTour, tourDone } from './tour.js';
 import { viewPlan } from './plan.js';
 import { viewDiscover } from './discover.js';
 import * as Progress from './progress.js';
+import * as G from './game.js';
 import * as Tasks from './tasks.js';
 import { viewAlbum } from './album.js';
 import * as Look from './look.js';
@@ -23,7 +24,7 @@ import * as Weather from './weather.js';
 import * as Twin from './twin.js';
 import { sceneSection } from './scene.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -169,7 +170,7 @@ function twinCard(a) {
   return `<details class="twin-card">
     <summary>
       <span class="tw-moist"><b>${pct} %</b><small>Erdfeuchte</small></span>
-      <span class="tw-sum"><b>Trocken ${esc(dueTxt)}</b><small>${esc(a.n ? `lernt seit ${a.n} ${a.n === 1 ? 'Rückmeldung' : 'Rückmeldungen'}` : 'Vorhersage aus Abstand und Wetter')}</small></span>
+      <span class="tw-sum"><b>Erdfeuchte-Vorhersage</b><small>${esc(a.n ? `lernt seit ${a.n} ${a.n === 1 ? 'Rückmeldung' : 'Rückmeldungen'}` : 'aus Gießabstand und Wetter')}</small></span>
       <span class="crow-chev">${icon.chevDown}</span>
     </summary>
     <svg class="tw-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vorhersage der Erdfeuchte für die nächsten 10 Tage">
@@ -472,7 +473,7 @@ async function viewHome(urls) {
     <div class="mini-seg icons" role="group" aria-label="Ansicht">
       <button type="button" data-pref="layout" data-v="list" aria-pressed="${prefs.layout === 'list'}" aria-label="Liste">${icon.list}</button>
       <button type="button" data-pref="layout" data-v="grid" aria-pressed="${prefs.layout === 'grid'}" aria-label="Regal">${icon.grid}</button>
-      <button type="button" data-pref="layout" data-v="scene" aria-pressed="${prefs.layout === 'scene'}" aria-label="Fensterbank">${icon.window}</button>
+      <button type="button" data-pref="layout" data-v="scene" aria-pressed="${prefs.layout === 'scene'}" aria-label="Fensterbank">${icon.sill}</button>
     </div>
   </div>`;
 
@@ -489,7 +490,8 @@ async function viewHome(urls) {
     season: () => seasonCard(today),
     month: () => monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
-    plants: () => roundBtn + tools + groupsHtml,
+    round: () => roundBtn,
+    plants: () => tools + groupsHtml,
     stats: () => statsCard(computeStats(data, today)),
     tip: () => '<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>',
   };
@@ -554,12 +556,11 @@ function monthCard(tasks, today) {
     [icon.pot, 'Umtopfen prüfen', tasks.repot],
     [icon.scissors, 'Ableger möglich', tasks.propagate],
     [icon.alert, 'Düngepause', tasks.pause],
-    [icon.camera, 'Fortschrittsfoto', tasks.photo],
   ].filter(([, , n]) => n.length);
   if (!items.length) return '';
   return `<section class="month-card">
     <h2 class="month-title">Im ${esc(D.MONTH_NAMES[Number(today.slice(5, 7)) - 1])}</h2>
-    <ul>${items.map(([ic, label, names]) => `<li><span class="m-k">${ic}${esc(label)}</span><span class="m-v">${esc(nameList(names))}</span></li>`).join('')}</ul>
+    <ul>${items.map(([ic, label, names]) => `<li><span class="m-ic">${ic}</span><span class="m-body"><span class="m-k">${esc(label)}<span class="m-n">${names.length}</span></span><span class="m-v">${esc(nameList(names))}</span></span></li>`).join('')}</ul>
   </section>`;
 }
 
@@ -719,7 +720,7 @@ async function viewPlant(urls, id) {
     <section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st, plant))}</p>
-        <span class="status-int">${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}<b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
+        <span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
       </div>
       ${gauge(st.fill, st.state, 'wide')}
       <p class="status-line">${esc(nextLine)}</p>
@@ -1390,7 +1391,9 @@ async function viewPlantForm(urls, id, params, path) {
 // ---------- Ansicht: Arten
 
 async function viewSpeciesList(urls) {
-  const { species, plants, eventsByPlant } = await loadAll();
+  const all = await loadAll();
+  const { species, plants, eventsByPlant } = all;
+  const pr = plants.length ? Progress.computeProgress(all, D.todayISO()) : null;
   const byS = new Map();
   plants.forEach((p) => { if (!byS.has(p.speciesId)) byS.set(p.speciesId, []); byS.get(p.speciesId).push(p); });
   const unused = species.filter((sp) => !byS.has(sp.id));
@@ -1412,7 +1415,7 @@ async function viewSpeciesList(urls) {
     ].filter(([, t]) => t);
     return `<article class="sp-card ${ps.length ? '' : 'is-unused'}">
       <a class="sp-main" href="#/species/${esc(sp.id)}/edit">
-        <span class="sp-img">${img ? `<img src="${img}" alt="">` : icon.leaf}</span>
+        <span class="sp-img">${img ? `<img src="${img}" alt="">` : `<span class="sp-fig">${ps.length && pr ? Progress.figureFor(pr.byPlant.get(ps[0].id), sp) : G.plantFigure({ level: 3, seed: sp.id, kind: G.leafKind(sp) })}</span>`}</span>
         <span class="sp-text"><span class="sp-name">${esc(sp.name)}</span>${sp.scientificName ? `<span class="sci">${esc(sp.scientificName)}</span>` : ''}</span>
         <span class="row-chevron">${icon.chevron}</span>
       </a>
@@ -2547,6 +2550,12 @@ async function render() {
 
   setScrollHandler(null);
   app.innerHTML = view.html;
+  // Beim Seitenwechsel kurz weich einblenden, nicht beim Aktualisieren derselben Seite
+  if (path !== lastPath) {
+    app.classList.remove('is-entering');
+    void app.offsetWidth;
+    app.classList.add('is-entering');
+  }
   hideSplash();
   liveUrls.forEach(URL.revokeObjectURL);
   liveUrls = urls;

@@ -47,10 +47,11 @@ export function setLook(patch) {
 // ---------- Startseite: Karten ein- und ausblenden, Reihenfolge
 
 export const HOME_CARDS = [
+  ['round', 'Gießrunde-Knopf', true],
   ['season', 'Jahreszeit-Hinweis', true],
   ['month', 'Diesen Monat', true],
   ['tasks', 'Aufgaben', true],
-  ['plants', 'Gießrunde und Pflanzenliste', false],
+  ['plants', 'Pflanzenliste', false],
   ['stats', 'Statistik', true],
   ['tip', 'Tipp unten', true],
 ];
