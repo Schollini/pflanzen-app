@@ -91,3 +91,4 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - **Titel und Rahmen:** Über Level, Abzeichen und Serien freigeschaltet, im Profil unter „Bearbeiten“ wählbar.
 - **Aufgaben:** Nur wenn sie anstehen (Fortschrittsfoto monatlich, Check alle 30 Tage, Abstauben alle 4 Wochen, Düngen nur in der Saison). +10 EP Bonus.
 - Neue Pflege-Einträge: Abstauben und Blüte.
+- **Pflanzen-Album (ab 1.7.0):** Sammelkarte pro Art (nummeriert nach Reihenfolge), Silhouetten für Wünsche aus „Entdecken“. Karten glänzen ab Stufe 5, golden ab Stufe 10. Im Profil oder unter #/album.

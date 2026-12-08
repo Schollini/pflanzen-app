@@ -16,8 +16,9 @@ import { viewPlan } from './plan.js';
 import { viewDiscover } from './discover.js';
 import * as Progress from './progress.js';
 import * as Tasks from './tasks.js';
+import { viewAlbum } from './album.js';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2102,6 +2103,7 @@ const routes = [
   [/^\/stats$/, viewStats, null],
   [/^\/profile$/, (u) => Progress.viewProfile(u), null],
   [/^\/tasks$/, Tasks.viewTasks, null],
+  [/^\/album$/, (u) => viewAlbum(u), null],
 ];
 
 let renderToken = 0;
@@ -2155,7 +2157,7 @@ async function render() {
   if (path !== lastPath) window.scrollTo(0, 0);
   lastPath = path;
   if (view.bind) view.bind();
-  if (tab || path.startsWith('/plant/') || path === '/profile' || path === '/tasks') setTimeout(() => Progress.checkNews(), 400);
+  if (tab || path.startsWith('/plant/') || path === '/profile' || path === '/tasks' || path === '/album') setTimeout(() => Progress.checkNews(), 400);
 }
 
 app.addEventListener('click', (e) => {

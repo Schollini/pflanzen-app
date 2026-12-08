@@ -7,6 +7,7 @@ import * as D from './dates.js';
 import { icon } from './icons.js';
 import * as Cut from './cuttings.js';
 import * as G from './game.js';
+import { albumTeaserHtml } from './album.js';
 import {
   app, esc, go, loadAll, topBar, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
   sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText,
@@ -703,6 +704,8 @@ export async function viewProfile(urls) {
       <div class="kpi"><span class="kpi-v">${pr.earnedCount}<small>/${pr.badges.length}</small></span><span class="kpi-k">Abzeichen</span></div>
     </div>
 
+    ${await albumTeaserHtml(data, pr, urls)}
+
     <section class="block-sec">
       <div class="sec-head"><h2 class="sec-title">Sammlung</h2><a class="text-link" href="#/species">Alle Arten${unusedCount ? ` (${unusedCount} ohne Pflanze)` : ''}</a></div>
       <p class="muted small sec-note">Steckbriefe deiner Arten. Jede Pflanze wächst als Figur mit ihrem Level mit und lässt die Blätter hängen, wenn sie krank ist.</p>
@@ -826,6 +829,7 @@ export async function checkNews() {
       badges: pr.badges.filter((b) => b.date).map((b) => b.id),
       plants: Object.fromEntries(pr.perPlant.map((r) => [r.plant.id, r.lv.level])),
       unlocks: [...pr.frames.filter((f) => f.ok).map((f) => `f-${f.id}`), ...pr.titles.filter((t) => t.ok).map((t) => `t-${t.id}`)],
+      species: [...new Set(data.plants.map((p) => p.speciesId).filter(Boolean))],
     };
     let seen = null;
     try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch { seen = null; }
@@ -848,6 +852,10 @@ export async function checkNews() {
     } else if (plantUps.length) {
       msg = `${plantUps[0].plant.name} ist gewachsen: Stufe ${plantUps[0].lv.level}`;
       target = `/plant/${plantUps[0].plant.id}`;
+    } else if (seen.species && now.species.some((sid) => !seen.species.includes(sid))) {
+      const sid = now.species.find((x) => !seen.species.includes(x));
+      msg = `Neue Karte im Album: ${data.speciesById.get(sid)?.name || 'Neue Art'}`;
+      target = '/album';
     } else if (newUnlocks.length) {
       const u = newUnlocks[0];
       const name = u.startsWith('f-') ? pr.frames.find((f) => `f-${f.id}` === u)?.name : pr.titles.find((t) => `t-${t.id}` === u)?.name;
