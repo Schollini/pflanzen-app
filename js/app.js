@@ -19,7 +19,7 @@ import * as Tasks from './tasks.js';
 import { viewAlbum } from './album.js';
 import * as Look from './look.js';
 
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.8.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2152,7 +2152,7 @@ const routes = [
   [/^\/settings$/, viewSettings, 'profile'],
   [/^\/round$/, (u) => viewRound(u), null],
   [/^\/stats$/, viewStats, null],
-  [/^\/profile$/, (u) => Progress.viewProfile(u), 'profile'],
+  [/^\/profile$/, (u, p) => Progress.viewProfile(u, p), 'profile'],
   [/^\/tasks$/, Tasks.viewTasks, null],
   [/^\/album$/, (u) => viewAlbum(u), null],
 ];

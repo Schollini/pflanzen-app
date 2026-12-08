@@ -1856,3 +1856,32 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .hero-actions { display: flex; gap: 10px; flex: none; }
 .round-btn.ghost { background: var(--moss-soft); color: var(--moss); border: 0; cursor: pointer; }
 .round-btn svg { width: 22px; height: 22px; }
+
+/* ---------- Profil mit Reitern */
+.pf-hero { padding-bottom: 0; }
+.me-card.is-compact {
+  display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'photo info' 'xp xp'; align-items: center;
+  column-gap: 14px; row-gap: 12px; padding: 14px 16px 14px 14px; text-align: left; margin-top: 14px;
+}
+.me-card.is-compact .me-photo { grid-area: photo; margin: 0; }
+.me-card.is-compact .av-frame.is-mid .avatar { width: 64px; height: 64px; font-size: 22px; }
+.me-info { grid-area: info; min-width: 0; }
+.me-card.is-compact .me-big-name { margin: 0; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-card.is-compact .me-big-level { justify-content: flex-start; margin-top: 6px; font-size: 14.5px; min-width: 0; }
+.me-card.is-compact .me-big-level span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-xp-line { grid-area: xp; }
+.me-card.is-compact .me-big-xp { margin-top: 6px; }
+.pf-tabs { margin-top: 14px; position: sticky; top: calc(var(--safe-top) + 6px); z-index: 5; }
+.pf-panel > :first-child { margin-top: 14px; }
+.pf-panel .sub-title:first-child { margin-top: 18px; }
+.pf-sec { margin-top: 22px; }
+.pf-sec .sub-title { margin: 0; }
+.kpis button.kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.kpis.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.goals { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.goals li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; font-size: 14.5px; line-height: 1.35; }
+.goals li + li { border-top: 1px solid var(--line); }
+.g-ic { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--moss-soft); color: var(--moss); }
+.g-ic svg { width: 19px; height: 19px; }
+.pf-panel .album-teaser { margin-top: 14px; }
+.pf-panel .rules { margin-top: 22px; }

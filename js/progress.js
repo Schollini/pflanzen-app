@@ -633,7 +633,9 @@ function streakCard(st) {
   </section>`;
 }
 
-export async function viewProfile(urls) {
+let profileTab = 'overview';
+
+export async function viewProfile(urls, params = null) {
   const data = await loadAll();
   const today = D.todayISO();
   const profile = await getProfile();
@@ -689,57 +691,65 @@ export async function viewProfile(urls) {
   </li>`;
   const secretLi = '<li class="is-locked is-secret"><span class="medal is-locked tone-ochre"><span class="medal-q">?</span></span><span class="b-name">Verstecktes Abzeichen</span><span class="b-sub">Wird sichtbar, wenn du es hast</span></li>';
 
-  const html = `<header class="hero"><div><h1 class="display">Profil</h1><p class="hero-date">Level, Sammlung und Abzeichen</p></div>
+  const PTABS = [['overview', 'Übersicht'], ['collection', 'Sammlung'], ['badges', 'Abzeichen'], ['xp', 'Punkte']];
+  const wanted = params?.get('tab');
+  if (wanted && PTABS.some(([k]) => k === wanted)) profileTab = wanted;
+  const panel = (k, inner) => `<section class="ppanel pf-panel" data-panel="${k}" ${profileTab === k ? '' : 'hidden'}>${inner}</section>`;
+  const nextBadges = visible.filter((b) => !b.date).slice(0, 2);
+  const weekXp = pr.log.filter((l) => D.diffDays(l.date, today) < 7).reduce((sum, l) => sum + l.xp, 0);
+
+  const html = `<header class="hero pf-hero"><div><h1 class="display">Profil</h1></div>
       <div class="hero-actions">
         <button type="button" class="round-btn ghost" id="profile-edit" aria-label="Profil bearbeiten">${icon.edit}</button>
         <a class="round-btn ghost" href="#/settings" aria-label="Einstellungen">${icon.gear}</a>
       </div>
-    </header>`
-    + `<section class="me-card">
-      <button type="button" class="me-photo" id="profile-photo" aria-label="Profilbild und Rahmen ändern">${await avatarHtml(profile, urls, 'is-big', activeFrame(profile, pr))}</button>
-      <h1 class="me-big-name">${esc(profile.name || 'Dein Profil')}</h1>
-      <p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span>${esc(activeTitle(profile, pr))}</p>
-      ${xpBar(lv.pct, 'big')}
-      <p class="me-big-xp"><b>${lv.xp} EP</b><span>noch ${Math.max(0, lv.to - lv.xp)} bis ${esc(nextName)}</span></p>
+    </header>
+    <section class="me-card is-compact">
+      <button type="button" class="me-photo" id="profile-photo" aria-label="Profilbild und Rahmen ändern">${await avatarHtml(profile, urls, 'is-mid', activeFrame(profile, pr))}</button>
+      <div class="me-info">
+        <p class="me-big-name">${esc(profile.name || 'Dein Profil')}</p>
+        <p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span><span>${esc(activeTitle(profile, pr))}</span></p>
+      </div>
+      <div class="me-xp-line">${xpBar(lv.pct)}<p class="me-big-xp"><b>${lv.xp} EP</b><span>noch ${Math.max(0, lv.to - lv.xp)} bis ${esc(nextName)}</span></p></div>
     </section>
-    ${streakCard(pr.streak)}
-    <div class="kpis">
-      <div class="kpi"><span class="kpi-v">${data.plants.length}</span><span class="kpi-k">${data.plants.length === 1 ? 'Pflanze' : 'Pflanzen'}</span></div>
-      <div class="kpi"><span class="kpi-v">${pr.speciesCount}</span><span class="kpi-k">${pr.speciesCount === 1 ? 'Art' : 'Arten'}</span></div>
-      <div class="kpi"><span class="kpi-v">${pr.earnedCount}<small>/${pr.badges.length}</small></span><span class="kpi-k">Abzeichen</span></div>
-    </div>
-
-    ${await albumTeaserHtml(data, pr, urls)}
-
-    <section class="block-sec">
-      <div class="sec-head"><h2 class="sec-title">Sammlung</h2><a class="text-link" href="#/species">Alle Arten${unusedCount ? ` (${unusedCount} ohne Pflanze)` : ''}</a></div>
-      <p class="muted small sec-note">Steckbriefe deiner Arten. Jede Pflanze wächst als Figur mit ihrem Level mit und lässt die Blätter hängen, wenn sie krank ist.</p>
-      ${cards.length ? `<div class="sp-list">${cards.join('')}</div>` : '<p class="muted">Noch keine Pflanzen. Jede Pflanze sammelt eigene EP und steigt mit guter Pflege auf.</p>'}
-    </section>
-
-    <section class="block-sec">
-      <h2 class="sec-title">Abzeichen <span class="count">${visible.filter((b) => b.date).length} von ${visible.length}</span></h2>
+    <div class="ptabs pf-tabs" role="tablist">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-ptab="${k}" aria-selected="${profileTab === k}">${l}</button>`).join('')}</div>`
+    + panel('overview', `
+      ${streakCard(pr.streak)}
+      <div class="kpis">
+        <button type="button" class="kpi" data-goto="collection"><span class="kpi-v">${data.plants.length}</span><span class="kpi-k">${data.plants.length === 1 ? 'Pflanze' : 'Pflanzen'}</span></button>
+        <button type="button" class="kpi" data-goto="collection"><span class="kpi-v">${pr.speciesCount}</span><span class="kpi-k">${pr.speciesCount === 1 ? 'Art' : 'Arten'}</span></button>
+        <button type="button" class="kpi" data-goto="badges"><span class="kpi-v">${pr.earnedCount}<small>/${pr.badges.length}</small></span><span class="kpi-k">Abzeichen</span></button>
+      </div>
+      <h2 class="sub-title">Nächste Ziele</h2>
+      <ul class="goals">
+        <li><span class="g-ic">${icon.spark}</span><span>Noch <b>${Math.max(0, lv.to - lv.xp)} EP</b> bis ${esc(nextName)}</span></li>
+        ${nextBadges.map((b) => `<li><span class="g-ic">${icon[b.icon] || icon.spark}</span><span><b>${esc(b.name)}</b>: ${esc(b.how)}</span></li>`).join('')}
+      </ul>`)
+    + panel('collection', `
+      ${await albumTeaserHtml(data, pr, urls)}
+      <div class="sec-head pf-sec"><h2 class="sub-title">Steckbriefe</h2><a class="text-link" href="#/species">Alle Arten${unusedCount ? ` (${unusedCount} ohne Pflanze)` : ''}</a></div>
+      ${cards.length ? `<div class="sp-list">${cards.join('')}</div>` : '<p class="muted">Noch keine Pflanzen. Jede Pflanze sammelt eigene EP und steigt mit guter Pflege auf.</p>'}`)
+    + panel('badges', `
+      <h2 class="sub-title">Abzeichen <span class="count">${visible.filter((b) => b.date).length} von ${visible.length}</span></h2>
       <ul class="badges">${visibleSorted.map(badgeLi).join('')}</ul>
-      <h3 class="sub-title">Seltene Abzeichen <span class="count">${hiddenEarned.length} von ${hidden.length} gefunden</span></h3>
-      <ul class="badges">${hiddenEarned.map(badgeLi).join('')}${Array.from({ length: hidden.length - hiddenEarned.length }, () => secretLi).join('')}</ul>
-    </section>
-
-    <section class="block-sec">
-      <h2 class="sec-title">Letzte Punkte</h2>
+      <h2 class="sub-title">Seltene Abzeichen <span class="count">${hiddenEarned.length} von ${hidden.length} gefunden</span></h2>
+      <ul class="badges">${hiddenEarned.map(badgeLi).join('')}${Array.from({ length: hidden.length - hiddenEarned.length }, () => secretLi).join('')}</ul>`)
+    + panel('xp', `
+      <div class="kpis two">
+        <div class="kpi"><span class="kpi-v">${weekXp > 0 ? '+' : ''}${weekXp}</span><span class="kpi-k">EP in den letzten 7 Tagen</span></div>
+        <div class="kpi"><span class="kpi-v">${lv.xp}</span><span class="kpi-k">EP insgesamt</span></div>
+      </div>
+      <h2 class="sub-title">Letzte Punkte</h2>
       ${pr.log.length ? logList(pr.log.filter((l) => !isNoise(l)).slice(0, 15)) : '<p class="muted">Noch keine Punkte. Trag Gießen und Pflege ein, dann geht es los.</p>'}
-    </section>
-
-    <a class="settings-link" href="#/settings">${icon.gear}<span>Einstellungen<small>Darstellung, Erinnerung, KI, Datensicherung</small></span>${icon.chevron}</a>
-
-    <details class="more rules">
-      <summary>So sammelst du EP</summary>
-      <p class="muted small">Gute Pflege bringt EP, schlechte kostet welche. Wird eine gesunde Pflanze krank, bekommt sie nur die Hälfte der EP, bei „Kritisch“ nur ein Viertel, bis ein Gesundheitscheck sie wieder als gesund zeigt. Kein Abzug gibt es, wenn eine Pflanze schon krank zu dir kam oder in den 4 Wochen nach dem Umtopfen oder einem Umzug schwächelt. Alle EP der Pflanzen zählen auch für dein Gärtner-Level.</p>
-      <p class="muted small">Aufgaben erscheinen nur, wenn sie wirklich anstehen, zum Beispiel ein Fortschrittsfoto einmal im Monat oder Düngen nur in der Düngesaison. Eine Serie zählt Wochen am Stück, in denen keine Pflanze überfällig war.</p>
-      <h3>Bringt EP</h3>
-      <ul class="rule-list">${RULES_GOOD.map(([t, v]) => `<li><span>${esc(t)}</span><b class="is-plus">${esc(v)}</b></li>`).join('')}</ul>
-      <h3>Kostet EP</h3>
-      <ul class="rule-list">${RULES_BAD.map(([t, v]) => `<li><span>${esc(t)}</span><b class="is-minus">${esc(v)}</b></li>`).join('')}</ul>
-    </details>`;
+      <details class="more rules">
+        <summary>So sammelst du EP</summary>
+        <p class="muted small">Gute Pflege bringt EP, schlechte kostet welche. Wird eine gesunde Pflanze krank, bekommt sie nur die Hälfte der EP, bei „Kritisch“ nur ein Viertel, bis ein Gesundheitscheck sie wieder als gesund zeigt. Kein Abzug gibt es, wenn eine Pflanze schon krank zu dir kam oder in den 4 Wochen nach dem Umtopfen oder einem Umzug schwächelt. Alle EP der Pflanzen zählen auch für dein Gärtner-Level.</p>
+        <p class="muted small">Aufgaben erscheinen nur, wenn sie wirklich anstehen, zum Beispiel ein Fortschrittsfoto einmal im Monat oder Düngen nur in der Düngesaison. Eine Serie zählt Wochen am Stück, in denen keine Pflanze überfällig war.</p>
+        <h3>Bringt EP</h3>
+        <ul class="rule-list">${RULES_GOOD.map(([t, v]) => `<li><span>${esc(t)}</span><b class="is-plus">${esc(v)}</b></li>`).join('')}</ul>
+        <h3>Kostet EP</h3>
+        <ul class="rule-list">${RULES_BAD.map(([t, v]) => `<li><span>${esc(t)}</span><b class="is-minus">${esc(v)}</b></li>`).join('')}</ul>
+      </details>`);
 
   return {
     html,
@@ -748,6 +758,13 @@ export async function viewProfile(urls) {
       const open = () => openProfileSheet(profile, pr, urls);
       app.querySelector('#profile-edit').addEventListener('click', open);
       app.querySelector('#profile-photo').addEventListener('click', open);
+      const show = (k) => {
+        profileTab = k;
+        app.querySelectorAll('[data-ptab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.ptab === k)));
+        app.querySelectorAll('.pf-panel').forEach((p) => { p.hidden = p.dataset.panel !== k; });
+      };
+      app.querySelectorAll('[data-ptab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.ptab)));
+      app.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => show(b.dataset.goto)));
     },
   };
 }
@@ -835,7 +852,7 @@ export async function checkNews() {
       level: pr.lv.level,
       badges: pr.badges.filter((b) => b.date).map((b) => b.id),
       plants: Object.fromEntries(pr.perPlant.map((r) => [r.plant.id, r.lv.level])),
-      unlocks: [...pr.frames.filter((f) => f.ok).map((f) => `f-${f.id}`), ...pr.titles.filter((t) => t.ok).map((t) => `t-${t.id}`)],
+      unlocks: [...pr.frames.filter((f) => f.ok && f.id !== 'schlicht').map((f) => `f-${f.id}`), ...pr.titles.filter((t) => t.ok && t.id !== 'lv-1').map((t) => `t-${t.id}`)],
       species: [...new Set(data.plants.map((p) => p.speciesId).filter(Boolean))],
     };
     let seen = null;
