@@ -47,6 +47,13 @@ const SCHEMA = {
     identification: {
       type: 'object',
       properties: {
+        features: {
+          type: 'array',
+          maxItems: 6,
+          items: { type: 'string' },
+          description: 'ZUERST ausfüllen: 3 bis 6 sichtbare Merkmale, je wenige Wörter, z. B. Blattform, Blattrand, Aderung oder Muster, Blattunterseite, Wuchsform, Stiel, Blüte',
+        },
+        reasoning: str('Danach: ein bis zwei Sätze, welche Merkmale zu welcher Art passen und warum nicht zu den Alternativen'),
         isPlant: { type: 'boolean', description: 'false, wenn auf dem Foto keine Pflanze zu erkennen ist' },
         commonName: str('Gebräuchlicher deutscher Name, z. B. "Fensterblatt"'),
         scientificName: str('Botanischer Name, z. B. "Monstera deliciosa"'),
@@ -54,11 +61,32 @@ const SCHEMA = {
         alternatives: {
           type: 'array',
           maxItems: 3,
-          items: { type: 'object', properties: { commonName: str('Deutscher Name'), scientificName: str('Botanischer Name') }, required: ['commonName', 'scientificName'] },
+          items: { type: 'object', properties: { commonName: str('Deutscher Name'), scientificName: str('Botanischer Name'), howToTell: str('Woran man sie von der Hauptvermutung unterscheidet, wenige Wörter') }, required: ['commonName', 'scientificName'] },
           description: 'Andere mögliche Arten, falls die Bestimmung nicht ganz sicher ist',
         },
       },
-      required: ['isPlant', 'commonName', 'scientificName', 'confidence', 'alternatives'],
+      required: ['features', 'reasoning', 'isPlant', 'commonName', 'scientificName', 'confidence', 'alternatives'],
+    },
+    clarify: {
+      type: 'object',
+      description: 'Nur bei confidence unter 0.7 füllen, sonst leere Liste und leerer Text',
+      properties: {
+        questions: {
+          type: 'array',
+          maxItems: 3,
+          items: {
+            type: 'object',
+            properties: {
+              question: str('Frage, die man ohne Fachwissen durch Hinschauen oder Anfassen beantworten kann'),
+              options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string' }, description: 'Kurze Antwortmöglichkeiten' },
+            },
+            required: ['question', 'options'],
+          },
+        },
+        photo: { type: 'string', enum: ['', 'leaf', 'under', 'flower'], description: 'Welches Zusatzfoto am meisten helfen würde: leaf = Blatt nah, under = Blattunterseite oder Stiel, flower = Blüte oder Frucht. Leer, wenn keins nötig oder schon vorhanden.' },
+        photoReason: str('Ein kurzer Satz, was auf dem Zusatzfoto zu sehen sein soll'),
+      },
+      required: ['questions', 'photo', 'photoReason'],
     },
     care: {
       type: 'object',
@@ -130,18 +158,20 @@ const SCHEMA = {
       required: ['status', 'summary', 'issues', 'nextSteps'],
     },
   },
-  required: ['identification', 'care', 'health'],
+  required: ['identification', 'clarify', 'care', 'health'],
 };
 
 // ---------- Anfrage
 
-function buildPrompt(context, forcedSpecies, { noPhoto = false } = {}) {
+function buildPrompt(context, forcedSpecies, { noPhoto = false, photoLabels = [], answers = [], previous = null } = {}) {
   const today = todayISO();
   const lines = [
     'Du bist ein sehr erfahrener Zimmerpflanzen-Gärtner. Der Nutzer will das Bestmögliche aus seiner Pflanze herausholen.',
     noPhoto
       ? 'Es gibt kein Foto. Erstelle das Pflegeprofil für die unten festgelegte Art und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.'
-      : 'Analysiere das Foto und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
+      : photoLabels.length > 1
+        ? `Analysiere die ${photoLabels.length} Fotos derselben Pflanze (${photoLabels.join(', ')}) und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format. Nutze die Nahaufnahmen vor allem für die Bestimmung, das Foto der ganzen Pflanze für Größe, Zustand und Gesundheitscheck.`
+        : 'Analysiere das Foto und antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
     '',
     `Heute ist der ${formatFull(today)}. Es ist ${isWinter(today) ? 'Winterhalbjahr (Oktober bis März)' : 'Sommerhalbjahr (April bis September)'}.`,
     'Die Pflanze steht in einer Wohnung in Deutschland. Im Winter ist die Heizungsluft trocken und das Licht schwach.',
@@ -181,9 +211,19 @@ function buildPrompt(context, forcedSpecies, { noPhoto = false } = {}) {
     );
     return lines.join('\n');
   }
+  if (previous) {
+    const alts = (previous.alternatives || []).map((a) => a.commonName || a.scientificName).filter(Boolean);
+    lines.push(`Deine erste Vermutung war ${previous.commonName || previous.scientificName}${alts.length ? `, als Alternativen kamen ${alts.join(', ')} infrage` : ''}. Du warst unsicher und hast nachgefragt.`);
+  }
+  if (answers?.length) {
+    lines.push('Antworten des Nutzers auf deine Rückfragen:', ...answers.map((a) => `- ${a.question} Antwort: ${a.answer}`));
+  }
+  if (previous || answers?.length) lines.push('Bestimme die Art jetzt neu und berücksichtige diese Angaben. Stelle keine weiteren Rückfragen: lass clarify.questions leer und clarify.photo leer.', '');
   lines.push(
     'Regeln:',
-    '- Bestimme die Art so genau wie möglich. Bist du unsicher, gib eine niedrige confidence an und nenne Alternativen.',
+    '- Fülle zuerst identification.features mit den Merkmalen, die du wirklich siehst, dann reasoning, erst danach legst du dich auf die Art fest.',
+    '- Bestimme die Art so genau wie möglich. Bist du unsicher, gib eine niedrige confidence an und nenne Alternativen mit howToTell.',
+    '- Liegt confidence unter 0.7, stelle in clarify.questions 1 bis 3 Fragen, die genau zwischen deinen Kandidaten unterscheiden und die man ohne Fachwissen durch Hinschauen, Anfassen oder Riechen beantworten kann. Setze clarify.photo auf das Zusatzfoto, das am meisten helfen würde und noch fehlt. Bei confidence ab 0.7 lass beides leer.',
     '- waterSummerDays und waterWinterDays sind typische Werte für die Art.',
     '- plantWaterSummerDays und plantWaterWinterDays passt du an diese Pflanze an: Licht, Abstand zum Fenster, Topfgröße, Topfmaterial (Ton trocknet schneller, Selbstbewässerung langsamer), Heizungsnähe und die Größe der Pflanze auf dem Foto.',
     '- plantWaterMlSummer und plantWaterMlWinter: Wassermenge pro Gießgang in Millilitern, passend zu Topfgröße, Topfmaterial, Art und Pflanzengröße. Faustregel: etwa ein Fünftel bis ein Viertel des Topfvolumens, Sukkulenten deutlich weniger. Runde auf 50 ml.',
@@ -290,6 +330,15 @@ function mlValue(v) {
   return Number.isFinite(n) && n >= 20 && n <= 5000 ? Math.round(n / 10) * 10 : null;
 }
 
+function normClarify(c) {
+  const questions = (Array.isArray(c?.questions) ? c.questions : [])
+    .map((q) => ({ question: s(q?.question), options: (Array.isArray(q?.options) ? q.options : []).map(s).filter(Boolean).slice(0, 4) }))
+    .filter((q) => q.question && q.options.length >= 2)
+    .slice(0, 3);
+  const photo = ['leaf', 'under', 'flower'].includes(c?.photo) ? c.photo : '';
+  return { questions, photo, photoReason: photo ? s(c?.photoReason) : '' };
+}
+
 function normalize(raw) {
   const id = raw?.identification || {};
   const care = raw?.care || {};
@@ -298,12 +347,14 @@ function normalize(raw) {
   const winter = clampDays(care.waterWinterDays, Math.max(summer, 10));
   return {
     identification: {
+      features: (Array.isArray(id.features) ? id.features : []).map(s).filter(Boolean).slice(0, 6),
+      reasoning: s(id.reasoning),
       isPlant: id.isPlant !== false,
       commonName: s(id.commonName),
       scientificName: s(id.scientificName),
       confidence: Math.max(0, Math.min(1, Number(id.confidence) || 0)),
       alternatives: (Array.isArray(id.alternatives) ? id.alternatives : [])
-        .map((a) => ({ commonName: s(a?.commonName), scientificName: s(a?.scientificName) }))
+        .map((a) => ({ commonName: s(a?.commonName), scientificName: s(a?.scientificName), howToTell: s(a?.howToTell) }))
         .filter((a) => a.commonName || a.scientificName)
         .slice(0, 3),
     },
@@ -340,6 +391,7 @@ function normalize(raw) {
         .map((k) => [k, s(care.short?.[k]).slice(0, 48)])),
     },
     health: normHealth(health),
+    clarify: normClarify(raw?.clarify),
   };
 }
 
@@ -381,8 +433,14 @@ async function withFallback(run, signal) {
 // ---------- Öffentliche Funktionen
 
 // Schickt Text (und optional ein Foto) und erwartet JSON nach Schema.
-async function generateJson({ prompt, schema, photoBlob = null, timeoutMs = 150000 }) {
-  const imagePart = photoBlob ? [{ inline_data: { mime_type: 'image/jpeg', data: await blobToBase64(photoBlob) } }] : [];
+async function generateJson({ prompt, schema, photoBlob = null, photos = null, timeoutMs = 150000 }) {
+  // photos: [{ blob, label }] für mehrere Bilder mit Beschriftung, sonst ein einzelnes photoBlob
+  const list = photos?.length ? photos : photoBlob ? [{ blob: photoBlob, label: '' }] : [];
+  const imagePart = [];
+  for (const [i, ph] of list.entries()) {
+    if (list.length > 1) imagePart.push({ text: `Bild ${i + 1}: ${ph.label}` });
+    imagePart.push({ inline_data: { mime_type: 'image/jpeg', data: await blobToBase64(ph.blob) } });
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const runModel = async (model) => {
@@ -408,8 +466,10 @@ async function generateJson({ prompt, schema, photoBlob = null, timeoutMs = 1500
   }
 }
 
-export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null) {
-  const out = await generateJson({ prompt: buildPrompt(context, forcedSpecies), schema: SCHEMA, photoBlob });
+export async function analyzePlant(photoOrPhotos, context = {}, forcedSpecies = null, extra = {}) {
+  const photos = Array.isArray(photoOrPhotos) ? photoOrPhotos : [{ blob: photoOrPhotos, label: 'Ganze Pflanze' }];
+  const prompt = buildPrompt(context, forcedSpecies, { photoLabels: photos.map((p) => p.label), answers: extra.answers, previous: extra.previous });
+  const out = await generateJson({ prompt, schema: SCHEMA, photos });
   const result = normalize(out.json);
   result.usedModel = out.usedModel;
   result.fallbackFrom = out.fallbackFrom;
@@ -420,7 +480,10 @@ export async function analyzePlant(photoBlob, context = {}, forcedSpecies = null
 // damit die KI nicht wieder auf ihre eigene Bildbestimmung zurückfällt.
 const PROFILE_SCHEMA = {
   type: 'object',
-  properties: { identification: SCHEMA.properties.identification, care: SCHEMA.properties.care },
+  properties: {
+    identification: { ...SCHEMA.properties.identification, required: ['isPlant', 'commonName', 'scientificName', 'confidence', 'alternatives'] },
+    care: SCHEMA.properties.care,
+  },
   required: ['identification', 'care'],
 };
 

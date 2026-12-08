@@ -105,3 +105,9 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Jede Pflanze zeigt, wie viel Wasser pro Gießgang (Pflanzenseite, Gießen-Fenster, Gießrunde mit Gesamtmenge).
 - Grundschätzung ohne KI aus Topfgröße, Material, Art, Platz und Jahreszeit. Bei neuen Pflanzen schätzt die KI mit, bestehende über „Bearbeiten → Gießmenge → Von der KI schätzen lassen“. Eigene Werte haben Vorrang.
 - Selbstbewässerungstöpfe: „Reservoir auffüllen“. Ableger im Wasser: „Wasser wechseln“. Nach dem Umtopfen in einen anderen Topf wird die KI-Menge verworfen und neu geschätzt.
+
+## Genauere Bestimmung (ab 1.10.0)
+
+- Beim Anlegen per Foto optional bis zu drei Zusatzfotos: Blatt nah, Unterseite oder Stiel, Blüte oder Frucht. Gemini bekommt alle Fotos beschriftet in einer Anfrage.
+- Die KI beschreibt zuerst die sichtbaren Merkmale und begründet, erst dann legt sie sich fest („Woran die KI das erkennt“). Alternativen zeigen, woran man sie unterscheidet.
+- Ist die KI unter 70 % sicher, stellt sie bis zu drei Rückfragen zum Antippen und bittet bei Bedarf um ein bestimmtes Zusatzfoto. Danach bestimmt sie einmal neu.

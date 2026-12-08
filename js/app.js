@@ -20,7 +20,7 @@ import { viewAlbum } from './album.js';
 import * as Look from './look.js';
 import * as Water from './water.js';
 
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.10.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -1873,6 +1873,14 @@ function speciesFromResult(result) {
   };
 }
 
+// Zusatzfotos für eine genauere Bestimmung
+const SHOT_SLOTS = [
+  ['leaf', 'Blatt nah', 'Ein einzelnes Blatt, nah und scharf'],
+  ['under', 'Unterseite oder Stiel', 'Blattunterseite, Stiel oder Stamm'],
+  ['flower', 'Blüte oder Frucht', 'Nur falls vorhanden'],
+];
+const SHOT_LABEL = Object.fromEntries(SHOT_SLOTS.map(([k, l]) => [k, l]));
+
 async function viewScan() {
   if (!AI.hasKey()) {
     return {
@@ -1893,8 +1901,51 @@ async function viewScan() {
     title: 'Neue Pflanze',
     bind() {
       const root = app.querySelector('#scan');
-      const state = { blobs: null, previewUrl: null, context: {}, result: null, error: '' };
-      const cleanup = () => { if (state.previewUrl) URL.revokeObjectURL(state.previewUrl); };
+      const state = { blobs: null, previewUrl: null, context: {}, result: null, error: '', extras: {}, clarified: false, answers: {} };
+      // Beim Verlassen erst freigeben, wenn die neue Seite steht, sonst lädt die alte Ansicht ins Leere
+      const cleanup = () => {
+        const urls = [state.previewUrl, ...Object.values(state.extras).map((x) => x.url)].filter(Boolean);
+        setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 1500);
+      };
+      const photoList = () => [
+        { blob: state.blobs.full, label: 'Ganze Pflanze' },
+        ...SHOT_SLOTS.filter(([k]) => state.extras[k]).map(([k, l]) => ({ blob: state.extras[k].blob, label: l })),
+      ];
+      const shotTile = ([k, label, hint], extraClass = '') => {
+        const x = state.extras[k];
+        return `<div class="shot ${x ? 'is-filled' : ''} ${extraClass}">
+          ${x ? `<img src="${x.url}" alt="${esc(label)}"><button type="button" class="shot-x" data-x="${k}" aria-label="${esc(label)} entfernen">${icon.close}</button>`
+            : `<label class="shot-add" for="shot-${k}">${icon.camera}<span class="visually-hidden">${esc(label)} aufnehmen</span></label>`}
+          <span class="shot-label">${esc(label)}</span>
+          <span class="shot-hint">${esc(hint)}</span>
+          <input type="file" accept="image/*" id="shot-${k}" data-shot="${k}" class="visually-hidden">
+        </div>`;
+      };
+      const bindShots = (scope, onChange) => {
+        scope.querySelectorAll('input[data-shot]').forEach((input) => input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const k = input.dataset.shot;
+          const st = scope.querySelector('.shot-status');
+          if (st) st.textContent = 'Foto wird vorbereitet …';
+          try {
+            const blobs = await processPhoto(file);
+            const oldUrl = state.extras[k]?.url;
+            state.extras[k] = { blob: blobs.full, url: URL.createObjectURL(blobs.full) };
+            if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
+            onChange();
+          } catch (ex) {
+            if (st) st.textContent = ex.message;
+          }
+        }));
+        scope.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => {
+          const k = b.dataset.x;
+          const oldUrl = state.extras[k]?.url;
+          delete state.extras[k];
+          if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
+          onChange();
+        }));
+      };
       window.addEventListener('hashchange', cleanup, { once: true });
 
       const showCapture = () => {
@@ -1909,6 +1960,12 @@ async function viewScan() {
             <input type="file" accept="image/*" id="scan-lib" class="visually-hidden">
           </div>
           <p class="photo-status" role="status"></p>
+          ${state.previewUrl ? `<section class="extra-shots">
+            <h2 class="sec-title">Genauer bestimmen <em>optional</em></h2>
+            <p class="muted small">Bei schwer erkennbaren Pflanzen helfen Nahaufnahmen. Die KI schaut sich dann alle Fotos zusammen an.</p>
+            <div class="shot-grid">${SHOT_SLOTS.map((slot) => shotTile(slot)).join('')}</div>
+            <p class="shot-status muted small" role="status"></p>
+          </section>` : ''}
           <section class="questions">
             <h2 class="sec-title">Wo steht die Pflanze?</h2>
             <p class="muted small">Damit passt die KI die Gießabstände an deinen Platz an. Alles ist freiwillig.</p>
@@ -1929,9 +1986,10 @@ async function viewScan() {
           status.textContent = 'Foto wird vorbereitet …';
           try {
             const blobs = await processPhoto(file);
-            cleanup();
+            const oldUrl = state.previewUrl;
             state.blobs = blobs;
             state.previewUrl = URL.createObjectURL(blobs.full);
+            if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
             state.error = '';
             showCapture();
           } catch (ex) {
@@ -1945,7 +2003,8 @@ async function viewScan() {
         }));
         const soilInput = root.querySelector('#scan-soil');
         soilInput.addEventListener('input', () => { state.context.soil = soilInput.value.trim() || undefined; });
-        root.querySelector('#analyze').addEventListener('click', () => analyze(null));
+        bindShots(root, () => { const y = window.scrollY; showCapture(); window.scrollTo(0, y); });
+        root.querySelector('#analyze').addEventListener('click', () => { state.clarified = false; state.answers = {}; analyze(null); });
       };
 
       const showLoading = (forced) => {
@@ -1963,7 +2022,7 @@ async function viewScan() {
             <span class="scan-line" aria-hidden="true"></span>
           </div>
           <div class="loading-text" role="status">
-            <p class="status-big">${forced ? `Pflegeplan für ${esc(forced.commonName)} wird erstellt …` : 'Die KI schaut sich deine Pflanze an …'}</p>
+            <p class="status-big">${forced ? `Pflegeplan für ${esc(forced.commonName)} wird erstellt …` : state.clarified ? 'Die KI bestimmt neu, mit deinen Antworten …' : Object.keys(state.extras).length ? `Die KI schaut sich deine ${Object.keys(state.extras).length + 1} Fotos an …` : 'Die KI schaut sich deine Pflanze an …'}</p>
             <p class="muted">Das dauert meist 10 bis 30 Sekunden.</p>
           </div>`;
       };
@@ -1977,10 +2036,21 @@ async function viewScan() {
             res.health = state.baseHealth || null;
             state.result = res;
           } else {
-            state.result = await AI.analyzePlant(state.blobs.full, state.context);
+            const previous = state.clarified ? state.firstId : null;
+            const answers = state.clarified ? Object.entries(state.answers).map(([i, a]) => ({ question: state.questions[Number(i)].question, answer: a })) : [];
+            state.result = await AI.analyzePlant(photoList(), state.context, null, { previous, answers });
             state.baseHealth = state.result.health;
           }
           state.error = '';
+          const idn0 = state.result.identification;
+          const cl = state.result.clarify;
+          if (!forced && !state.clarified && idn0.isPlant && idn0.confidence < 0.7 && cl && (cl.questions.length || (cl.photo && !state.extras[cl.photo]))) {
+            state.firstId = idn0;
+            state.questions = cl.questions;
+            showClarify();
+            if (state.result.fallbackFrom) toast(`${AI.modelName(state.result.fallbackFrom)} war nicht erreichbar, ${AI.modelName(state.result.usedModel)} hat übernommen.`);
+            return;
+          }
           showReview();
           if (state.result.fallbackFrom) toast(`${AI.modelName(state.result.fallbackFrom)} war nicht erreichbar, ${AI.modelName(state.result.usedModel)} hat übernommen.`);
         } catch (ex) {
@@ -1989,6 +2059,50 @@ async function viewScan() {
           else showCapture();
         }
         window.scrollTo(0, 0);
+      };
+
+      const showClarify = () => {
+        const r = state.result;
+        const idn = r.identification;
+        const cl = r.clarify;
+        const cands = [idn.commonName || idn.scientificName, ...idn.alternatives.map((a) => a.commonName || a.scientificName)].filter(Boolean);
+        const wantPhoto = cl.photo ? SHOT_SLOTS.find(([k]) => k === cl.photo) : null;
+        root.innerHTML = `
+          <section class="id-card">
+            <img src="${state.previewUrl}" alt="">
+            <div>
+              <p class="id-name">${esc(idn.commonName || idn.scientificName)}?</p>
+              <p class="conf is-low">KI ist unsicher</p>
+            </div>
+          </section>
+          <section class="clarify">
+            <h2 class="sec-title">Kurze Rückfragen</h2>
+            <p class="muted small">Infrage kommen ${esc(cands.join(', '))}. Mit deinen Antworten kann die KI das besser unterscheiden.</p>
+            ${cl.questions.map((q, i) => `<fieldset class="seg-group">
+              <legend>${esc(q.question)}</legend>
+              <div class="seg">${[...q.options, 'Weiß nicht'].map((o) => `<button type="button" class="seg-btn" data-qi="${i}" data-a="${esc(o)}" aria-pressed="${state.answers[i] === o}">${esc(o)}</button>`).join('')}</div>
+            </fieldset>`).join('')}
+            ${wantPhoto ? `<div class="clarify-photo">
+              <p>${state.extras[cl.photo] ? `<b>Danke, das Foto ist dabei.</b> Die KI schaut es sich beim Neu-Bestimmen an.` : `<b>Ein Foto würde helfen:</b> ${esc(cl.photoReason || wantPhoto[2])}`}</p>
+              <div class="shot-grid one">${shotTile(wantPhoto, 'is-wanted')}</div>
+              <p class="shot-status muted small" role="status"></p>
+            </div>` : ''}
+            ${idn.features.length ? `<details class="why"><summary>Was die KI bisher erkennt</summary><ul class="feat-list">${idn.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}
+          </section>
+          <button type="button" class="btn primary block" id="re-analyze">${icon.scan}<span>Neu bestimmen</span></button>
+          <button type="button" class="btn ghost block" id="skip-clarify">Ergebnis trotzdem ansehen</button>`;
+        root.querySelectorAll('[data-qi]').forEach((b) => b.addEventListener('click', () => {
+          const i = Number(b.dataset.qi);
+          state.answers[i] = state.answers[i] === b.dataset.a ? undefined : b.dataset.a;
+          if (state.answers[i] === undefined) delete state.answers[i];
+          root.querySelectorAll(`[data-qi="${i}"]`).forEach((x) => x.setAttribute('aria-pressed', String(state.answers[i] === x.dataset.a)));
+        }));
+        bindShots(root, () => { const y = window.scrollY; showClarify(); window.scrollTo(0, y); });
+        root.querySelector('#re-analyze').addEventListener('click', () => {
+          state.clarified = true;
+          analyze(null);
+        });
+        root.querySelector('#skip-clarify').addEventListener('click', () => { state.clarified = true; showReview(); window.scrollTo(0, 0); });
       };
 
       const showReview = (errorText = '') => {
@@ -2017,9 +2131,14 @@ async function viewScan() {
             </div>
           </section>
           ${errorText ? `<p class="form-error" role="alert">${esc(errorText)}</p>` : ''}
+          ${idn.features.length || idn.reasoning ? `<details class="why id-why">
+            <summary>Woran die KI das erkennt</summary>
+            ${idn.features.length ? `<ul class="feat-list">${idn.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+            ${idn.reasoning ? `<p>${esc(idn.reasoning)}</p>` : ''}
+          </details>` : ''}
           ${idn.alternatives.length ? `<div class="alts">
             <p class="muted small">Doch eine andere Art? Tipp sie an, dann wird der Pflegeplan neu erstellt.</p>
-            <div class="seg">${idn.alternatives.map((a, i) => `<button type="button" class="seg-btn" data-alt="${i}">${esc(a.commonName || a.scientificName)}</button>`).join('')}</div>
+            <div class="seg">${idn.alternatives.map((a, i) => `<button type="button" class="seg-btn alt-btn" data-alt="${i}">${esc(a.commonName || a.scientificName)}${a.howToTell ? `<small>${esc(a.howToTell)}</small>` : ''}</button>`).join('')}</div>
           </div>` : ''}
           <details class="why own-species">
             <summary>Falsche Art? Selbst angeben</summary>
@@ -2085,7 +2204,7 @@ async function viewScan() {
         });
         ownInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('#own-go').click(); } });
         root.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', () => useOwn(speciesList.find((sp) => sp.id === b.dataset.own))));
-        root.querySelector('#new-photo').addEventListener('click', () => { state.result = null; showCapture(); window.scrollTo(0, 0); });
+        root.querySelector('#new-photo').addEventListener('click', () => { state.result = null; state.clarified = false; state.answers = {}; showCapture(); window.scrollTo(0, 0); });
 
         const form = root.querySelector('#scan-save');
         form.addEventListener('submit', async (e) => {

@@ -1899,3 +1899,33 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .ml-more .btn { margin-top: 4px; }
 .round-fig { display: grid; place-items: center; width: 100%; height: 100%; padding: 12%; box-sizing: border-box; }
 .round-fig .figure { width: 100%; height: 100%; }
+
+/* ---------- Genauere Bestimmung */
+.extra-shots { margin-top: 18px; }
+.extra-shots .sec-title em, .sec-title em { font-style: normal; font-weight: 500; font-size: 14px; color: var(--ink-2); }
+.shot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.shot-grid.one { grid-template-columns: minmax(0, 150px); }
+.shot { position: relative; display: grid; gap: 3px; align-content: start; }
+.shot-add, .shot img {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 14px; box-sizing: border-box;
+}
+.shot-add { border: 1.5px dashed var(--dash); background: var(--surface); color: var(--moss); cursor: pointer; }
+.shot-add svg { width: 26px; height: 26px; }
+.shot.is-wanted .shot-add { border-color: var(--moss); border-style: solid; background: var(--moss-soft); }
+.shot img { object-fit: cover; }
+.shot-x {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer;
+}
+.shot-x svg { width: 14px; height: 14px; }
+.shot-label { font-size: 13px; font-weight: 600; line-height: 1.2; margin-top: 3px; }
+.shot-hint { font-size: 11.5px; color: var(--ink-2); line-height: 1.25; }
+.clarify { margin-top: 14px; }
+.clarify .seg-group + .seg-group { margin-top: 14px; }
+.clarify-photo { margin-top: 16px; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.clarify-photo p { margin: 0 0 6px; font-size: 14px; line-height: 1.4; }
+.clarify + .btn { margin-top: 20px; }
+.feat-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
+.id-why { margin-top: 10px; }
+.alt-btn { display: inline-grid; gap: 1px; text-align: left; }
+.alt-btn small { font-size: 11.5px; font-weight: 400; color: var(--ink-2); }
