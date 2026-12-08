@@ -19,7 +19,7 @@ import * as Tasks from './tasks.js';
 import { viewAlbum } from './album.js';
 import * as Look from './look.js';
 
-export const APP_VERSION = '1.8.1';
+export const APP_VERSION = '1.8.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

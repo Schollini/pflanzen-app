@@ -104,5 +104,12 @@ export async function importBackup(data) {
   await db.putMany('plants', plants.filter((x) => x?.id));
   await db.putMany('events', events.filter((x) => x?.id && x?.plantId));
   if (Array.isArray(data.meta)) await db.putMany('meta', data.meta.filter((x) => x?.id));
+  // Die Daten sind auf dem Stand dieser Sicherung gesichert: deren Datum als letzte Sicherung merken,
+  // damit nach einer Neuinstallation nicht „Noch keine Datensicherung“ erscheint.
+  const exported = Date.parse(data.exportedAt || '');
+  const when = Number.isFinite(exported) && exported <= Date.now() ? exported : Date.now();
+  if (when > lastBackup()) {
+    try { localStorage.setItem(LAST_KEY, String(when)); } catch { /* egal */ }
+  }
   return { plants: plants.length, events: events.length, photos: photos.length };
 }
