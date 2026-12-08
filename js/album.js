@@ -41,19 +41,67 @@ export async function albumData(data, pr) {
 }
 
 const pad = (n) => String(n).padStart(2, '0');
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// Werte für die Kartenrückseite, 1 bis 5, aus dem Steckbrief der Art
+export function cardStats(sp) {
+  const ws = Number(sp?.waterSummer) || 7;
+  const thirst = ws <= 3 ? 5 : ws <= 5 ? 4 : ws <= 8 ? 3 : ws <= 13 ? 2 : 1;
+  const lightText = sp?.light || '';
+  const light = { Sonnig: 5, 'Hell, ohne direkte Sonne': 3, Halbschatten: 2, Schatten: 1 }[lightText]
+    ?? (/sonn/i.test(lightText) ? 4 : /schatten/i.test(lightText) ? 2 : 3);
+  const t = Number(sp?.tempMinC);
+  const warmth = !Number.isFinite(t) || sp?.tempMinC === null || sp?.tempMinC === '' ? 3 : t >= 18 ? 5 : t >= 15 ? 4 : t >= 12 ? 3 : t >= 7 ? 2 : 1;
+  const hText = sp?.humidity || '';
+  const pct = hText.match(/(\d{2})\s*%/);
+  const humidity = pct ? (Number(pct[1]) >= 70 ? 5 : Number(pct[1]) >= 60 ? 4 : Number(pct[1]) >= 50 ? 3 : Number(pct[1]) >= 40 ? 2 : 1)
+    : /hoch/i.test(hText) ? 4 : /mittel|normal/i.test(hText) ? 3 : /niedrig|gering|trocken/i.test(hText) ? 2 : 3;
+  const fussy = /kalkarm|regenwasser|enthärtet|gefiltert|destill/i.test(sp?.waterType || '') ? 1 : 0;
+  const easy = clamp(5 - (thirst >= 4) - (humidity >= 4) - (warmth >= 4) - fussy, 1, 5);
+  const type = thirst <= 2 && light >= 4 ? 'Wüsten-Typ'
+    : humidity >= 4 ? 'Dschungel-Typ'
+      : light >= 5 ? 'Sonnen-Typ'
+        : light <= 2 ? 'Schatten-Typ'
+          : thirst >= 4 ? 'Wasser-Typ' : 'Allrounder';
+  const toxText = sp?.toxicity || '';
+  const tox = /ungiftig|nicht giftig|unbedenklich|harmlos/i.test(toxText) ? 'ungiftig' : /giftig/i.test(toxText) ? 'giftig' : '';
+  return {
+    type,
+    tox,
+    stats: [['Durst', thirst], ['Lichthunger', light], ['Wärmebedarf', warmth], ['Luftfeuchte', humidity], ['Pflegeleicht', easy]],
+  };
+}
+
+const fmtMonthYear = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 
 async function ownedCard(o, data, urls) {
   const cover = o.rs.map((r) => coverPhotoId(r.plant, data.eventsByPlant.get(r.plant.id))).find(Boolean);
   const img = await photoUrl(cover, 'thumb', urls);
   const art = img ? `<img src="${img}" alt="">` : figureFor(o.best, o.sp);
-  return `<li class="acard ${o.rarity ? `rar-${o.rarity}` : ''}">
-    <a href="#/species/${esc(o.sp.id)}/edit?back=${encodeURIComponent('/album')}">
-      <span class="ac-top"><span class="ac-no">#${pad(o.no)}</span>${o.bloomed ? `<span class="ac-stamp" title="Hat geblüht">${icon.flower}</span>` : ''}${o.rarity ? `<span class="ac-rar">${o.rarity === 'gold' ? 'Gold' : 'Glanz'}</span>` : ''}</span>
-      <span class="ac-art ${img ? 'is-photo' : ''}">${art}</span>
-      <span class="ac-name">${esc(o.sp.name)}</span>
-      ${o.sp.scientificName ? `<span class="ac-sci">${esc(o.sp.scientificName)}</span>` : ''}
-      <span class="ac-foot"><span>${o.rs.length} ${o.rs.length === 1 ? 'Pflanze' : 'Pflanzen'}</span><span>Stufe ${o.best.lv.level}</span></span>
-    </a>
+  const cs = cardStats(o.sp);
+  const blooms = o.rs.reduce((sum, r) => sum + r.facts.blooms.length, 0);
+  const since = fmtMonthYear.format(new Date(`${o.since}T12:00:00`));
+  return `<li class="acard is-flip ${o.rarity ? `rar-${o.rarity}` : ''}">
+    <div class="acard-inner">
+      <button type="button" class="acard-face front" data-flip aria-label="${esc(o.sp.name)}, Karte umdrehen">
+        <span class="ac-top"><span class="ac-no">#${pad(o.no)}</span>${o.bloomed ? `<span class="ac-stamp" title="Hat geblüht">${icon.flower}</span>` : ''}${o.rarity ? `<span class="ac-rar">${o.rarity === 'gold' ? 'Gold' : 'Glanz'}</span>` : ''}</span>
+        <span class="ac-art ${img ? 'is-photo' : ''}">${art}</span>
+        <span class="ac-name">${esc(o.sp.name)}</span>
+        ${o.sp.scientificName ? `<span class="ac-sci">${esc(o.sp.scientificName)}</span>` : ''}
+        <span class="ac-foot"><span>${o.rs.length} ${o.rs.length === 1 ? 'Pflanze' : 'Pflanzen'}</span><span>Stufe ${o.best.lv.level}</span></span>
+      </button>
+      <div class="acard-face back" inert>
+        <span class="ac-top"><span class="ac-no">#${pad(o.no)}</span><span class="ac-type">${esc(cs.type)}</span></span>
+        <span class="ac-name">${esc(o.sp.name)}</span>
+        <ul class="ac-stats">${cs.stats.map(([label, v]) => `<li><span>${label}</span><span class="pips" role="img" aria-label="${v} von 5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</span></li>`).join('')}</ul>
+        ${cs.tox ? `<span class="ac-tox is-${cs.tox}">${cs.tox === 'giftig' ? 'Giftig für Tiere' : 'Ungiftig'}</span>` : ''}
+        <span class="ac-mine">Beste Stufe ${o.best.lv.level}${blooms ? `, ${blooms} ${blooms === 1 ? 'Blüte' : 'Blüten'}` : ''}<br>Gesammelt seit ${esc(since)}</span>
+        <span class="ac-actions">
+          <a class="ac-link" href="#/species/${esc(o.sp.id)}/edit?back=${encodeURIComponent('/album')}">Steckbrief</a>
+          <button type="button" class="ac-turn" data-flip aria-label="${esc(o.sp.name)}, Karte zurückdrehen">${icon.refresh}</button>
+        </span>
+      </div>
+    </div>
   </li>`;
 }
 
@@ -107,8 +155,22 @@ export async function viewAlbum(urls) {
     + `<section class="album-head">
       <p class="album-count"><b>${album.owned.length}</b><span>von ${total} Karten</span></p>
       <span class="xp-bar big"><span style="width:${Math.round(pct * 100)}%"></span></span>
-      <p class="muted small">Jede Art, die du hast, ist eine Karte, nummeriert in der Reihenfolge, in der sie dazukam. Silhouetten sind Arten von deiner Wunschliste. Erreicht eine Pflanze Stufe 5, glänzt ihre Karte, ab Stufe 10 wird sie golden.${shiny ? ` Glänzende Karten: ${shiny}.` : ''}</p>
+      <p class="muted small">Jede Art, die du hast, ist eine Karte, nummeriert in der Reihenfolge, in der sie dazukam. Tipp eine Karte an, um sie umzudrehen. Silhouetten sind Arten von deiner Wunschliste. Erreicht eine Pflanze Stufe 5, glänzt ihre Karte, ab Stufe 10 wird sie golden.${shiny ? ` Glänzende Karten: ${shiny}.` : ''}</p>
     </section>
     <ul class="album">${cards.join('')}${album.missing.map(missingCard).join('')}${emptySlot}</ul>`;
-  return { html, title: 'Pflanzen-Album' };
+  return {
+    html,
+    title: 'Pflanzen-Album',
+    bind() {
+      document.querySelectorAll('.acard.is-flip [data-flip]').forEach((b) => b.addEventListener('click', () => {
+        const card = b.closest('.acard');
+        const flipped = card.classList.toggle('is-flipped');
+        const front = card.querySelector('.front');
+        const back = card.querySelector('.back');
+        front.inert = flipped;
+        back.inert = !flipped;
+        (flipped ? back.querySelector('.ac-turn') : front).focus({ preventScroll: true });
+      }));
+    },
+  };
 }

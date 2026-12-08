@@ -124,3 +124,9 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 
 - Belastungstest mit 33 Pflanzen, rund 2.500 Einträgen, 185 Fotos und 400 Tagen Wetter, CPU 4-fach gedrosselt: alle Seiten unter etwa 150 ms.
 - Die Datenbank zählt jede Änderung (`versions` in db.js). `loadAll`, Level-Berechnung und Vorschaubilder werden wiederverwendet, bis sich etwas ändert. Gelesene Objekte nur lesen; zum Ändern immer frisch mit `db.get` holen.
+
+## Fensterbank und Sammelkarten (ab 2.1.0)
+
+- Startseite, dritte Ansicht „Fensterbank“: pro Raum ein gezeichnetes Fenster (Fensterseite = häufigste Seite der Pflanzen im Raum). Himmel nach Tageszeit (grobe Sonnenauf- und -untergangszeiten für Deutschland), Bewölkung, Regen und Schnee aus dem Wetter von heute, Sonne nur, wenn sie zur Fensterseite und Uhrzeit passt. Pflanzen als Figuren, Durst-Zeichen bei fälligen, Tipp öffnet die Pflanze. Viele Pflanzen: seitlich wischen.
+- Wetter lädt dafür zusätzlich Niederschlag und Schneefall.
+- Album: Karten drehen sich per Tipp um. Rückseite mit Typ (Sonnen-, Schatten-, Wüsten-, Dschungel-, Wasser-Typ, Allrounder), Werten 1 bis 5 (Durst, Lichthunger, Wärmebedarf, Luftfeuchte, Pflegeleicht) aus dem Steckbrief, Giftigkeit und eigenen Zahlen.

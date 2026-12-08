@@ -21,8 +21,9 @@ import * as Look from './look.js';
 import * as Water from './water.js';
 import * as Weather from './weather.js';
 import * as Twin from './twin.js';
+import { sceneSection } from './scene.js';
 
-export const APP_VERSION = '2.0.2';
+export const APP_VERSION = '2.1.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -336,7 +337,7 @@ const HOME_PREF_KEY = 'pflanzen.home';
 function homePrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(HOME_PREF_KEY) || '{}');
-    return { group: p.group === 'room' ? 'room' : 'due', layout: p.layout === 'grid' ? 'grid' : 'list' };
+    return { group: p.group === 'room' ? 'room' : 'due', layout: ['grid', 'scene'].includes(p.layout) ? p.layout : 'list' };
   } catch { return { group: 'due', layout: 'list' }; }
 }
 function setHomePrefs(p) {
@@ -433,7 +434,19 @@ async function viewHome(urls) {
   </section>` : '');
 
   let groupsHtml;
-  if (prefs.group === 'room') {
+  if (prefs.layout === 'scene') {
+    // Fensterbank-Szene: immer nach Räumen, jede Pflanze als Figur
+    const rooms = new Map();
+    items.forEach((i) => {
+      const key = (i.p.location || '').trim() || 'Ohne Standort';
+      if (!rooms.has(key)) rooms.set(key, []);
+      rooms.get(key).push({ ...i, figure: Progress.figureFor(pr.byPlant.get(i.p.id), i.sp, `Figur von ${i.p.name}`), label: statusText(i.st, i.p) });
+    });
+    groupsHtml = [...rooms.entries()]
+      .sort(([a], [b]) => (a === 'Ohne Standort') - (b === 'Ohne Standort') || a.localeCompare(b, 'de'))
+      .map(([room, arr]) => sceneSection(room, arr.sort((a, b) => a.p.name.localeCompare(b.p.name, 'de')), today))
+      .join('');
+  } else if (prefs.group === 'room') {
     const rooms = new Map();
     items.forEach((i) => {
       const key = (i.p.location || '').trim() || 'Ohne Standort';
@@ -452,13 +465,14 @@ async function viewHome(urls) {
     ? `<a class="btn primary block round-start" href="#/round">${icon.drop}<span>Gießrunde starten</span><span class="badge">${due.length}</span></a>`
     : '<p class="calm">Heute ist nichts zu gießen.</p>';
   const tools = `<div class="home-tools">
-    <div class="mini-seg" role="group" aria-label="Sortierung">
+    <div class="mini-seg" role="group" aria-label="Sortierung" ${prefs.layout === 'scene' ? 'hidden' : ''}>
       <button type="button" data-pref="group" data-v="due" aria-pressed="${prefs.group === 'due'}">Fällig</button>
       <button type="button" data-pref="group" data-v="room" aria-pressed="${prefs.group === 'room'}">Räume</button>
     </div>
     <div class="mini-seg icons" role="group" aria-label="Ansicht">
       <button type="button" data-pref="layout" data-v="list" aria-pressed="${prefs.layout === 'list'}" aria-label="Liste">${icon.list}</button>
       <button type="button" data-pref="layout" data-v="grid" aria-pressed="${prefs.layout === 'grid'}" aria-label="Regal">${icon.grid}</button>
+      <button type="button" data-pref="layout" data-v="scene" aria-pressed="${prefs.layout === 'scene'}" aria-label="Fensterbank">${icon.window}</button>
     </div>
   </div>`;
 
