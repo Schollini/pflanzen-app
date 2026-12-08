@@ -1,4 +1,4 @@
-import { db, uid, requestPersistence } from './db.js';
+import { db, uid, requestPersistence, cachedAll, versions as dbVersions } from './db.js';
 import * as D from './dates.js';
 import { processPhoto } from './images.js';
 import { icon } from './icons.js';
@@ -22,7 +22,7 @@ import * as Water from './water.js';
 import * as Weather from './weather.js';
 import * as Twin from './twin.js';
 
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.0.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -49,11 +49,29 @@ function blobUrl(blob, list) {
   return u;
 }
 
+// Vorschaubilder ändern sich nie (neues Foto = neue ID). Darum bleiben sie über Seitenwechsel hinweg im Speicher.
+const thumbCache = new Map();
 async function photoUrl(id, kind, list) {
   if (!id) return null;
+  if (kind === 'thumb' && thumbCache.has(id)) {
+    const url = thumbCache.get(id);
+    thumbCache.delete(id);
+    thumbCache.set(id, url);
+    return url;
+  }
   const p = await db.get('photos', id);
   if (!p) return null;
-  return blobUrl(p[kind] || p.full, list);
+  if (kind !== 'thumb') return blobUrl(p[kind] || p.full, list);
+  const url = URL.createObjectURL(p.thumb || p.full);
+  thumbCache.set(id, url);
+  if (thumbCache.size > 400) {
+    // Älteste freigeben, aber nichts, was gerade angezeigt wird
+    for (const [k, u] of thumbCache) {
+      if (thumbCache.size <= 300) break;
+      if (!document.querySelector(`img[src="${u}"]`)) { URL.revokeObjectURL(u); thumbCache.delete(k); }
+    }
+  }
+  return url;
 }
 
 async function savePhoto(blobs) {
@@ -64,7 +82,12 @@ async function savePhoto(blobs) {
 }
 
 async function loadAll() {
-  const [species, plants, events] = await Promise.all([db.all('species'), db.all('plants'), db.all('events')]);
+  const v = `${dbVersions.species}.${dbVersions.plants}.${dbVersions.events}`;
+  const [allSpecies, allPlants, allEvents] = await Promise.all([cachedAll('species'), cachedAll('plants'), cachedAll('events')]);
+  // Neue Listen, gemeinsame Objekte: Ansichten dürfen sortieren und filtern, aber Objekte nicht verändern
+  const species = [...allSpecies];
+  const plants = [...allPlants];
+  const events = [...allEvents];
   const speciesById = new Map(species.map((s) => [s.id, s]));
   const eventsByPlant = new Map();
   events
@@ -74,7 +97,7 @@ async function loadAll() {
       eventsByPlant.get(e.plantId).push(e);
     });
   species.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return { species, plants, speciesById, eventsByPlant };
+  return { species, plants, speciesById, eventsByPlant, stamp: v };
 }
 
 // ---------- Gießlogik

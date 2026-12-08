@@ -38,14 +38,31 @@ function run(store, mode, fn) {
   }));
 }
 
+// Änderungszähler pro Speicher: jede Schreibaktion erhöht ihn. Zwischenspeicher prüfen damit, ob sie noch gelten.
+export const versions = { species: 0, plants: 0, events: 0, photos: 0, meta: 0 };
+const bump = (store) => { versions[store] = (versions[store] || 0) + 1; };
+const after = (store) => (r) => { bump(store); return r; };
+
 export const db = {
   all: (store) => run(store, 'readonly', (s) => s.getAll()),
   get: (store, id) => run(store, 'readonly', (s) => s.get(id)),
-  put: (store, value) => run(store, 'readwrite', (s) => s.put(value)).then(() => value),
-  del: (store, id) => run(store, 'readwrite', (s) => s.delete(id)),
+  put: (store, value) => run(store, 'readwrite', (s) => s.put(value)).then(after(store)).then(() => value),
+  del: (store, id) => run(store, 'readwrite', (s) => s.delete(id)).then(after(store)),
   byIndex: (store, index, value) => run(store, 'readonly', (s) => s.index(index).getAll(value)),
-  putMany: (store, values) => run(store, 'readwrite', (s) => { values.forEach((v) => s.put(v)); return null; }),
+  putMany: (store, values) => run(store, 'readwrite', (s) => { values.forEach((v) => s.put(v)); return null; }).then(after(store)),
 };
+
+// Alle Einträge eines Speichers, zwischengespeichert bis zur nächsten Änderung.
+// Liefert dieselben Objekte wie beim letzten Mal: nur lesen, zum Ändern immer frisch mit db.get holen.
+const allCache = new Map();
+export async function cachedAll(store) {
+  const v = versions[store];
+  const hit = allCache.get(store);
+  if (hit && hit.v === v) return hit.rows;
+  const rows = await db.all(store);
+  if (versions[store] === v) allCache.set(store, { v, rows });
+  return rows;
+}
 
 export function uid() {
   if (crypto.randomUUID) return crypto.randomUUID();

@@ -119,3 +119,8 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Lernen: Rückmeldung beim Gießen („noch feucht“, „oben trocken“, „knochentrocken“) und „Noch feucht“ ohne Gießen. Daraus ein Faktor pro Pflanze, bei jedem Aufruf aus allen Einträgen neu berechnet.
 - Fälligkeit, Plan, Gießrunde, Statistik und EP nutzen die Vorhersage. Wer früher gießt und „trocken“ meldet, bekommt keinen Abzug.
 - Abschaltbar: dann wieder feste Abstände.
+
+## Leistung (ab 2.0.2)
+
+- Belastungstest mit 33 Pflanzen, rund 2.500 Einträgen, 185 Fotos und 400 Tagen Wetter, CPU 4-fach gedrosselt: alle Seiten unter etwa 150 ms.
+- Die Datenbank zählt jede Änderung (`versions` in db.js). `loadAll`, Level-Berechnung und Vorschaubilder werden wiederverwendet, bis sich etwas ändert. Gelesene Objekte nur lesen; zum Ändern immer frisch mit `db.get` holen.

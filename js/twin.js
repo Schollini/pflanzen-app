@@ -8,7 +8,6 @@
 //    außerhalb der Heizzeit auch Wärme.
 //  - c: gelernter Faktor dieser Pflanze aus deinen Rückmeldungen („noch feucht“, „genau richtig“,
 //    „knochentrocken“). Er wird jedes Mal aus allen Einträgen neu berechnet, nichts geht verloren.
-import * as D from './dates.js';
 import * as Cut from './cuttings.js';
 import * as Weather from './weather.js';
 import { intervalFor } from './app.js';
@@ -89,29 +88,53 @@ export function analyze(plant, species, events, today) {
   return res;
 }
 
-function compute(plant, species, events, today) {
-  const incCache = new Map();
-  const base = (iso) => (1 - THR) / intervalFor(plant, species, iso);
-  const inc = (iso) => {
-    if (!incCache.has(iso)) incCache.set(iso, base(iso) * weatherFactor(plant, iso));
-    return incCache.get(iso);
+// Tage als fortlaufende Zahlen: viel schneller als Datumstexte in den Schleifen
+const DAY = 86400000;
+const dnOf = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY;
+const isoCache = new Map();
+function isoOf(dn) {
+  let s = isoCache.get(dn);
+  if (!s) {
+    s = new Date(dn * DAY).toISOString().slice(0, 10);
+    if (isoCache.size > 5000) isoCache.clear();
+    isoCache.set(dn, s);
+  }
+  return s;
+}
+
+// Trocknung pro Tag (ohne gelernten Faktor) für diese Pflanze
+function makeInc(plant, species) {
+  const perMonth = [];
+  for (let m = 1; m <= 12; m += 1) perMonth[m] = (1 - THR) / intervalFor(plant, species, `2000-${String(m).padStart(2, '0')}-15`);
+  const cache = new Map();
+  return (dn) => {
+    let v = cache.get(dn);
+    if (v === undefined) {
+      const iso = isoOf(dn);
+      v = perMonth[+iso.slice(5, 7)] * weatherFactor(plant, iso);
+      cache.set(dn, v);
+    }
+    return v;
   };
-  // Summe der Trocknung (ohne c) von „from“ (gegossen) bis einschließlich „to“
+}
+
+function compute(plant, species, events, today) {
+  const inc = makeInc(plant, species);
+  const todayN = dnOf(today);
+  // Summe der Trocknung (ohne c) vom Gießtag „from“ bis einschließlich „to“
   const dryness = (from, to) => {
     let s = 0;
-    for (let d = D.addDays(from, 1); d <= to; d = D.addDays(d, 1)) s += inc(d);
+    for (let d = from + 1; d <= to; d += 1) s += inc(d);
     return s;
   };
   // Erster Tag, an dem θ nach dem Gießen an „from“ den Gießpunkt erreicht
   const crossDay = (from, c) => {
     let s = 0;
-    let d = from;
-    for (let i = 0; i < CAP; i += 1) {
-      d = D.addDays(d, 1);
-      s += inc(d);
-      if (c * s >= 1 - THR - 1e-9) return d;
+    for (let i = 1; i <= CAP; i += 1) {
+      s += inc(from + i);
+      if (c * s >= 1 - THR - 1e-9) return from + i;
     }
-    return d;
+    return from + CAP;
   };
 
   const evs = [...events].filter((e) => e.date <= today)
@@ -140,56 +163,59 @@ function compute(plant, species, events, today) {
 
   for (const e of evs) {
     if (e.type === 'water') {
-      if (lastWater && e.date > lastWater) {
-        gaps.set(e.date, D.diffDays(lastWater, crossDay(lastWater, c)));
-        if (SOIL[e.moisture]) update(e.moisture, e.date, dryness(lastWater, e.date));
+      const dn = dnOf(e.date);
+      if (lastWater !== null && dn > lastWater) {
+        gaps.set(e.date, crossDay(lastWater, c) - lastWater);
+        if (SOIL[e.moisture]) update(e.moisture, e.date, dryness(lastWater, dn));
       }
-      lastWater = e.date;
+      lastWater = dn;
       lastMoist = null;
-    } else if (e.type === 'soilcheck' && lastWater && SOIL[e.moisture]) {
-      update(e.moisture, e.date, dryness(lastWater, e.date));
-      if (e.moisture === 'feucht') lastMoist = e.date;
+    } else if (e.type === 'soilcheck' && lastWater !== null && SOIL[e.moisture]) {
+      const dn = dnOf(e.date);
+      update(e.moisture, e.date, dryness(lastWater, dn));
+      if (e.moisture === 'feucht') lastMoist = dn;
     }
   }
 
-  if (!lastWater) {
+  if (lastWater === null) {
     return { lastWater: null, theta: null, due: today, c, n, learned, gaps, curve: [], expectedGap: intervalFor(plant, species, today) };
   }
-  const sNow = dryness(lastWater, today);
+  const sNow = dryness(lastWater, todayN);
   const theta = clamp(1 - c * sNow, 0, 1);
-  let due = crossDay(lastWater, c);
-  // Wer heute „noch feucht“ gemeldet hat, soll nicht schon heute wieder gießen müssen
-  if (lastMoist && due <= lastMoist) due = D.addDays(lastMoist, 1);
+  let dueN = crossDay(lastWater, c);
+  // Wer „noch feucht“ gemeldet hat, soll nicht am selben Tag schon wieder gießen müssen
+  if (lastMoist !== null && dueN <= lastMoist) dueN = lastMoist + 1;
   const curve = [];
   let th = theta;
   for (let i = 0; i <= 10; i += 1) {
-    const iso = D.addDays(today, i);
-    if (i > 0) th = clamp(th - c * inc(iso), 0, 1);
+    const dn = todayN + i;
+    const iso = isoOf(dn);
+    if (i > 0) th = clamp(th - c * inc(dn), 0, 1);
     curve.push({ date: iso, theta: th, w: weatherFactor(plant, iso), sun: Weather.day(iso)?.sun ?? null });
   }
   return {
-    lastWater,
+    lastWater: isoOf(lastWater),
     theta,
-    due,
+    due: isoOf(dueN),
     c,
     n,
     learned,
     gaps,
     curve,
-    expectedGap: D.diffDays(lastWater, due),
-    lastMoist,
+    expectedGap: dueN - lastWater,
+    lastMoist: lastMoist !== null ? isoOf(lastMoist) : null,
     weather: Weather.hasData(),
   };
 }
 
 // Abstand nach einem Gießen an „from“, z. B. für den Plan der nächsten 14 Tage
 export function gapFrom(plant, species, from, c = 1) {
+  const inc = makeInc(plant, species);
+  const f = dnOf(from);
   let s = 0;
-  let d = from;
-  for (let i = 0; i < CAP; i += 1) {
-    d = D.addDays(d, 1);
-    s += ((1 - THR) / intervalFor(plant, species, d)) * weatherFactor(plant, d);
-    if (c * s >= 1 - THR - 1e-9) return i + 1;
+  for (let i = 1; i <= CAP; i += 1) {
+    s += inc(f + i);
+    if (c * s >= 1 - THR - 1e-9) return i;
   }
   return CAP;
 }

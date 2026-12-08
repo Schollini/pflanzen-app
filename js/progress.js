@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import * as Cut from './cuttings.js';
 import * as G from './game.js';
 import * as Twin from './twin.js';
+import * as Weather from './weather.js';
 import { albumTeaserHtml } from './album.js';
 import {
   app, esc, go, loadAll, topBar, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
@@ -472,7 +473,18 @@ function earnBadges(perPlant, today, streak) {
 
 // ---------- Gesamtfortschritt
 
+// Ergebnis wiederverwenden, solange Daten, Datum, Wetter und Vorhersage-Schalter gleich bleiben
+let progressMemo = { key: null, value: null };
+
 export function computeProgress(data, today) {
+  const key = data.stamp ? `${data.stamp}|${today}|${Weather.version}|${Twin.enabled()}` : null;
+  if (key && progressMemo.key === key) return progressMemo.value;
+  const value = computeProgressFresh(data, today);
+  if (key) progressMemo = { key, value };
+  return value;
+}
+
+function computeProgressFresh(data, today) {
   const perPlant = data.plants.map((p) => plantProgress(p, data.speciesById.get(p.speciesId), data.eventsByPlant.get(p.id) || [], today));
   const streak = computeStreak(perPlant, today);
   const earnedDates = earnBadges(perPlant, today, streak);
