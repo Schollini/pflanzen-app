@@ -14,8 +14,9 @@ import { viewStats, computeStats, statsCard } from './stats.js';
 import { startTour, tourDone } from './tour.js';
 import { viewPlan } from './plan.js';
 import { viewDiscover } from './discover.js';
+import * as Progress from './progress.js';
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.5.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -287,7 +288,7 @@ async function viewHome(urls) {
   const today = D.todayISO();
   const winter = D.isWinter(today);
 
-  const head = `<header class="hero">
+  const head = await Progress.profileBar(data, today, urls) + `<header class="hero">
     <div>
       <h1 class="display">Pflanzen</h1>
       <p class="hero-date">${esc(D.formatLong(today))}</p>
@@ -605,6 +606,7 @@ async function viewPlant(urls, id) {
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
     </section>
+    ${Progress.plantLevelCard(Progress.plantProgress(plant, species, events, today))}
     ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${aftercare ? `<details class="aftercare-card">
       <summary><span><strong>Nachsorge</strong> bis ${esc(D.formatDayMonth(aftercare.until))}</span><span class="crow-chev">${icon.chevDown}</span></summary>
@@ -2089,6 +2091,7 @@ const routes = [
   [/^\/settings$/, viewSettings, 'settings'],
   [/^\/round$/, (u) => viewRound(u), null],
   [/^\/stats$/, viewStats, null],
+  [/^\/profile$/, (u) => Progress.viewProfile(u), null],
 ];
 
 let renderToken = 0;
@@ -2142,6 +2145,7 @@ async function render() {
   if (path !== lastPath) window.scrollTo(0, 0);
   lastPath = path;
   if (view.bind) view.bind();
+  if (tab || path.startsWith('/plant/') || path === '/profile') setTimeout(() => Progress.checkNews(), 400);
 }
 
 app.addEventListener('click', (e) => {

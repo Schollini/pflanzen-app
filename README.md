@@ -74,3 +74,10 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 4. Push-Benachrichtigungen (entfällt, ersetzt durch Kalender-Erinnerung)
 5. Pflegekalender: Düngen, Umtopfen, Ableger, KI-Check bei jedem Gieß-Foto ✓
 6. Feinschliff ✓ (Version 1.0.0)
+
+## Profil, Level und Abzeichen
+
+- Oben auf der Startseite: dein Profil mit Bild, Gärtner-Level und Erfahrungspunkten (EP). Tipp darauf für die Profilseite.
+- Jede Pflanze hat ein eigenes Level. Gute Pflege (pünktlich gießen, Checks, Düngen in der Saison) bringt EP, schlechte Pflege (viel zu früh oder zu spät gießen, Düngen in der Ruhezeit, Verschlechterung der Gesundheit) kostet EP.
+- Ist eine Pflanze angeschlagen, bekommt sie nur halbe EP, bei „Kritisch“ ein Viertel, bis ein Check sie wieder als gesund zeigt.
+- 14 Abzeichen. Alles wird aus den Pflegeeinträgen berechnet, auch rückwirkend.

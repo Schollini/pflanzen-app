@@ -53,6 +53,11 @@ function cards() {
       text: 'Unter „Plan“ siehst du, was in den nächsten 14 Tagen ansteht. Unter „Entdecken“ schlägt dir die KI Pflanzen für deine Räume vor, dazu gibt es Wunschliste und Einkaufsliste.',
     },
     {
+      art: `<div class="tour-icon">${icon.spark}</div>`,
+      title: 'Level und Abzeichen',
+      text: 'Oben auf der Startseite siehst du dein Profil. Gute Pflege bringt Erfahrungspunkte für dich und jede Pflanze, schlechte kostet welche. Ist eine Pflanze krank, sammelt sie weniger, bis sie wieder gesund ist.',
+    },
+    {
       art: `<div class="tour-icon">${icon.gear}</div>`,
       title: 'Einstellungen',
       text: 'Hier richtest du die Gieß-Erinnerung im Kalender ein, wählst Hell oder Dunkel, verwaltest deine Arten und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
