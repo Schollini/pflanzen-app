@@ -15,8 +15,9 @@ import { startTour, tourDone } from './tour.js';
 import { viewPlan } from './plan.js';
 import { viewDiscover } from './discover.js';
 import * as Progress from './progress.js';
+import * as Tasks from './tasks.js';
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.6.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -288,7 +289,8 @@ async function viewHome(urls) {
   const today = D.todayISO();
   const winter = D.isWinter(today);
 
-  const head = await Progress.profileBar(data, today, urls) + `<header class="hero">
+  const pr = Progress.computeProgress(data, today);
+  const head = await Progress.profileBar(data, today, urls, pr) + `<header class="hero">
     <div>
       <h1 class="display">Pflanzen</h1>
       <p class="hero-date">${esc(D.formatLong(today))}</p>
@@ -324,7 +326,7 @@ async function viewHome(urls) {
 
   const row = ({ p, sp, st, img }) => `<li class="row is-${st.state}">
     <a class="row-link" href="#/plant/${esc(p.id)}">
-      <span class="thumb">${img ? `<img src="${img}" alt="">` : `<span class="thumb-empty">${initials(p.name)}</span>`}</span>
+      <span class="thumb">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
       <span class="row-text">
         <span class="row-name">${esc(p.name)}</span>
         <span class="row-meta">${esc(rowMeta(p, sp, prefs.group))}</span>
@@ -336,9 +338,9 @@ async function viewHome(urls) {
     </button>
   </li>`;
 
-  const tile = ({ p, st, img }) => `<li class="tile is-${st.state}">
+  const tile = ({ p, sp, st, img }) => `<li class="tile is-${st.state}">
     <a class="tile-link" href="#/plant/${esc(p.id)}">
-      <span class="tile-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-empty">${initials(p.name)}</span>`}</span>
+      <span class="tile-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
       <span class="tile-name">${esc(p.name)}</span>
       <span class="tile-due">${esc(tileStatus(st, p))}</span>
     </a>
@@ -398,6 +400,7 @@ async function viewHome(urls) {
     + backupHint
     + monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today)
     + roundBtn
+    + Tasks.tasksCard(Tasks.computeTasks(data, pr, today))
     + tools
     + groupsHtml
     + statsCard(computeStats(data, today))
@@ -406,6 +409,7 @@ async function viewHome(urls) {
   return {
     html,
     bind() {
+      Tasks.bindTaskButtons(app);
       app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
         setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
         render();
@@ -496,6 +500,7 @@ async function viewPlant(urls, id) {
     .sort((a, b) => (b.date === a.date ? (b.createdAt || 0) - (a.createdAt || 0) : b.date < a.date ? -1 : 1));
   const today = D.todayISO();
   const st = plantStatus(plant, species, events, today);
+  const prog = Progress.plantProgress(plant, species, events, today);
   const allPlants = await db.all('plants');
   const parent = plant.parentId ? allPlants.find((x) => x.id === plant.parentId) : null;
   const children = allPlants.filter((x) => x.parentId === plant.id);
@@ -535,7 +540,7 @@ async function viewPlant(urls, id) {
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
   // Verlauf
-  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors, move: icon.window };
+  const TL_ICON = { water: icon.dropFilled, check: icon.pulse, fertilize: icon.bottle, repot: icon.pot, pest: icon.bug, photo: icon.camera, propagate: icon.scissors, stage: icon.scissors, move: icon.window, clean: icon.mist, bloom: icon.flower };
   const tlTitle = (e) => {
     if (e.type === 'check') return e.health ? `Gesundheitscheck: ${HEALTH_LABEL[e.health.status] || ''}` : 'Gesundheitscheck';
     if (e.type === 'fertilize') return `Gedüngt${e.product ? `: ${e.product}` : ''}`;
@@ -545,6 +550,8 @@ async function viewPlant(urls, id) {
     if (e.type === 'propagate') return `Ableger genommen${e.childName ? `: ${e.childName}` : ''}`;
     if (e.type === 'stage') return `Ableger: ${e.stageLabel || ''}`;
     if (e.type === 'move') return 'Platz gewechselt';
+    if (e.type === 'clean') return 'Blätter abgestaubt';
+    if (e.type === 'bloom') return 'Blüte entdeckt';
     return Cut.isActiveCutting(plant) && plant.cutting.stage === 'wasser' ? 'Wasser gewechselt' : 'Gegossen';
   };
   const historyItems = await Promise.all(events.map(async (e) => {
@@ -591,7 +598,7 @@ async function viewPlant(urls, id) {
         <span>${esc(plant.name)}</span>
       </div>`
     : topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
-      + `<header class="p-head"><span class="p-thumb p-thumb-empty">${initials(plant.name)}</span>${titles}</header>`;
+      + `<header class="p-head"><span class="p-thumb p-thumb-fig">${Progress.figureFor(prog, species, `Figur von ${plant.name}`)}</span>${titles}</header>`;
 
   const html = headHtml + `
     <section class="status-card is-${st.state}">
@@ -606,7 +613,7 @@ async function viewPlant(urls, id) {
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
     </section>
-    ${Progress.plantLevelCard(Progress.plantProgress(plant, species, events, today))}
+    ${Progress.plantLevelCard(prog, species)}
     ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${aftercare ? `<details class="aftercare-card">
       <summary><span><strong>Nachsorge</strong> bis ${esc(D.formatDayMonth(aftercare.until))}</span><span class="crow-chev">${icon.chevDown}</span></summary>
@@ -750,6 +757,8 @@ const CARE_TYPES = {
   fertilize: { label: 'Düngen', action: 'Düngen eintragen', done: 'Düngen eingetragen', note: 'z. B. halbe Dosis' },
   repot: { label: 'Umtopfen', action: 'Umtopfen eintragen', done: 'Umtopfen eingetragen', note: 'z. B. Wurzeln waren stark verfilzt' },
   pest: { label: 'Schädlinge', action: 'Behandlung eintragen', done: 'Behandlung eingetragen', note: 'z. B. nur Blattunterseiten betroffen' },
+  clean: { label: 'Abstauben', action: 'Abstauben eintragen', done: 'Abstauben eingetragen', note: 'z. B. mit feuchtem Tuch, auch Unterseiten' },
+  bloom: { label: 'Blüte', action: 'Blüte eintragen', done: 'Blüte eingetragen', note: 'z. B. drei Knospen, weiße Blüten' },
 };
 
 const shortEvent = (e) => `${e.type === 'check' ? 'Gesundheitscheck' : e.type === 'photo' ? 'Fortschrittsfoto' : e.type === 'move' ? 'Platz gewechselt' : (CARE_TYPES[e.type]?.label || 'Eintrag')} am ${D.formatFull(e.date)}`;
@@ -2080,7 +2089,7 @@ const routes = [
   [/^\/$/, viewHome, 'home'],
   [/^\/plant\/new$/, (u, p, path) => viewPlantForm(u, null, p, path), null],
   [/^\/plant\/scan$/, (u) => viewScan(u), null],
-  [/^\/plant\/([^/]+)\/photos$/, (u, id) => viewPhotos(u, id), null],
+  [/^\/plant\/([^/]+)\/photos$/, (u, id, p) => viewPhotos(u, id, p), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
   [/^\/plant\/([^/]+)$/, (u, id) => viewPlant(u, id), null],
   [/^\/species$/, viewSpeciesList, null],
@@ -2092,6 +2101,7 @@ const routes = [
   [/^\/round$/, (u) => viewRound(u), null],
   [/^\/stats$/, viewStats, null],
   [/^\/profile$/, (u) => Progress.viewProfile(u), null],
+  [/^\/tasks$/, Tasks.viewTasks, null],
 ];
 
 let renderToken = 0;
@@ -2145,7 +2155,7 @@ async function render() {
   if (path !== lastPath) window.scrollTo(0, 0);
   lastPath = path;
   if (view.bind) view.bind();
-  if (tab || path.startsWith('/plant/') || path === '/profile') setTimeout(() => Progress.checkNews(), 400);
+  if (tab || path.startsWith('/plant/') || path === '/profile' || path === '/tasks') setTimeout(() => Progress.checkNews(), 400);
 }
 
 app.addEventListener('click', (e) => {
@@ -2217,5 +2227,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 export {
   app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
   shortText, joinLines, careRows, careAccordion, healthCard, toast, confirmBox, openCareSheet, bindPhotoPicker, photoPicker,
-  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet, intervalFor,
+  HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet, intervalFor, openCheckSheet,
 };

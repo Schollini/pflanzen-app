@@ -789,7 +789,7 @@ dialog::backdrop { background: var(--backdrop); }
 .facts dt { color: var(--ink-2); }
 .facts dd { margin: 0; font-weight: 600; text-align: right; }
 
-.type-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--moss-soft); padding: 4px; border-radius: 14px; }
+.type-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--moss-soft); padding: 4px; border-radius: 14px; }
 .type-tab {
   appearance: none;
   border: 0;
@@ -1422,12 +1422,10 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
   width: 42px; height: 42px; border-radius: 50%; overflow: hidden;
   background: var(--moss-soft); color: var(--moss);
   font-family: var(--display); font-weight: 700; font-size: 16px;
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--moss);
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar svg { width: 22px; height: 22px; }
-.avatar.is-big { width: 96px; height: 96px; font-size: 34px; box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--moss); }
-.avatar.is-big svg { width: 44px; height: 44px; }
+
 
 .xp-bar { display: block; height: 6px; border-radius: 99px; background: var(--moss-soft); overflow: hidden; }
 .xp-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--moss); min-width: 4px; }
@@ -1446,8 +1444,8 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .me-name { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-level { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-level b { color: var(--moss); font-weight: 650; }
-.me-xp { display: grid; gap: 4px; width: 84px; flex: none; text-align: right; }
-.me-xp-v { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.me-xp { display: grid; gap: 4px; width: 92px; flex: none; text-align: right; }
+.me-xp-v { display: flex; justify-content: flex-end; align-items: center; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .me-bar + .hero { padding-top: 18px; }
 
 /* Profilseite */
@@ -1545,3 +1543,140 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .spp-text { display: grid; flex: 1; min-width: 0; }
 .spp-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spp-xp { flex: none; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* ---------- Spiel: Rahmen, Figuren, Serie, Aufgaben */
+
+:root {
+  --fig-leaf: #3F8A5A; --fig-leaf-2: #6DB37B; --fig-stem: #4E7A4C; --fig-sick: #B7A94A; --fig-dead: #9A6A3C;
+  --fig-pot: #C26C45; --fig-rim: #A8593A; --fig-soil: #5B3F2C; --fig-petal: #F0A1BC; --fig-heart: #F2C14E;
+}
+
+.av-frame { position: relative; display: inline-grid; place-items: center; place-self: center; flex: none; border-radius: 50%; padding: 3.5px; background: var(--moss); }
+.av-frame .avatar { box-shadow: 0 0 0 2px var(--surface); }
+.av-frame.is-big { padding: 7px; }
+.av-frame.is-big .avatar { width: 96px; height: 96px; font-size: 34px; box-shadow: 0 0 0 3px var(--surface); }
+.av-frame.is-big .avatar svg { width: 44px; height: 44px; }
+.av-frame.is-mid { padding: 5px; }
+.av-frame.is-mid .avatar { width: 50px; height: 50px; font-size: 18px; }
+.frame-decor { position: absolute; left: -12%; top: -12%; width: 124%; height: 124%; pointer-events: none; overflow: visible; }
+.fd-leaf { fill: var(--fig-leaf); stroke: var(--surface); stroke-width: 1.2; }
+.fd-leaf.is-light { fill: var(--fig-leaf-2); }
+.fd-frost { fill: #BFE3F7; stroke: #fff; stroke-width: 1.4; }
+.fd-petal { fill: var(--fig-petal); stroke: var(--surface); stroke-width: 1.2; }
+.fd-heart { fill: var(--fig-heart); }
+.fr-wasser { background: conic-gradient(from 200deg, #2F78A8, #8FD0F5, #2F78A8, #5DA9D8, #2F78A8); }
+.fr-gold { background: conic-gradient(#F3D27A, #B8860B, #F7E3A1, #A8730A, #F3D27A); }
+.fr-ranke { background: var(--moss-fill); }
+.fr-dschungel { background: conic-gradient(#2D5B44, #5FA36F, #1E4231, #7CBF6A, #2D5B44); }
+.fr-frost { background: conic-gradient(#CFE8F7, #7AB8DE, #EEF7FD, #9CC9E6, #CFE8F7); }
+.fr-flamme { background: conic-gradient(from 180deg, #F6C453, #E46A2E, #C2361F, #F39A3A, #F6C453); }
+.fr-bluete { background: conic-gradient(#F3A6C0, #E06C95, #F7C9D8, #D9577F, #F3A6C0); }
+.av-frame.is-big.fr-gold, .av-frame.is-big.fr-dschungel, .av-frame.is-big.fr-flamme { padding: 9px; }
+.av-frame.is-mid.fr-gold, .av-frame.is-mid.fr-dschungel, .av-frame.is-mid.fr-flamme { padding: 6px; }
+
+/* Figuren */
+.figure { display: block; width: 100%; height: 100%; overflow: visible; }
+.fig-stem { fill: none; stroke: var(--fig-stem); stroke-width: 2.2; stroke-linecap: round; }
+.fig-leaf { fill: var(--fig-leaf); }
+.fig-leaf.is-light { fill: var(--fig-leaf-2); }
+.fig-leaf.is-sick { fill: var(--fig-sick); }
+.fig-leaf.is-dead { fill: var(--fig-dead); }
+.fig-pot { fill: var(--fig-pot); }
+.fig-rim { fill: var(--fig-rim); }
+.fig-soil { fill: var(--fig-soil); }
+.fig-petal { fill: var(--fig-petal); }
+.fig-heart { fill: var(--fig-heart); }
+.fig-spark { fill: var(--fig-heart); }
+.mood-mittel .fig-stem, .mood-kritisch .fig-stem { stroke: #8A8A4A; }
+
+.thumb-fig { display: grid; place-items: center; width: 100%; height: 100%; background: var(--moss-soft); padding: 4px; }
+.p-thumb.p-thumb-fig { display: grid; place-items: center; padding: 6px; cursor: default; box-sizing: border-box; }
+.tile-img .thumb-fig { padding: 12px; }
+
+.plv-fig, .spp-fig { position: relative; flex: none; display: block; border-radius: 14px; background: var(--moss-soft); }
+.plv-fig { width: 52px; height: 52px; padding: 2px; }
+.spp-fig { width: 42px; height: 42px; padding: 2px; border-radius: 12px; }
+.plv-num {
+  position: absolute; right: -5px; bottom: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px;
+  display: grid; place-items: center; background: var(--moss-fill); color: var(--on-moss);
+  font-family: var(--display); font-weight: 720; font-size: 12px; box-shadow: 0 0 0 2px var(--surface);
+}
+.plv.is-sick .plv-fig, .spp-fig.is-sick { background: var(--alarm-soft); }
+.plv.is-sick .plv-num, .spp-fig.is-sick .plv-num { background: var(--alarm); }
+.plv-big { display: grid; justify-items: center; gap: 6px; margin: 4px 0 12px; }
+.plv-big .figure { width: 150px; height: 150px; }
+.plv-next { font-size: 13px; color: var(--ink-2); }
+
+/* Serie */
+.me-streak { display: inline-flex; align-items: center; gap: 1px; margin-right: 6px; color: var(--ochre); font-weight: 700; }
+.me-streak svg { width: 14px; height: 14px; fill: var(--ochre-soft); }
+.streak-card {
+  display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+}
+.streak-flame { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--ochre-soft); color: var(--ochre); }
+.streak-flame svg { width: 26px; height: 26px; fill: currentColor; fill-opacity: .25; }
+.streak-text { display: grid; gap: 2px; flex: 1; min-width: 0; line-height: 1.3; }
+.streak-text span { font-size: 13px; color: var(--ink-2); }
+.streak-best { display: grid; justify-items: center; flex: none; line-height: 1; }
+.streak-best b { font-family: var(--display); font-size: 22px; color: var(--ochre); }
+.streak-best span { font-size: 11px; color: var(--ink-2); margin-top: 3px; }
+.streak-card.is-broken .streak-flame { background: var(--paper); color: var(--ink-2); }
+
+/* Aufgaben */
+.task-card { margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.task-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; color: inherit; text-decoration: none; font-size: 14px; color: var(--ink-2); }
+.task-head b { color: var(--ink); font-size: 16px; margin-right: 4px; }
+.task-head svg { width: 18px; height: 18px; flex: none; }
+.task-mini { list-style: none; margin: 0; padding: 0; }
+.task-mini li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.tm-ic { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--moss-soft); color: var(--moss); }
+.tm-ic svg { width: 19px; height: 19px; }
+.tm-t { display: grid; flex: 1; min-width: 0; line-height: 1.25; font-weight: 600; font-size: 15px; }
+.tm-t small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+.tm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; min-width: 40px; padding: 0 12px;
+  border: 0; border-radius: 99px; background: var(--moss-soft); color: var(--moss); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.tm-btn svg { width: 18px; height: 18px; }
+.task-group .sec-title { display: flex; align-items: center; gap: 8px; }
+.task-group .sec-title svg { width: 22px; height: 22px; color: var(--moss); }
+.task-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.task-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; }
+.task-list li + li { border-top: 1px solid var(--line); }
+.tl-plant { flex: 1; min-width: 0; color: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-xp { font-size: 13px; color: var(--moss); font-weight: 600; }
+.small-btn { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.small-btn svg { width: 18px; height: 18px; }
+.link-btn.text-link { background: none; border: 0; font: inherit; font-size: 14px; padding: 0; cursor: pointer; }
+
+/* Seltene Abzeichen */
+.sub-title { margin: 22px 0 10px; font-size: 16px; }
+.sub-title .count { font-weight: 500; font-size: 14px; color: var(--ink-2); }
+.badges li { position: relative; }
+.badges li.is-rare.is-earned { border-color: var(--ochre); box-shadow: inset 0 0 0 1px var(--ochre); }
+.b-rare { position: absolute; top: 8px; right: 8px; font-size: 10.5px; font-weight: 700; color: var(--ochre); background: var(--ochre-soft); padding: 2px 6px; border-radius: 99px; }
+.medal-q { font-family: var(--display); font-size: 26px; font-weight: 720; }
+
+/* Auswahl im Profil */
+.pick-group { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pick-group legend { font-size: 15px; font-weight: 600; padding: 0; margin-bottom: 10px; }
+.frame-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.frame-opt {
+  display: grid; justify-items: center; align-content: start; gap: 6px; padding: 14px 4px 10px; background: var(--surface);
+  border: 1.5px solid var(--line); border-radius: 16px; color: inherit; font: inherit; cursor: pointer;
+}
+.frame-opt[aria-pressed="true"] { border-color: var(--moss); box-shadow: inset 0 0 0 1.5px var(--moss); }
+.frame-opt[disabled] { cursor: default; opacity: .5; }
+.fo-name { font-size: 13px; font-weight: 600; }
+.fo-lock { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--ink-2); }
+.fo-lock svg { width: 12px; height: 12px; }
+.title-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.title-opt {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 99px;
+  border: 1.5px solid var(--line); background: var(--surface); color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+}
+.title-opt small { font-size: 11.5px; color: var(--ink-2); }
+.title-opt svg { width: 13px; height: 13px; }
+.title-opt[aria-pressed="true"] { background: var(--moss-fill); border-color: var(--moss-fill); color: var(--on-moss); }
+.title-opt[disabled] { opacity: .55; cursor: default; }

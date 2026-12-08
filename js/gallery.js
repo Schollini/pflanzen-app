@@ -18,7 +18,7 @@ export function plantPhotos(plant, events) {
   return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
-export async function viewPhotos(urls, id) {
+export async function viewPhotos(urls, id, params = null) {
   const plant = await db.get('plants', id);
   if (!plant) return { redirect: '/' };
   const events = (await db.byIndex('events', 'plantId', id)) || [];
@@ -80,10 +80,12 @@ export async function viewPhotos(urls, id) {
 
       const addWrap = app.querySelector('#add-wrap');
       const picker = bindPhotoPicker(app, 'gphoto');
-      app.querySelector('#add-photo').addEventListener('click', () => {
+      const openAdd = () => {
         addWrap.hidden = false;
         addWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      });
+      };
+      app.querySelector('#add-photo').addEventListener('click', openAdd);
+      if (params && params.get('add')) openAdd();
       app.querySelector('#save-photo').addEventListener('click', async () => {
         const ph = await picker.result();
         if (!ph.blobs) { toast('Mach zuerst ein Foto.'); return; }

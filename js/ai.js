@@ -461,6 +461,8 @@ const EVENT_TEXT = {
   photo: () => 'Fortschrittsfoto',
   propagate: (e) => `Ableger genommen${e.childName ? `: ${e.childName}` : ''}`,
   stage: (e) => `Ableger-Stadium: ${e.stageLabel || e.stage || ''}`,
+  clean: () => 'Blätter abgestaubt',
+  bloom: () => 'Blüte entdeckt',
   move: (e) => `an einen neuen Platz umgestellt. Vorher: ${e.fromText || 'unbekannt'}. Jetzt: ${e.toText || 'unbekannt'}`,
   check: (e) => `Gesundheitscheck${e.health?.status ? `: ${e.health.status}` : ''}${e.health?.summary ? ` (${e.health.summary})` : ''}`,
 };

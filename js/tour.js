@@ -55,7 +55,7 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.spark}</div>`,
       title: 'Level und Abzeichen',
-      text: 'Oben auf der Startseite siehst du dein Profil. Dort findest du auch die Steckbriefe deiner Arten. Gute Pflege bringt Erfahrungspunkte für dich und jede Pflanze, schlechte kostet welche.',
+      text: 'Oben auf der Startseite siehst du dein Profil mit Serie, Abzeichen und den Steckbriefen deiner Arten. Gute Pflege bringt Erfahrungspunkte, und jede Pflanze wächst als Figur mit. Aufgaben erscheinen nur, wenn sie wirklich anstehen.',
     },
     {
       art: `<div class="tour-icon">${icon.gear}</div>`,

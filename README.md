@@ -82,3 +82,12 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Wird eine gesunde Pflanze krank, bekommt sie nur halbe EP, bei „Kritisch“ ein Viertel, bis ein Check sie wieder als gesund zeigt. Kein Abzug, wenn sie schon krank ankam oder in den 4 Wochen nach Umtopfen oder Umzug schwächelt. Umtopfen bringt immer +20.
 - Die Steckbriefe der Arten stehen im Profil unter „Sammlung“.
 - 14 Abzeichen. Alles wird aus den Pflegeeinträgen berechnet, auch rückwirkend.
+
+## Spiel-Funktionen (ab 1.6.0)
+
+- **Pflanzenfiguren:** Jede Pflanze ohne Foto erscheint als gezeichnete Figur, die mit ihrem Level wächst (neue Triebe ab Stufe 4 und 7, Blüten ab Stufe 6). Kranke Pflanzen lassen die Blätter hängen.
+- **Serie:** Wochen am Stück, in denen keine Pflanze überfällig war. +10 EP pro Woche, alle 4 Wochen +25 extra.
+- **Seltene Abzeichen:** 8 versteckte Abzeichen, die erst sichtbar werden, wenn man sie hat.
+- **Titel und Rahmen:** Über Level, Abzeichen und Serien freigeschaltet, im Profil unter „Bearbeiten“ wählbar.
+- **Aufgaben:** Nur wenn sie anstehen (Fortschrittsfoto monatlich, Check alle 30 Tage, Abstauben alle 4 Wochen, Düngen nur in der Saison). +10 EP Bonus.
+- Neue Pflege-Einträge: Abstauben und Blüte.
