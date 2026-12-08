@@ -1885,3 +1885,17 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .g-ic svg { width: 19px; height: 19px; }
 .pf-panel .album-teaser { margin-top: 14px; }
 .pf-panel .rules { margin-top: 22px; }
+
+/* ---------- Gießmenge */
+.status-int { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.status-ml { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px 3px 6px; border-radius: 99px; background: var(--water-soft); color: var(--water-ink); font-weight: 650; font-size: 13px; }
+.status-ml svg { width: 14px; height: 14px; }
+.ml-hint { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--water-soft); color: var(--water-ink); font-size: 14px; line-height: 1.35; }
+.ml-hint svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.round-can { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 0; font-size: 14px; color: var(--water-ink); }
+.round-can svg { width: 16px; height: 16px; }
+.round-ml { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 2px; padding: 6px 12px 6px 10px; border-radius: 99px; background: var(--water-soft); color: var(--water-ink); font-size: 17px; }
+.round-ml svg { width: 18px; height: 18px; }
+.ml-more .btn { margin-top: 4px; }
+.round-fig { display: grid; place-items: center; width: 100%; height: 100%; padding: 12%; box-sizing: border-box; }
+.round-fig .figure { width: 100%; height: 100%; }

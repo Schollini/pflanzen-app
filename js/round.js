@@ -4,8 +4,10 @@ import * as D from './dates.js';
 import { icon } from './icons.js';
 import { emptyArt } from './art.js';
 import { inWater } from './cuttings.js';
+import { waterAmount, formatMl } from './water.js';
+import { plantProgress, figureFor } from './progress.js';
 import {
-  esc, loadAll, plantStatus, statusText, photoUrl, coverPhotoId, initials, topBar, shortText, plural, needsWater,
+  esc, loadAll, plantStatus, statusText, photoUrl, coverPhotoId, topBar, shortText, plural, needsWater,
 } from './app.js';
 
 export async function viewRound(urls) {
@@ -19,7 +21,7 @@ export async function viewRound(urls) {
     const st = plantStatus(p, sp, evs, today);
     if (!['overdue', 'today', 'unknown'].includes(st.state)) continue;
     const id = coverPhotoId(p, evs);
-    items.push({ p, sp, st, evs, img: await photoUrl(id, 'full', urls) });
+    items.push({ p, sp, st, evs, amt: waterAmount(p, sp, today), img: await photoUrl(id, 'full', urls) });
   }
   // Raum für Raum, innerhalb eines Raums die dringendsten zuerst
   const room = (x) => (x.p.location || '').trim();
@@ -47,7 +49,8 @@ export async function viewRound(urls) {
 
       const step = () => {
         if (i >= items.length) return finish();
-        const { p, sp, st, img } = items[i];
+        const { p, sp, st, img, amt } = items[i];
+        const rest = items.slice(i).filter((x) => x.amt.ml && !x.amt.reservoir && x.amt.source !== 'ableger').reduce((sum, x) => sum + x.amt.ml, 0);
         const prevRoom = i > 0 ? (items[i - 1].p.location || '') : null;
         const roomChange = (p.location || '') !== prevRoom;
         const hint = sp?.short?.water || shortText(sp?.waterMethod, 60);
@@ -57,12 +60,14 @@ export async function viewRound(urls) {
             <span style="--p:${((i) / items.length).toFixed(3)}"></span>
           </div>
           <p class="round-count">${i + 1} von ${items.length}${p.location && roomChange ? `, jetzt: <strong>${esc(p.location)}</strong>` : ''}</p>
+          ${rest ? `<p class="round-can">${icon.drop}<span>${i === 0 ? 'Für die ganze Runde' : 'Für den Rest der Runde'}: <b>ca. ${esc(formatMl(rest))}</b> Wasser</span></p>` : ''}
           <article class="round-card">
-            <div class="round-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-empty">${initials(p.name)}</span>`}</div>
+            <div class="round-img">${img ? `<img src="${img}" alt="">` : `<span class="round-fig">${figureFor(plantProgress(p, sp, items[i].evs, today), sp)}</span>`}</div>
             <div class="round-body">
               <h2 class="round-name">${esc(p.name)}</h2>
               <p class="round-meta">${esc([sp?.name, p.location].filter(Boolean).join(', '))}</p>
               <p class="round-status is-${st.state}">${esc(statusText(st, p))}</p>
+              <p class="round-ml">${icon.drop}<b>${esc(amt.reservoir ? 'Reservoir auffüllen' : amt.label)}</b></p>
               <p class="round-meta">${esc(last)}</p>
               ${hint ? `<p class="round-hint">${icon.drop}<span>${esc(hint)}</span></p>` : ''}
             </div>

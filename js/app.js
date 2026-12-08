@@ -18,8 +18,9 @@ import * as Progress from './progress.js';
 import * as Tasks from './tasks.js';
 import { viewAlbum } from './album.js';
 import * as Look from './look.js';
+import * as Water from './water.js';
 
-export const APP_VERSION = '1.8.2';
+export const APP_VERSION = '1.9.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -159,6 +160,7 @@ function careRows(sp, plant = null, water = null) {
       short: water.summer === water.winter ? `Alle ${water.summer} Tage` : `Alle ${water.summer} / ${water.winter} Tage`,
       body: joinLines(
         `Sommer alle ${water.summer} Tage, Winter alle ${water.winter} Tage${water.own ? ' (eigene Werte)' : ''}.`,
+        water.amount ? `Menge pro Gießgang: ${water.amount.label}. ${Water.amountNote(water.amount)}` : '',
         water.reason,
         sp.waterMethod,
         sp.waterType ? `Wasser: ${sp.waterType}` : '',
@@ -522,6 +524,7 @@ async function viewPlant(urls, id) {
     winter: ownWinter || num(species?.waterWinter) || 7,
     own: !!(ownSummer || ownWinter),
     reason: plant.intervalReason,
+    amount: Water.waterAmount(plant, species, today),
   };
   if (Cut.isActiveCutting(plant)) {
     const ci = Cut.cuttingInterval(plant);
@@ -610,7 +613,7 @@ async function viewPlant(urls, id) {
     <section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st, plant))}</p>
-        <span class="status-int">alle ${st.interval} Tage</span>
+        <span class="status-int">alle ${st.interval} Tage<b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
       </div>
       ${gauge(st.fill, st.state, 'wide')}
       <p class="status-line">${esc(nextLine)}</p>
@@ -784,6 +787,7 @@ function openCareSheet(plant, startType = 'water') {
     <p class="sheet-sub">${esc(plant.name)}</p>
     <div class="type-tabs" role="tablist">${Object.entries(CARE_TYPES).map(([k, t]) => `<button type="button" role="tab" class="type-tab" data-type="${k}" aria-selected="${k === startType}">${esc(t.label)}</button>`).join('')}</div>
     <label class="field"><span>Datum</span><input type="date" name="date" value="${today}" max="${today}" required></label>
+    <div class="type-fields" data-for="water"><p class="ml-hint" id="ml-hint" hidden></p></div>
     <div class="type-fields" data-for="fertilize">
       ${plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? `<p class="pause-note">Für diese Pflanze gilt eine Düngepause bis ${esc(D.formatFull(plant.fertilizePauseUntil))}.</p>` : ''}
       <label class="field"><span>Dünger <em>optional</em></span><input name="product" placeholder="z. B. COMPO Grünpflanzendünger" autocomplete="off"></label>
@@ -826,6 +830,13 @@ function openCareSheet(plant, startType = 'water') {
     submit.textContent = CARE_TYPES[type].action;
   };
   sheet.querySelectorAll('.type-tab').forEach((b) => b.addEventListener('click', () => showType(b.dataset.type)));
+  db.get('species', plant.speciesId).then((sp) => {
+    const a = Water.waterAmount(plant, sp, today);
+    const el = sheet.querySelector('#ml-hint');
+    if (!el || a.source === 'ableger' && !a.ml) return;
+    el.innerHTML = `${icon.drop}<span><b>${esc(a.reservoir ? 'Reservoir auffüllen' : `Empfohlen: ${a.label}`)}</b>${a.reservoir ? '' : ` ${esc(a.source === 'schaetzung' ? '(grobe Schätzung)' : a.source === 'ki' ? '(Schätzung der KI)' : '(eigener Wert)')}`}</span>`;
+    el.hidden = false;
+  }).catch(() => {});
   sheet.querySelectorAll('.seg-btn[data-seg]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.seg;
     seg[k] = seg[k] === b.dataset.v ? '' : b.dataset.v;
@@ -864,6 +875,7 @@ function openCareSheet(plant, startType = 'water') {
         const fresh = await db.get('plants', plant.id);
         fresh.context = { ...(fresh.context || {}), ...(ev.potSize ? { potSize: ev.potSize } : {}), ...(ev.potMaterial ? { potMaterial: ev.potMaterial } : {}) };
         if (ev.soil) fresh.soil = ev.soil;
+        if (ev.potSize && fresh.waterMl?.source === 'ki') delete fresh.waterMl;
         await db.put('plants', fresh);
       }
       requestPersistence();
@@ -1047,6 +1059,8 @@ async function viewPlantForm(urls, id, params, path) {
     lastWatered: '',
     customSummer: plant?.customSummer || '',
     customWinter: plant?.customWinter || '',
+    mlSummer: plant?.waterMl?.summer || '',
+    mlWinter: plant?.waterMl?.winter || '',
     notes: plant?.notes || '',
   };
   const ctxNow = draft?.ctx || { ...(plant?.context || {}) };
@@ -1058,6 +1072,9 @@ async function viewPlantForm(urls, id, params, path) {
   const locations = [...new Set(plants.map((p) => p.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const sel = species.find((s) => s.id === v.speciesId);
   const today = D.todayISO();
+  const estBase = { ...(plant || {}), waterMl: null, context: plant?.context || {} };
+  const estSummer = Water.estimateMl(estBase, sel, `${today.slice(0, 4)}-07-01`).ml;
+  const estWinter = Water.estimateMl(estBase, sel, `${today.slice(0, 4)}-01-15`).ml;
 
   const html = topBar({ backTo: id ? `/plant/${id}` : '/', backLabel: id ? 'Pflanze' : 'Pflanzen', title: id ? 'Pflanze bearbeiten' : 'Neue Pflanze' })
     + `<form class="form" id="plant-form" novalidate>
@@ -1089,6 +1106,15 @@ async function viewPlantForm(urls, id, params, path) {
           <label class="field"><span>Winter, alle … Tage</span><input type="number" inputmode="numeric" min="1" max="365" name="customWinter" value="${esc(v.customWinter)}" placeholder="${esc(sel?.waterWinter || '')}"></label>
         </div>
       </details>
+      <details class="more ml-more" ${v.mlSummer || v.mlWinter ? 'open' : ''}>
+        <summary>Gießmenge</summary>
+        <p class="muted small">Wie viel Wasser pro Gießgang. Leer lassen, dann schätzt die App aus Topf, Art und Platz${estSummer ? ` (gerade ca. ${esc(Water.formatMl(estSummer))} im Sommer, ${esc(Water.formatMl(estWinter))} im Winter)` : ''}.</p>
+        <div class="two">
+          <label class="field"><span>Sommer, ml</span><input type="number" inputmode="numeric" min="20" max="5000" step="10" name="mlSummer" value="${esc(v.mlSummer)}" placeholder="${esc(estSummer || '')}"></label>
+          <label class="field"><span>Winter, ml</span><input type="number" inputmode="numeric" min="20" max="5000" step="10" name="mlWinter" value="${esc(v.mlWinter)}" placeholder="${esc(estWinter || '')}"></label>
+        </div>
+        ${AI.hasKey() && id ? `<button type="button" class="btn ghost block" id="ml-ai">${icon.scan}<span>Von der KI schätzen lassen</span></button><p class="muted small" id="ml-ai-note" role="status"></p>` : ''}
+      </details>
       <label class="field"><span>Notizen <em>optional</em></span><textarea name="notes" rows="3" placeholder="z. B. gekauft im Dezember, verträgt keine Zugluft">${esc(v.notes)}</textarea></label>
       <p class="form-error" role="alert"></p>
       <button type="submit" class="btn primary block">Pflanze speichern</button>
@@ -1103,8 +1129,28 @@ async function viewPlantForm(urls, id, params, path) {
       let photoRemoved = draft ? !!draft.photoRemoved : false;
       const picker = bindPhotoPicker(app, 'pphoto', currentPhoto, () => { photoRemoved = true; });
       if (draft && draft.photoBlobs) picker.setBlobs(draft.photoBlobs);
-      const values = () => Object.fromEntries(['name', 'speciesId', 'location', 'lastWatered', 'customSummer', 'customWinter', 'notes']
+      const values = () => Object.fromEntries(['name', 'speciesId', 'location', 'lastWatered', 'customSummer', 'customWinter', 'mlSummer', 'mlWinter', 'notes']
         .map((k) => [k, form[k] ? form[k].value : '']));
+
+      let kiMl = plant?.waterMl?.source === 'ki' ? { ...plant.waterMl } : null;
+      form.querySelector('#ml-ai')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const note = form.querySelector('#ml-ai-note');
+        btn.disabled = true;
+        note.textContent = 'Die KI schätzt …';
+        try {
+          const draftPlant = { ...plant, location: form.location.value.trim(), context: { ...(plant?.context || {}), ...Object.fromEntries(Object.entries(ctxNow).filter(([, x]) => x)) } };
+          const r = await AI.estimateWater({ plant: draftPlant, species: species.find((x) => x.id === form.speciesId.value) });
+          form.mlSummer.value = r.summer;
+          form.mlWinter.value = r.winter;
+          kiMl = { summer: r.summer, winter: r.winter, source: 'ki', reason: r.reason };
+          note.textContent = r.reason || 'Übernommen. Speichern nicht vergessen.';
+        } catch (ex) {
+          note.textContent = ex.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
 
       form.querySelectorAll('.seg-btn[data-ctx]').forEach((b) => b.addEventListener('click', () => {
         const k = b.dataset.ctx;
@@ -1132,6 +1178,8 @@ async function viewPlantForm(urls, id, params, path) {
         if (!val.name.trim()) { err.textContent = 'Gib der Pflanze einen Namen.'; form.name.focus(); return; }
         if (!val.speciesId) { err.textContent = 'Wähl eine Pflanzenart aus.'; form.speciesId.focus(); return; }
         if (val.lastWatered && val.lastWatered > today) { err.textContent = 'Das Datum „Zuletzt gegossen“ darf nicht in der Zukunft liegen.'; return; }
+        const badMl = [val.mlSummer, val.mlWinter].some((x) => x && (Number(x) < 20 || Number(x) > 5000));
+        if (badMl) { err.textContent = 'Trag als Gießmenge einen Wert zwischen 20 und 5000 ml ein.'; return; }
         const submit = form.querySelector('[type="submit"]');
         submit.disabled = true;
         try {
@@ -1143,6 +1191,16 @@ async function viewPlantForm(urls, id, params, path) {
           record.customSummer = num(val.customSummer);
           record.customWinter = num(val.customWinter);
           record.notes = val.notes.trim();
+          const mlS = num(val.mlSummer);
+          const mlW = num(val.mlWinter);
+          if (mlS || mlW) {
+            const sum = mlS || mlW;
+            const win = mlW || mlS;
+            const fromKi = kiMl && kiMl.summer === sum && kiMl.winter === win;
+            record.waterMl = fromKi ? { ...kiMl } : { summer: sum, winter: win, source: 'eigen' };
+          } else {
+            delete record.waterMl;
+          }
           const oldCtx = plant?.context || {};
           const newCtx = { ...oldCtx };
           for (const k of [...PLACE_KEYS, ...POT_KEYS]) { if (ctxNow[k]) newCtx[k] = ctxNow[k]; else delete newCtx[k]; }
@@ -2065,6 +2123,7 @@ async function viewScan() {
               context: { ...state.context },
               soil: state.context.soil || '',
               fertilizePauseUntil: c.fertilizePauseUntil || null,
+              ...(c.plantMlSummer ? { waterMl: { summer: c.plantMlSummer, winter: c.plantMlWinter || c.plantMlSummer, source: 'ki' } } : {}),
               notes: '',
             };
             await db.put('plants', plant);

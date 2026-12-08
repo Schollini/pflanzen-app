@@ -99,3 +99,9 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Profil ist ein eigener Tab, die Einstellungen sind über das Zahnrad im Profil erreichbar.
 - Profil → Zahnrad → Darstellung: Modus, 5 Akzentfarben (Moos, Ozean, Terrakotta, Lavendel, Nacht), Schriftgröße, Saison-Look (im Winter Schneeflocken), Startseite zusammenstellen.
 - Feier-Animation mit fallenden Blättern bei Aufstieg, Abzeichen und neuer Album-Karte (aus bei „Bewegung reduzieren“).
+
+## Gießmenge (ab 1.9.0)
+
+- Jede Pflanze zeigt, wie viel Wasser pro Gießgang (Pflanzenseite, Gießen-Fenster, Gießrunde mit Gesamtmenge).
+- Grundschätzung ohne KI aus Topfgröße, Material, Art, Platz und Jahreszeit. Bei neuen Pflanzen schätzt die KI mit, bestehende über „Bearbeiten → Gießmenge → Von der KI schätzen lassen“. Eigene Werte haben Vorrang.
+- Selbstbewässerungstöpfe: „Reservoir auffüllen“. Ableger im Wasser: „Wasser wechseln“. Nach dem Umtopfen in einen anderen Topf wird die KI-Menge verworfen und neu geschätzt.

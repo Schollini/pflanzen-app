@@ -68,6 +68,8 @@ const SCHEMA = {
         plantWaterSummerDays: int('Gießabstand in Tagen für genau diese Pflanze an ihrem Standort und in ihrem Topf, Sommer'),
         plantWaterWinterDays: int('Gießabstand in Tagen für genau diese Pflanze an ihrem Standort und in ihrem Topf, Winter'),
         intervalReason: str('Ein kurzer Satz, warum die Abstände für diese Pflanze so gewählt sind'),
+        plantWaterMlSummer: int('Wassermenge in Millilitern pro Gießgang für genau diese Pflanze in ihrem Topf, Sommer'),
+        plantWaterMlWinter: int('Wassermenge in Millilitern pro Gießgang für genau diese Pflanze in ihrem Topf, Winter'),
         waterMethod: str('Wie gießen, z. B. von oben bis Wasser unten austritt, Überschuss nach 15 Minuten abgießen'),
         waterType: str('Welches Wasser, z. B. kalkarm, zimmerwarm'),
         light: { type: 'string', enum: LIGHT_OPTIONS },
@@ -172,6 +174,7 @@ function buildPrompt(context, forcedSpecies, { noPhoto = false } = {}) {
       'Regeln:',
       '- waterSummerDays und waterWinterDays sind typische Werte für die Art.',
       '- plantWaterSummerDays und plantWaterWinterDays passt du an die Standortangaben an: Licht, Abstand zum Fenster, Topfgröße, Topfmaterial (Ton trocknet schneller, Selbstbewässerung langsamer) und Heizungsnähe.',
+      '- plantWaterMlSummer und plantWaterMlWinter: Wassermenge pro Gießgang in Millilitern, passend zu Topfgröße, Topfmaterial, Art und Pflanzengröße. Faustregel: etwa ein Fünftel bis ein Viertel des Topfvolumens, Sukkulenten deutlich weniger. Runde auf 50 ml.',
       '- Nenne konkrete Zahlen, Monate und Mengen statt allgemeiner Aussagen.',
       '- Schreib knapp: höchstens zwei kurze Sätze pro Textfeld, keine Wiederholungen. Die Felder in short haben höchstens 5 Wörter.',
       '- Wurde die Pflanze kürzlich umgetopft, setze fertilizePauseUntil auf das Datum, bis zu dem nicht gedüngt werden soll, sonst auf einen leeren Text.',
@@ -183,6 +186,7 @@ function buildPrompt(context, forcedSpecies, { noPhoto = false } = {}) {
     '- Bestimme die Art so genau wie möglich. Bist du unsicher, gib eine niedrige confidence an und nenne Alternativen.',
     '- waterSummerDays und waterWinterDays sind typische Werte für die Art.',
     '- plantWaterSummerDays und plantWaterWinterDays passt du an diese Pflanze an: Licht, Abstand zum Fenster, Topfgröße, Topfmaterial (Ton trocknet schneller, Selbstbewässerung langsamer), Heizungsnähe und die Größe der Pflanze auf dem Foto.',
+    '- plantWaterMlSummer und plantWaterMlWinter: Wassermenge pro Gießgang in Millilitern, passend zu Topfgröße, Topfmaterial, Art und Pflanzengröße. Faustregel: etwa ein Fünftel bis ein Viertel des Topfvolumens, Sukkulenten deutlich weniger. Runde auf 50 ml.',
     '- Nenne konkrete Zahlen, Monate und Mengen statt allgemeiner Aussagen.',
     '- Schreib knapp: höchstens zwei kurze Sätze pro Textfeld, keine Wiederholungen. Die Felder in short haben höchstens 5 Wörter.',
     '- Beim Gesundheitscheck bewertest du nur, was auf dem Foto wirklich zu sehen ist. Erfinde keine Probleme.',
@@ -280,6 +284,12 @@ const normHealth = (health) => ({
   nextSteps: (Array.isArray(health?.nextSteps) ? health.nextSteps : []).map(s).filter(Boolean).slice(0, 3),
 });
 
+// Wassermenge: plausibel zwischen 20 ml und 5 Litern, auf 10 ml gerundet, sonst leer
+function mlValue(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 20 && n <= 5000 ? Math.round(n / 10) * 10 : null;
+}
+
 function normalize(raw) {
   const id = raw?.identification || {};
   const care = raw?.care || {};
@@ -303,6 +313,8 @@ function normalize(raw) {
       plantSummer: clampDays(care.plantWaterSummerDays, summer),
       plantWinter: clampDays(care.plantWaterWinterDays, winter),
       intervalReason: s(care.intervalReason),
+      plantMlSummer: mlValue(care.plantWaterMlSummer),
+      plantMlWinter: mlValue(care.plantWaterMlWinter),
       waterMethod: s(care.waterMethod),
       waterType: s(care.waterType),
       light: LIGHT_OPTIONS.includes(care.light) ? care.light : '',
@@ -524,6 +536,39 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
 }
 
 const num0 = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : 0; };
+
+// ---------- Gießmenge für eine bestehende Pflanze schätzen
+
+const WATER_SCHEMA = {
+  type: 'object',
+  properties: {
+    summerMl: int('Wassermenge in Millilitern pro Gießgang, Sommer'),
+    winterMl: int('Wassermenge in Millilitern pro Gießgang, Winter'),
+    reason: str('Ein kurzer Satz, wie die Menge zustande kommt'),
+  },
+  required: ['summerMl', 'winterMl', 'reason'],
+};
+
+export async function estimateWater({ plant, species }) {
+  const ctx = plant.context || {};
+  const prompt = [
+    'Du bist ein erfahrener Zimmerpflanzen-Gärtner. Schätze, wie viel Wasser diese Pflanze pro Gießgang braucht. Antworte auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    `Topf: ${ctx.potSize || 'Größe unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}.`,
+    `Platz: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
+    plant.soil ? `Erde: ${plant.soil}.` : '',
+    `Gießabstände: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
+    '',
+    'Regeln: Faustregel etwa ein Fünftel bis ein Viertel des Topfvolumens, Sukkulenten deutlich weniger, im Winter etwas weniger. Runde auf 50 ml. Bei unbekannter Topfgröße gehe von einem mittleren Topf aus und sag das in reason.',
+  ].filter(Boolean).join('\n');
+  const out = await generateJson({ prompt, schema: WATER_SCHEMA });
+  const j = out.json || {};
+  const summer = mlValue(j.summerMl);
+  const winter = mlValue(j.winterMl) || summer;
+  if (!summer) throw new Error('Die KI hat keine brauchbare Menge geliefert. Versuch es noch einmal.');
+  return { summer, winter, reason: s(j.reason), usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
+}
 
 export async function testConnection() {
   const controller = new AbortController();
