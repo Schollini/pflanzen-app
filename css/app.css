@@ -2056,3 +2056,73 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 @media (prefers-reduced-motion: reduce) { #app.is-entering { animation: none; } }
 .tabbar a svg { padding: 3px 14px; border-radius: 99px; transition: background .2s; box-sizing: content-box; }
 .tabbar a[aria-current="page"] svg { background: var(--moss-soft); }
+
+/* ---------- Ableger-Anleitung (2.3) */
+.crow-link { display: flex; align-items: center; gap: 2px; margin-top: 10px; white-space: normal; color: var(--moss); font-weight: 650; text-decoration: none; }
+.crow-link svg { width: 18px; height: 18px; }
+
+.guide-hero { padding-top: 6px; }
+.guide-kicker { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--moss); font-size: 15px; font-weight: 600; }
+.guide-kicker svg { width: 18px; height: 18px; flex: none; }
+.guide-method { margin: 6px 0 0; font-family: var(--display); font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; text-wrap: balance; }
+.guide-level { display: inline-block; margin: 12px 0 0; padding: 4px 11px; border-radius: 99px; font-size: 14px; font-weight: 650; }
+.guide-level.is-easy { background: var(--moss-soft); color: var(--moss); }
+.guide-level.is-mid { background: var(--ochre-soft); color: var(--ochre); }
+.guide-level.is-hard { background: var(--alarm-soft); color: var(--alarm); }
+.guide-verdict { margin: 12px 0 0; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+.guide-facts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.guide-facts li { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; color: var(--ink-2); }
+.guide-facts svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--moss); }
+.guide-skip { display: block; justify-self: start; text-align: left; margin-top: 14px; }
+.guide-warn { margin: 18px 0 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: var(--alarm-soft); color: var(--alarm); font-size: 15px; line-height: 1.45; font-weight: 550; }
+.guide-warn svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+
+.guide-mats { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.guide-check { appearance: none; border: 0; background: none; width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 0; text-align: left; font: 16px/1.35 var(--body); color: var(--ink); cursor: pointer; }
+.gc-box { flex: none; width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; color: transparent; transition: background .15s, border-color .15s; }
+.gc-box svg { width: 15px; height: 15px; stroke-width: 3; }
+.guide-check[aria-pressed="true"] .gc-box { background: var(--moss-fill); border-color: var(--moss-fill); color: var(--on-moss); }
+.guide-check[aria-pressed="true"] > span:last-child { color: var(--ink-2); }
+
+.guide-text { margin: 0; font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+.guide-terms { margin: 14px 0 0; display: grid; gap: 8px; }
+.guide-terms div { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 11px 14px; }
+.guide-terms dt { font-weight: 700; color: var(--moss); font-size: 15px; }
+.guide-terms dd { margin: 3px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+
+/* Schrittliste: Nummern auf einem Pfad, der aktuelle Schritt als Karte */
+.guide-bar { margin: 0 0 8px; }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.guide-steps li { position: relative; }
+.guide-steps li:not(:last-child)::before { content: ''; position: absolute; left: 30px; top: 46px; bottom: -14px; border-left: 2px solid var(--line); }
+.guide-steps li.is-done:not(:last-child)::before { border-left-color: var(--moss-fill); opacity: .45; }
+.guide-step { appearance: none; border: 1px solid transparent; background: none; width: 100%; display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; padding: 12px; border-radius: 20px; text-align: left; color: var(--ink); font: inherit; cursor: pointer; position: relative; transition: background .2s, border-color .2s; }
+.gs-num { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 2px solid var(--line); color: var(--ink-2); box-sizing: border-box; font-family: var(--display); font-size: 17px; transition: background .2s, border-color .2s, color .2s; }
+.gs-num svg { display: none; width: 18px; height: 18px; stroke-width: 3; }
+.gs-body { display: grid; gap: 4px; padding-top: 6px; min-width: 0; }
+.gs-title { font-weight: 650; font-size: 17px; line-height: 1.3; }
+.gs-text { font-size: 16px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.guide-steps li.is-now .guide-step { background: var(--surface); border-color: var(--moss); box-shadow: 0 6px 18px -12px rgba(24, 34, 28, .35); }
+.guide-steps li.is-now .gs-num { background: var(--moss-fill); border-color: var(--moss-fill); color: var(--on-moss); }
+.guide-steps li.is-now .gs-text { color: var(--ink); }
+.guide-steps li.is-done .gs-num { background: var(--moss-soft); border-color: var(--moss-soft); color: var(--moss); }
+.guide-steps li.is-done .gs-num b { display: none; }
+.guide-steps li.is-done .gs-num svg { display: block; }
+.guide-steps li.is-done .gs-title { color: var(--ink-2); font-weight: 600; }
+.guide-steps li.is-done .gs-text { display: none; }
+.guide-done { margin: 14px 0 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: var(--moss-soft); color: var(--moss); font-size: 15px; font-weight: 600; line-height: 1.45; }
+.guide-done svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.guide-done[hidden] { display: none; }
+
+.guide-mistakes { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 16px; line-height: 1.45; }
+.guide-mistakes li::marker { color: var(--ochre); }
+.guide-after { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.guide-after li { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.ga-k { font-weight: 700; color: var(--ink); }
+.guide-log { margin-top: 30px; }
+.guide-foot { margin: 14px 0 0; text-align: center; line-height: 1.5; }
+.guide-foot .link-btn { display: block; margin: 6px auto 0; }
+.guide .hint-bar { margin-top: 18px; }
+.guide-error { padding-top: 40px; }
+@media (prefers-reduced-motion: reduce) { .guide-step, .gs-num, .gc-box { transition: none; } }
+.guide-direct { display: block; margin: 4px auto 0; }

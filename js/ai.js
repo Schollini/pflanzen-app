@@ -633,6 +633,101 @@ export async function estimateWater({ plant, species }) {
   return { summer, winter, reason: s(j.reason), usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
 }
 
+// ---------- Ableger-Anleitung für Anfänger (einmal pro Art, wird gespeichert)
+
+export const GUIDE_LEVELS = ['leicht', 'mittel', 'schwer', 'kaum'];
+
+const GUIDE_SCHEMA = {
+  type: 'object',
+  properties: {
+    difficulty: { type: 'string', enum: GUIDE_LEVELS, description: 'Wie gut klappt die Vermehrung zu Hause für einen Anfänger' },
+    method: str('Empfohlene Methode in wenigen Wörtern, z. B. "Kopfsteckling im Wasserglas"'),
+    verdict: str('Ein bis zwei Sätze: Klappt das bei dieser Art gut, und was ist der Plan? Ehrlich, auch wenn es schwierig ist'),
+    startIn: { type: 'string', enum: ['wasser', 'erde'], description: 'Wo der Ableger zuerst Wurzeln bilden soll' },
+    rootTime: str('Nur die Zeitspanne bis zu sichtbaren Wurzeln, z. B. "2 bis 4 Wochen"'),
+    materials: { type: 'array', maxItems: 6, items: str('Ein Gegenstand, den man bereitlegt, kurz'), description: 'Was man vorher bereitlegt' },
+    terms: {
+      type: 'array',
+      maxItems: 4,
+      description: 'Jeder Fachbegriff aus der Anleitung, einfach erklärt',
+      items: { type: 'object', properties: { term: str('Begriff, z. B. "Knoten"'), explain: str('Was das ist und woran man es mit bloßem Auge erkennt, ein bis zwei Sätze') }, required: ['term', 'explain'] },
+    },
+    findSpot: str('Woran man an der eigenen Pflanze den passenden Trieb und die Schnittstelle erkennt, zwei bis vier kurze Sätze'),
+    steps: {
+      type: 'array',
+      minItems: 4,
+      maxItems: 8,
+      items: { type: 'object', properties: { title: str('Kurzer Titel, höchstens 5 Wörter'), text: str('Was genau zu tun ist, ein bis drei kurze Sätze mit Maßen und Zeiten') }, required: ['title', 'text'] },
+    },
+    mistakes: { type: 'array', maxItems: 4, items: str('Typischer Anfängerfehler und wie man es richtig macht, ein Satz') },
+    warning: str('Sicherheitshinweis, z. B. zu giftigem oder reizendem Pflanzensaft, sonst leer'),
+    stages: {
+      type: 'object',
+      description: 'Was in jeder Phase nach dem Schneiden zu tun und zu erwarten ist, je ein bis zwei Sätze',
+      properties: {
+        wasser: str('Phase im Wasserglas'),
+        erde: str('Phase in Anzuchterde'),
+        bewurzelt: str('Wann und wie man den bewurzelten Ableger eintopft'),
+      },
+      required: ['wasser', 'erde', 'bewurzelt'],
+    },
+  },
+  required: ['difficulty', 'method', 'verdict', 'startIn', 'rootTime', 'materials', 'terms', 'findSpot', 'steps', 'mistakes', 'warning', 'stages'],
+};
+
+export function normGuide(j) {
+  const list = (v, max) => (Array.isArray(v) ? v : []).map(s).filter(Boolean).slice(0, max);
+  const steps = (Array.isArray(j?.steps) ? j.steps : [])
+    .map((x) => ({ title: s(x?.title), text: s(x?.text) }))
+    .filter((x) => x.text)
+    .map((x) => ({ title: x.title || shortTitle(x.text), text: x.text }))
+    .slice(0, 8);
+  if (steps.length < 2) return null;
+  const st = j?.stages || {};
+  return {
+    difficulty: GUIDE_LEVELS.includes(j?.difficulty) ? j.difficulty : 'mittel',
+    method: s(j?.method),
+    verdict: s(j?.verdict),
+    startIn: j?.startIn === 'erde' ? 'erde' : 'wasser',
+    rootTime: s(j?.rootTime),
+    materials: list(j?.materials, 6),
+    terms: (Array.isArray(j?.terms) ? j.terms : []).map((t) => ({ term: s(t?.term), explain: s(t?.explain) })).filter((t) => t.term && t.explain).slice(0, 4),
+    findSpot: s(j?.findSpot),
+    steps,
+    mistakes: list(j?.mistakes, 4),
+    warning: s(j?.warning).replace(/^(keine?|leer|-|–)\.?$/i, ''),
+    stages: { wasser: s(st.wasser), erde: s(st.erde), bewurzelt: s(st.bewurzelt) },
+  };
+}
+
+const shortTitle = (text) => text.split(/[.,:;]/)[0].split(' ').slice(0, 4).join(' ');
+
+export async function propagationGuide({ plant, species }) {
+  const ctx = plant?.context || {};
+  const prompt = [
+    'Du bist ein erfahrener Gärtner und erklärst einem kompletten Anfänger, wie er von seiner Zimmerpflanze einen Ableger macht. Der Leser hat das noch nie gemacht und kennt keine Fachbegriffe. Antworte auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    `Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    species?.propagation ? `Bisherige Kurzinfo zur Vermehrung: ${species.propagation}` : '',
+    species?.propagationMonths?.length ? `Beste Monate laut Steckbrief: ${species.propagationMonths.join(', ')}.` : '',
+    species?.toxicity ? `Giftigkeit laut Steckbrief: ${species.toxicity}` : '',
+    plant ? `Die Pflanze des Lesers: ${plant.name}${ctx.potSize ? `, Topf ${ctx.potSize}` : ''}.` : '',
+    '',
+    'Regeln:',
+    '- Wähle die Methode, die für Anfänger zu Hause am sichersten klappt. Gibt es mehrere, nimm die einfachste.',
+    '- Gelingen Ableger bei dieser Art kaum (zum Beispiel weil man sie meist aus Samen zieht oder veredelt), sag das ehrlich in verdict, setze difficulty auf "kaum" und beschreibe den besten machbaren Weg für zu Hause.',
+    '- Jeder Schritt ist eine konkrete Handlung, die man sofort ausführen kann. Nenne Maße in Zentimetern, Anzahl der Blätter und Zeiten.',
+    '- Erkläre in terms jeden Fachbegriff, den du in method, findSpot oder steps benutzt (zum Beispiel Knoten, Luftwurzel, Kindel, Abmoosen), so dass man ihn an der Pflanze mit bloßem Auge findet.',
+    '- Kurze Sätze, Du-Form, freundlich und ruhig.',
+    '- warning nur, wenn es wirklich etwas zu beachten gibt, etwa giftigen Milchsaft. Sonst leer lassen.',
+    '- Erfinde nichts. Wenn du unsicher bist, wähle die vorsichtigere Variante.',
+  ].filter(Boolean).join('\n');
+  const out = await generateJson({ prompt, schema: GUIDE_SCHEMA });
+  const guide = normGuide(out.json || {});
+  if (!guide) throw new Error('Die KI hat keine brauchbare Anleitung geliefert. Versuch es noch einmal.');
+  return { ...guide, usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
+}
+
 export async function testConnection() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);

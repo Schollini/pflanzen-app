@@ -137,3 +137,11 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Pflanzenseite: Termin in einer Zeile, Abstand und Menge als Plaketten; Vorhersage-Karte ohne doppelten Termin.
 - Figuren statt Buchstaben im Plan und in der Artenliste, eigenes Fensterbank-Symbol, aktiver Tab hinterlegt, weiches Einblenden beim Seitenwechsel.
 - Behoben: Schatten der Tab-Leiste im hellen Modus, Silbentrennung in der Statistik, Monatsbalken im Dunkelmodus.
+
+## Ableger-Anleitung (2.3.0)
+
+- „Ableger machen“ auf der Pflanzenseite öffnet eine Anleitung für Anfänger: Methode, wie gut es bei der Art klappt (auch ehrlich „kaum“), beste Zeit, Material zum Abhaken, Begriffe wie Knoten einfach erklärt, 4 bis 8 Schritte zum Abhaken, typische Fehler und wie es nach dem Schneiden weitergeht.
+- Die KI schreibt die Anleitung einmal pro Art; sie wird in der Art gespeichert, ist danach offline da und steckt in der Datensicherung. „Neu schreiben lassen“ erstellt sie neu.
+- Abgehakte Schritte bleiben auf dem Gerät gespeichert, bis der Ableger eingetragen ist.
+- „Ableger eintragen“ wählt Wasser oder Erde passend zur Anleitung vor. Die Ableger-Karte zeigt danach Tipps passend zur Art statt allgemeiner Hinweise.
+- Ohne KI-Schlüssel zeigt die Seite die Kurzinfo aus dem Steckbrief und den Weg zur Einrichtung.

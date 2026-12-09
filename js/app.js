@@ -23,8 +23,9 @@ import * as Water from './water.js';
 import * as Weather from './weather.js';
 import * as Twin from './twin.js';
 import { sceneSection } from './scene.js';
+import { viewGuide } from './guide.js';
 
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -267,6 +268,9 @@ function careRows(sp, plant = null, water = null) {
   add(icon.bottle, 'Düngen', D.monthsShort(sp.fertilizeMonths) || sh.fertilize, joinLines(D.monthsText(sp.fertilizeMonths), sp.fertilizeDetail));
   add(icon.pot, 'Umtopfen', D.monthsShort(sp.repotMonths) || sh.repot, joinLines(D.monthsText(sp.repotMonths), sp.repotSigns));
   add(icon.scissors, 'Vermehrung', sh.propagation, joinLines(sp.propagation, D.monthsText(sp.propagationMonths) ? `Beste Zeit: ${D.monthsText(sp.propagationMonths)}` : ''));
+  if (plant?.id && !Cut.isActiveCutting(plant) && rows.length && rows[rows.length - 1].label === 'Vermehrung') {
+    rows[rows.length - 1].link = { href: `/plant/${plant.id}/ableger`, text: 'Schritt-für-Schritt-Anleitung' };
+  }
   add(icon.alert, 'Giftig', sh.toxicity, sp.toxicity);
   if (sp.problems) {
     const n = String(sp.problems).split('\n').filter(Boolean).length;
@@ -296,7 +300,7 @@ function placeText(ctx = {}, location = '') {
 
 const careAccordion = (rows) => `<div class="crows">${rows.map((r) => `<details class="crow">
     <summary><span class="crow-k">${r.icon}<span>${esc(r.label)}</span></span><span class="crow-v">${esc(r.short)}</span><span class="crow-chev">${icon.chevDown}</span></summary>
-    <div class="crow-body">${esc(r.body)}</div>
+    <div class="crow-body">${esc(r.body)}${r.link ? `<a class="crow-link" href="#${esc(r.link.href)}">${esc(r.link.text)}${icon.chevron}</a>` : ''}</div>
   </details>`).join('')}</div>`;
 
 function healthCard(h, { compact = false } = {}) {
@@ -738,14 +742,14 @@ async function viewPlant(urls, id) {
       ${aftercare.items?.length ? `<ul class="aftercare">${aftercare.items.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul>` : ''}
       ${aftercare.watchFor?.length ? `<ul class="watch">${aftercare.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     </details>` : ''}
-    ${plant.cutting ? Cut.cuttingCard(plant, parent, today) : ''}
+    ${plant.cutting ? Cut.cuttingCard(plant, parent, today, species) : ''}
     <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
     <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
       ${careAccordion(careRows(species || {}, plant, water))}
       ${Cut.childrenList(children)}
       <div class="care-links">
         ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
-        ${Cut.isActiveCutting(plant) ? '' : `<button type="button" class="btn ghost block" id="cutting-open">${icon.scissors}<span>Ableger anlegen</span></button>`}
+        ${Cut.isActiveCutting(plant) ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
       </div>
     </section>
     <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
@@ -781,7 +785,6 @@ async function viewPlant(urls, id) {
       app.querySelector('#moist-btn')?.addEventListener('click', (e) => markMoist(plant.id, e.currentTarget));
       app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
-      app.querySelector('#cutting-open')?.addEventListener('click', () => Cut.openCuttingSheet(sheet, plant));
       Cut.bindCuttingCard(app, plant, render);
       bindAskPanel(app, plant, species, events, render);
       app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
@@ -2494,6 +2497,7 @@ const routes = [
   [/^\/plant\/new$/, (u, p, path) => viewPlantForm(u, null, p, path), null],
   [/^\/plant\/scan$/, (u) => viewScan(u), null],
   [/^\/plant\/([^/]+)\/photos$/, (u, id, p) => viewPhotos(u, id, p), null],
+  [/^\/plant\/([^/]+)\/ableger$/, (u, id) => viewGuide(u, id), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
   [/^\/plant\/([^/]+)$/, (u, id) => viewPlant(u, id), null],
   [/^\/species$/, viewSpeciesList, null],

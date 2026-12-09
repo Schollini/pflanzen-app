@@ -28,7 +28,13 @@ export function cuttingInterval(p) {
 
 const path = (c) => [c.start || 'wasser', 'bewurzelt', 'fertig'];
 
-export function cuttingCard(plant, parent, today) {
+// Tipp zum Stadium: aus der Ableger-Anleitung der Art, sonst allgemein
+function hintFor(stage, species) {
+  const st = species?.propGuide?.stages || {};
+  return { wasser: st.wasser, substrat: st.erde, bewurzelt: st.bewurzelt }[stage] || HINTS[stage] || '';
+}
+
+export function cuttingCard(plant, parent, today, species = null) {
   const c = plant.cutting;
   if (!c) return '';
   const steps = path(c);
@@ -41,7 +47,7 @@ export function cuttingCard(plant, parent, today) {
       <span class="muted small">seit ${days === 0 ? 'heute' : `${days} ${days === 1 ? 'Tag' : 'Tagen'}`}</span>
     </div>
     <ol class="stepper">${steps.map((k, i) => `<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}"><span class="dot"></span><span>${esc(STAGES[k])}</span></li>`).join('')}</ol>
-    ${HINTS[c.stage] ? `<p class="cutting-hint">${esc(HINTS[c.stage])}</p>` : ''}
+    ${hintFor(c.stage, species) ? `<p class="cutting-hint">${esc(hintFor(c.stage, species))}</p>` : ''}
     ${next ? `<button type="button" class="btn ghost block" id="cutting-next" data-next="${next}">${icon.check}<span>Weiter: ${esc(STAGES[next])}</span></button>` : ''}
   </section>`;
 }
@@ -69,9 +75,9 @@ export function childrenList(children) {
   </div>`;
 }
 
-export function openCuttingSheet(sheet, parent) {
+export function openCuttingSheet(sheet, parent, { start: startIn = 'wasser', onCreated = null } = {}) {
   const today = D.todayISO();
-  let start = 'wasser';
+  let start = startIn === 'substrat' ? 'substrat' : 'wasser';
   sheet.innerHTML = `<form class="sheet-form" novalidate>
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>Ableger anlegen</h2>
@@ -120,6 +126,7 @@ export function openCuttingSheet(sheet, parent) {
     await db.put('events', { id: uid(), plantId: child.id, type: 'water', date, note: start === 'wasser' ? 'Ins Wasser gestellt' : 'Eingesetzt und angegossen', photoId: null, createdAt: Date.now() });
     await db.put('events', { id: uid(), plantId: parent.id, type: 'propagate', childId: child.id, childName: name, date, note: '', photoId: null, createdAt: Date.now() });
     requestPersistence();
+    onCreated?.(child);
     close();
     toast(`${name} angelegt`);
     go(`/plant/${child.id}`);
