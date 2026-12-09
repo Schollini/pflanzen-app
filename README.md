@@ -159,3 +159,9 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 
 - Beim Tippen auf dem iPhone springt die Seite hinter einem offenen Fenster nicht mehr nach unten; das Fenster rückt über die Tastatur, das Feld bleibt über den Knöpfen sichtbar.
 - Auf normalen Seiten wird ein Feld, das unter der Tastatur verschwinden würde, in den sichtbaren Bereich geholt.
+
+## Namen und Begriffe (2.4.2)
+
+- Aussaat: Wer einen botanischen Namen eintippt, bekommt den deutschen Namen als Titel und den botanischen darunter. Ältere Aussaaten mit nur botanischem Namen holen den deutschen Namen einmal nach.
+- Begriffe stehen nicht mehr ganz unten, sondern hinter einem schwebenden Knopf „Begriffe“, der ein Fenster zum Auf- und Zuklappen öffnet (Aussaat und Ableger-Anleitung).
+- Seitenwechsel blendet nur noch weich ein, ohne Verschieben, damit schwebende Knöpfe nicht springen.

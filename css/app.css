@@ -2051,7 +2051,7 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .pi-img .thumb-fig { padding: 3px; }
 
 /* Weicher Seitenwechsel und aktiver Tab */
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
 #app.is-entering { animation: page-in .22s cubic-bezier(.2, .7, .3, 1); }
 @media (prefers-reduced-motion: reduce) { #app.is-entering { animation: none; } }
 .tabbar a svg { padding: 3px 14px; border-radius: 99px; transition: background .2s; box-sizing: content-box; }
@@ -2241,3 +2241,15 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .sheet { margin-bottom: var(--kb, 0px); max-height: min(92vh, calc(var(--vvh, 100vh) - 12px)); }
 #app { padding-bottom: calc(40px + var(--kb, 0px)); }
+
+/* Begriffe zum Nachschlagen (2.4.2) */
+.terms-fab { position: fixed; z-index: 30; right: max(16px, calc((100vw - 640px) / 2 + 16px)); bottom: calc(18px + var(--safe-bottom)); display: inline-flex; align-items: center; gap: 7px; padding: 0 14px 0 12px; min-height: 46px; border: 0; border-radius: 99px; background: var(--moss-fill); color: var(--on-moss); font: 650 15px var(--body); box-shadow: 0 8px 22px -8px rgba(24, 34, 28, .5); cursor: pointer; }
+.terms-fab svg { width: 19px; height: 19px; }
+.tf-n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--on-moss) 22%, transparent); font-size: 13px; box-sizing: border-box; }
+.has-fab { padding-bottom: 70px; }
+.terms-list { display: grid; gap: 8px; }
+.term { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 0 14px; }
+.term summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; font-weight: 700; color: var(--moss); }
+.term summary::-webkit-details-marker { display: none; }
+.term[open] summary .crow-chev svg { transform: rotate(180deg); }
+.term p { margin: 0 0 12px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }

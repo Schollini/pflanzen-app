@@ -4,6 +4,7 @@ import * as D from './dates.js';
 import * as AI from './ai.js';
 import * as Cut from './cuttings.js';
 import { icon } from './icons.js';
+import { termsButton, bindTerms } from './terms.js';
 import { app, esc, topBar, render, sheet, toast } from './app.js';
 
 const LEVEL = {
@@ -145,7 +146,8 @@ function guideHtml(plant, species, g, today, prog) {
 
     ${canLog ? `<button type="button" class="btn primary block guide-log" data-log>${icon.scissors}<span>Ableger eintragen</span></button>` : ''}
     <p class="muted small guide-foot">Geschrieben von der KI${g.model ? ` (${esc(AI.modelName(g.model))})` : ''}${made ? ` am ${esc(made)}` : ''}. Wenn etwas komisch klingt, frag im Tab „Fragen“ nach.
-      ${AI.hasKey() ? '<button type="button" class="link-btn small" id="guide-regen">Neu schreiben lassen</button>' : ''}</p>`;
+      ${AI.hasKey() ? '<button type="button" class="link-btn small" id="guide-regen">Neu schreiben lassen</button>' : ''}</p>
+    ${termsButton(g.terms)}`;
 }
 
 function noKeyHtml(plant, species, today) {
@@ -180,7 +182,7 @@ export async function viewGuide(urls, id) {
   else body = noKeyHtml(plant, species, today);
 
   return {
-    html: head + `<div class="guide">${body}</div>`,
+    html: head + `<div class="guide ${g?.terms?.length ? 'has-fab' : ''}">${body}</div>`,
     title: 'Ableger',
     bind() {
       const root = app.querySelector('.guide');
@@ -209,6 +211,7 @@ export async function viewGuide(urls, id) {
         runGen();
       });
       if (!g) return;
+      bindTerms(root, g.terms);
 
       const prog = readProgress(id);
       const save = () => writeProgress(id, prog);

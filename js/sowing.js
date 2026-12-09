@@ -4,6 +4,7 @@ import * as D from './dates.js';
 import * as AI from './ai.js';
 import * as G from './game.js';
 import { icon } from './icons.js';
+import { termsButton, bindTerms } from './terms.js';
 import {
   app, esc, topBar, render, sheet, toast, go, confirmBox, photoUrl, savePhoto, photoPicker, bindPhotoPicker,
   speciesFromResult, findSpeciesMatch,
@@ -288,7 +289,7 @@ export async function viewSow(urls, id) {
   if (sw.status === 'active' && st.germ === 'early') today_.push(`<p class="sow-today-line">${icon.calendar}<span>Die ersten Keimlinge zeigen sich ab Tag ${p.germDaysMin}, also ab ${esc(D.formatDayMonth(D.addDays(sw.sownAt, p.germDaysMin)).replace(/\.$/, ''))}. Bis dahin nur feucht halten.</span></p>`);
   if (sw.status === 'active' && st.germ === 'window') today_.push(`<p class="sow-today-line">${icon.sprout}<span>Jetzt können die ersten Keimlinge kommen. Schau jeden Tag nach.</span></p>`);
 
-  const html = head + `<div class="sow-page">
+  const html = head + `<div class="sow-page ${p.terms.length ? 'has-fab' : ''}">
     <section class="sow-hero">
       ${await sowThumb(sw, urls, 'sow-hero-img')}
       <div>
@@ -339,10 +340,6 @@ export async function viewSow(urls, id) {
       ${phasesHtml(sw)}
     </section>
 
-    ${p.terms.length ? `<section class="block-sec">
-      <h2 class="sec-title">Begriffe einfach erklärt</h2>
-      <dl class="guide-terms">${p.terms.map((t) => `<div><dt>${esc(t.term)}</dt><dd>${esc(t.explain)}</dd></div>`).join('')}</dl>
-    </section>` : ''}
     ${p.mistakes.length ? `<section class="block-sec">
       <h2 class="sec-title">Häufige Fehler</h2>
       <ul class="guide-mistakes">${p.mistakes.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
@@ -350,6 +347,7 @@ export async function viewSow(urls, id) {
 
     <p class="muted small guide-foot">Plan von der KI${sw.model ? ` (${esc(AI.modelName(sw.model))})` : ''}, erstellt am ${esc(D.formatFull(D.toISO(new Date(sw.createdAt))))}. Bei Fragen hilft der Tab „Fragen“ bei deinen Pflanzen.
       <button type="button" class="link-btn small danger-link" data-sow-act="delete">Aussaat löschen</button></p>
+    ${termsButton(p.terms)}
   </div>`;
 
   return {
@@ -358,6 +356,8 @@ export async function viewSow(urls, id) {
     bind() {
       const root = app.querySelector('.sow-page');
       bindSowButtons(root);
+      bindTerms(root, p.terms);
+      fixLatinName(sw);
 
       // Schritte abhaken, ohne die Seite neu aufzubauen
       root.querySelectorAll('[data-sstep]').forEach((b) => b.addEventListener('click', async () => {
@@ -458,6 +458,32 @@ export async function viewSow(urls, id) {
       }));
     },
   };
+}
+
+// Ältere Aussaaten, die nur den botanischen Namen tragen: deutschen Namen einmal nachholen
+const looksLatin = (sw) => {
+  const n = (sw.name || '').trim().toLowerCase();
+  const sci = (sw.plan.seed.scientificName || '').trim().toLowerCase();
+  return !!n && (n === sci || /^[a-z]+ [a-z-]+$/.test(n) && /[a-z]+(um|us|a|is|ii|ae|ensis|ii)$/.test(n.split(' ')[1]));
+};
+async function fixLatinName(sw) {
+  if (sw.nameChecked || !AI.hasKey() || !looksLatin(sw)) return;
+  const id = sw.id;
+  try {
+    const r = await AI.germanName(sw.plan.seed.scientificName || sw.name);
+    const fresh = await updateSowing(id, (x) => {
+      x.nameChecked = true;
+      if (r.name && x.name === sw.name) {
+        x.name = r.name;
+        x.plan.seed.name = r.name;
+        if (r.scientificName) x.plan.seed.scientificName = r.scientificName;
+      }
+      return x;
+    });
+    if (fresh && fresh.name !== sw.name && decodeURI(location.hash.slice(1)) === `/sow/${id}`) render();
+  } catch {
+    // Später nochmal versuchen; nichts kaputt
+  }
 }
 
 // ---------- Dialoge

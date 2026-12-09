@@ -856,10 +856,12 @@ export async function sowingPlan({ photos = [], typed = '', forced = null, count
   const prompt = [
     'Du bist ein erfahrener Gärtner und hilfst einem kompletten Anfänger, Samen drinnen auf der Fensterbank anzuziehen, vom Samen bis zur eigenen kleinen Pflanze im Topf. Der Leser hat das noch nie gemacht und kennt keine Fachbegriffe. Antworte auf Deutsch im vorgegebenen JSON-Format.',
     '',
-    forced ? `Die Samen sind sicher: ${forced.name}${forced.scientificName ? ` (${forced.scientificName})` : ''}. Bestimme nicht neu, setze confidence auf "hoch" und candidates leer.`
+    forced?.scientificName ? `Die Samen sind sicher: ${forced.name} (${forced.scientificName}). Bestimme nicht neu, setze confidence auf "hoch" und candidates leer.`
+      : forced ? `Der Leser sagt, was er säen möchte: „${forced.name}“. Das kann ein deutscher oder ein botanischer Name sein, auch mit Schreibfehlern. Trag in name den gebräuchlichen deutschen Namen und in scientificName den botanischen Namen genau dieser Pflanze ein. Setze confidence auf "hoch" und candidates leer.`
       : photos.length ? 'Bestimme zuerst die Samen auf den Fotos. Beschreibe in features, was du siehst. Steht eine Sorte auf einer Samentüte, übernimm sie. Bist du unsicher, setze confidence auf "mittel" oder "niedrig" und nenne in candidates bis zu drei andere passende Pflanzen.'
         : '',
     typed ? `Der Leser sagt dazu: ${typed}` : '',
+    'In name gehört immer der gebräuchliche deutsche Name, auch wenn der Leser einen botanischen Namen nennt. Nur wenn es keinen deutschen Namen gibt, nimm den botanischen.',
     count ? `Er möchte etwa ${count} Samen säen.` : '',
     `Heute ist ${month} ${new Date().getFullYear()}, die Anzucht findet in Deutschland drinnen statt.`,
     '',
@@ -875,9 +877,36 @@ export async function sowingPlan({ photos = [], typed = '', forced = null, count
   const plan = normSowPlan(out.json || {});
   if (!plan) throw new Error('Die KI hat keinen brauchbaren Plan geliefert. Versuch es noch einmal.');
   if (forced) {
-    plan.seed = { ...plan.seed, name: forced.name || plan.seed.name, scientificName: forced.scientificName || plan.seed.scientificName, confidence: 'hoch', candidates: [] };
+    // Aus der Vorschlagsliste: beide Namen stehen fest. Selbst getippt: deutschen Namen von der KI nehmen.
+    const known = !!forced.scientificName;
+    plan.seed = {
+      ...plan.seed,
+      name: known ? forced.name : plan.seed.name || forced.name,
+      scientificName: known ? forced.scientificName : plan.seed.scientificName,
+      confidence: 'hoch',
+      candidates: [],
+    };
   }
   return { plan, usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
+}
+
+// Deutscher Name zu einem botanischen Namen (für ältere Aussaaten, die nur den botanischen Namen tragen)
+const NAME_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: str('Gebräuchlicher deutscher Name der Pflanze, leer wenn es keinen gibt'),
+    scientificName: str('Korrekter botanischer Name'),
+  },
+  required: ['name', 'scientificName'],
+};
+
+export async function germanName(text) {
+  const out = await generateJson({
+    prompt: `Wie heißt die Pflanze „${text}“ auf Deutsch? Antworte auf Deutsch im vorgegebenen JSON-Format. Gibt es keinen gebräuchlichen deutschen Namen, lass name leer.`,
+    schema: NAME_SCHEMA,
+    timeoutMs: 40000,
+  });
+  return { name: s(out.json?.name), scientificName: s(out.json?.scientificName) };
 }
 
 export async function testConnection() {

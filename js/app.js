@@ -27,7 +27,7 @@ import { viewGuide } from './guide.js';
 import * as Sow from './sowing.js';
 import { initKeyboard, scrollLocked } from './keyboard.js';
 
-export const APP_VERSION = '2.4.1';
+export const APP_VERSION = '2.4.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
