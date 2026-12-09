@@ -29,7 +29,7 @@ import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 import * as Settle from './settle.js';
 
-export const APP_VERSION = '2.6.1';
+export const APP_VERSION = '2.6.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2184,7 +2184,9 @@ async function viewScan() {
           <a class="text-link center" href="#/plant/new">Ohne KI von Hand anlegen</a>`;
 
         const status = root.querySelector('.photo-status');
-        root.querySelectorAll('input[type="file"]').forEach((input) => input.addEventListener('change', async () => {
+        // Nur die beiden Knöpfe fürs Hauptfoto. Die Zusatzfotos (Blatt, Unterseite, Blüte) haben eigene Felder
+        // und dürfen das Hauptfoto, das später Titelbild wird, nicht ersetzen.
+        root.querySelectorAll('#scan-cam, #scan-lib').forEach((input) => input.addEventListener('change', async () => {
           const file = input.files && input.files[0];
           if (!file) return;
           status.textContent = 'Foto wird vorbereitet …';

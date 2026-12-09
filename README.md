@@ -191,3 +191,4 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - In den ersten vier Wochen gibt es keine Düngen-Aufgabe, und eine Verschlechterung beim Gesundheitscheck kostet keine EP.
 - Schon eingetragene Pflanzen (bis 30 Tage alt) bekommen auf der Pflanzenseite den Knopf „Frisch gekauft? Eingewöhnung starten“.
 - 2.6.1: „Seit … bei dir“ zählt ab dem Eintragen oder dem Kaufdatum, nicht ab dem geschätzten Gießstand.
+- 2.6.2: Zusatzfotos beim Bestimmen (Blatt, Unterseite, Blüte) ersetzen nicht mehr das Hauptfoto. Vorher wurde das letzte Zusatzfoto zum Titelbild.
