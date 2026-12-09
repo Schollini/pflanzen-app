@@ -5,6 +5,7 @@ import * as AI from './ai.js';
 import * as G from './game.js';
 import { icon } from './icons.js';
 import { termsButton, bindTerms } from './terms.js';
+import * as Cal from './calendar.js';
 import {
   app, esc, topBar, render, sheet, toast, go, confirmBox, photoUrl, savePhoto, photoPicker, bindPhotoPicker,
   speciesFromResult, findSpeciesMatch,
@@ -46,6 +47,79 @@ const lastIso = (list) => [...(list || [])].sort().pop() || null;
 const maxIso = (...xs) => xs.filter(Boolean).sort().pop() || null;
 export const isActive = (sw) => sw.status === 'active';
 
+// ---------- Timer für Wartezeiten in Schritten, z. B. „48 Stunden vorquellen“
+
+const WAIT_MAX_H = 24 * 7;
+const HOUR = 3600000;
+const WORDS = { ein: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7 };
+const WAIT_HINT = /(quell|weich|leg|lass|wart|trockn|ruh|liegen|stehen|kühlschrank|stratifiz|antrockn|ziehen)/;
+
+// Wartezeit eines Schritts in Stunden: von der KI angegeben, bei älteren Plänen aus dem Text gelesen
+export function stepWaitHours(step, phaseKey) {
+  if (phaseKey === 'keimen') return null;
+  if (typeof step.waitHours === 'number') return step.waitHours > 0 ? Math.min(step.waitHours, WAIT_MAX_H) : null;
+  const t = `${step.title} ${step.text}`.toLowerCase();
+  if (!WAIT_HINT.test(t)) return null;
+  if (/über nacht/.test(t)) return 12;
+  const unit = (re, f) => {
+    const m = re.exec(t);
+    if (!m || /alle\s*$/.test(t.slice(0, m.index))) return null;
+    const n = WORDS[m[1]] ?? parseFloat(m[1].replace(',', '.'));
+    const h = n * f;
+    return Number.isFinite(h) && h >= 1 && h <= WAIT_MAX_H ? h : null;
+  };
+  return unit(/(\d+(?:[.,]\d+)?|eine?n?|zwei|drei|vier|fünf|sechs|sieben)\s*(?:bis\s*\d+\s*)?(?:stunden|stunde|std\.?)(?![a-zäöü])/, 1)
+    ?? unit(/(\d+|eine?n?|zwei|drei|vier|fünf|sechs|sieben)\s*(?:bis\s*\d+\s*)?(?:tagen|tage|tag)(?![a-zäöü])/, 24);
+}
+
+export function waitLabel(h) {
+  if (h > 48 && h % 24 === 0) return `${h / 24} Tage`;
+  return `${String(h).replace('.', ',')} Std.`;
+}
+
+const timerEnd = (tm) => tm.start + tm.hours * HOUR;
+
+export function remainText(ms) {
+  const min = Math.max(0, Math.ceil(ms / 60000));
+  if (min < 60) return `noch ${min} Min.`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `noch ${h} Std.${min % 60 ? ` ${min % 60} Min.` : ''}`;
+  return `noch ${Math.floor(h / 24)} Tage${h % 24 ? ` ${h % 24} Std.` : ''}`;
+}
+
+const endText = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// Laufende und abgelaufene Timer dieser Aussaat
+function timersOf(sw, now = Date.now()) {
+  return Object.entries(sw.timers || {}).map(([key, tm]) => {
+    const [pi, si] = key.split(':').map(Number);
+    const step = sw.plan.phases[pi]?.steps[si];
+    return step ? { key, pi, si, step, ...tm, end: timerEnd(tm), over: timerEnd(tm) <= now } : null;
+  }).filter(Boolean);
+}
+
+// Abgelaufene Timer haken ihren Schritt ab (einmal speichern)
+async function settle(sw, now = Date.now()) {
+  const due = timersOf(sw, now).filter((t) => t.over && !(sw.checks?.[t.pi] || []).includes(t.si));
+  if (!due.length) return sw;
+  return (await updateSowing(sw.id, (x) => {
+    for (const t of due) x.checks = { ...(x.checks || {}), [t.pi]: [...new Set([...(x.checks?.[t.pi] || []), t.si])] };
+    return x;
+  })) || sw;
+}
+
+function timerInfo(sw, now = Date.now()) {
+  const list = timersOf(sw, now);
+  const fresh = list.filter((t) => t.over && !t.seen).sort((a, b) => b.end - a.end)[0];
+  if (fresh) {
+    const ph = sw.plan.phases[fresh.pi];
+    const next = ph.steps[fresh.si + 1] || sw.plan.phases[fresh.pi + 1]?.steps[0];
+    return { state: 'over', t: fresh, next };
+  }
+  const run = list.filter((t) => !t.over).sort((a, b) => a.end - b.end)[0];
+  return run ? { state: 'running', t: run } : null;
+}
+
 export function sowState(sw, today) {
   const p = sw.plan;
   const ph = phaseOf(sw);
@@ -66,7 +140,9 @@ export function sowState(sw, today) {
   else if (germ === 'late') line = `Tag ${day}, noch nichts gekeimt?`;
   else line = `${ph.title}, Tag ${day}`;
   const moistText = p.coverDaily && ph.key === 'keimen' ? 'Erde prüfen, feucht halten und Haube lüften' : 'Erde prüfen und feucht halten';
-  return { ph, day, moistDue, moistText, germ, lateShown, line };
+  const timer = isActive(sw) ? timerInfo(sw) : null;
+  if (timer?.state === 'running') line = `${timer.t.step.title}: ${remainText(timer.t.end - Date.now())}`;
+  return { ph, day, moistDue, moistText, germ, lateShown, line, timer };
 }
 
 const seasonOk = (sw, today) => !sw.plan.sowMonths.length || sw.plan.sowMonths.includes(Number(today.slice(5, 7)));
@@ -82,10 +158,16 @@ async function sowThumb(sw, urls, cls = 'sow-thumb') {
 export async function sowListHtml(list, today, urls) {
   const rows = await Promise.all(list.map(async (sw) => {
     const st = sowState(sw, today);
-    return `<li class="sow-row ${st.moistDue ? 'is-due' : ''}">
+    const over = st.timer?.state === 'over' ? st.timer : null;
+    const run = st.timer?.state === 'running' ? st.timer.t : null;
+    return `<li class="sow-row ${st.moistDue || over ? 'is-due' : ''} ${over ? 'is-ready' : ''}">
       <a class="sow-main" href="#/sow/${esc(sw.id)}">
         ${await sowThumb(sw, urls)}
-        <span class="sow-text"><span class="sow-name">${esc(sw.name)}</span><span class="sow-line">${esc(st.line)}</span>${st.moistDue ? `<span class="sow-due">Heute: ${esc(st.moistText)}</span>` : ''}</span>
+        <span class="sow-text"><span class="sow-name">${esc(sw.name)}</span>
+          ${over ? `<span class="sow-ready">${icon.check}${esc(waitLabel(over.t.hours))} sind um</span><span class="sow-line">Jetzt: ${esc(over.next?.title || 'weiter im Plan')}</span>`
+            : run ? `<span class="sow-line sow-timer">${icon.clock}<span>${esc(run.step.title)}: </span><span data-until="${run.end}">${esc(remainText(run.end - Date.now()))}</span></span>`
+              : `<span class="sow-line">${esc(st.line)}</span>`}
+          ${st.moistDue ? `<span class="sow-due">Heute: ${esc(st.moistText)}</span>` : ''}</span>
       </a>
       ${st.moistDue ? `<button type="button" class="btn ghost small-btn" data-sow-moist="${esc(sw.id)}" aria-label="${esc(`${sw.name}: feucht gehalten`)}">${icon.drop}<span>Erledigt</span></button>` : ''}
     </li>`;
@@ -94,8 +176,9 @@ export async function sowListHtml(list, today, urls) {
 }
 
 export async function homeCard(sowings, today, urls) {
-  const active = sowings.filter(isActive);
+  const active = await Promise.all(sowings.filter(isActive).map((sw) => settle(sw)));
   if (!active.length) return '';
+  startTicker();
   return `<section class="block-sec sow-home">
     <div class="sec-head"><h2 class="sec-title">${icon.sprout}<span>Aussaat</span></h2><a class="text-link" href="#/discover">Alle</a></div>
     ${await sowListHtml(active, today, urls)}
@@ -211,15 +294,41 @@ export async function viewSowNew(urls, params) {
 
 // ---------- Plan-Seite
 
-function stepsHtml(sw, pi, done, open) {
+function timerHtml(sw, pi, si, step, done, open, now) {
+  const h = stepWaitHours(step, sw.plan.phases[pi].key);
+  if (!h) return '';
+  const tm = sw.timers?.[`${pi}:${si}`];
+  if (tm) {
+    const end = timerEnd(tm);
+    if (end <= now) return `<p class="step-timer is-over">${icon.check}<span>${esc(waitLabel(tm.hours))} vorbei, fertig seit ${esc(endText(end))} Uhr</span></p>`;
+    const pct = Math.min(100, Math.max(0, ((now - tm.start) / (tm.hours * HOUR)) * 100));
+    return `<div class="step-timer is-running">
+      <p class="st-big">${icon.clock}<span data-until="${end}">${esc(remainText(end - now))}</span></p>
+      <div class="st-bar"><span style="width:${pct.toFixed(1)}%"></span></div>
+      <p class="st-end">Fertig ${esc(endText(end))} Uhr. Die App erinnert dich dann auf der Startseite.</p>
+      <div class="st-btns">
+        <button type="button" class="btn ghost small-btn" data-timer-cal="${pi}:${si}">${icon.calendar}<span>Erinnerung aufs Handy</span></button>
+        <button type="button" class="link-btn small" data-timer-stop="${pi}:${si}">Timer abbrechen</button>
+      </div>
+    </div>`;
+  }
+  if (done || !open) return '';
+  return `<button type="button" class="btn primary small-btn step-timer-start" data-timer-start="${pi}:${si}">${icon.clock}<span>Erledigt, ${esc(waitLabel(h))} Timer starten</span></button>`;
+}
+
+function stepsHtml(sw, pi, done, open, now = Date.now()) {
   const ph = sw.plan.phases[pi];
   const nowIdx = open ? ph.steps.findIndex((_, i) => !done.has(i)) : -1;
-  return `<ol class="guide-steps">${ph.steps.map((st, i) => `<li class="${done.has(i) ? 'is-done' : ''} ${i === nowIdx ? 'is-now' : ''}">
+  return `<ol class="guide-steps">${ph.steps.map((st, i) => {
+    const running = sw.timers?.[`${pi}:${i}`] && timerEnd(sw.timers[`${pi}:${i}`]) > now;
+    return `<li class="${done.has(i) ? 'is-done' : ''} ${i === nowIdx ? 'is-now' : ''} ${running ? 'has-timer' : ''}">
     <button type="button" class="guide-step" data-sstep="${pi}:${i}" aria-pressed="${done.has(i)}" ${open ? '' : 'disabled'}>
       <span class="gs-num"><b>${i + 1}</b>${icon.check}</span>
       <span class="gs-body"><span class="gs-title">${esc(st.title)}</span><span class="gs-text">${esc(st.text)}</span></span>
     </button>
-  </li>`).join('')}</ol>`;
+    ${timerHtml(sw, pi, i, st, done.has(i), open, now)}
+  </li>`;
+  }).join('')}</ol>`;
 }
 
 function phaseAction(sw, pi, allDone) {
@@ -265,8 +374,16 @@ function phasesHtml(sw) {
 }
 
 export async function viewSow(urls, id) {
-  const sw = await getSowing(id);
+  let sw = await getSowing(id);
   if (!sw) return { redirect: '/discover' };
+  sw = await settle(sw);
+  // Wer die Seite öffnet, hat den Hinweis „Zeit ist um“ gesehen
+  if (timersOf(sw).some((t) => t.over && !t.seen)) {
+    sw = (await updateSowing(id, (x) => {
+      for (const [k, tm] of Object.entries(x.timers || {})) if (timerEnd(tm) <= Date.now()) x.timers[k] = { ...tm, seen: true };
+      return x;
+    })) || sw;
+  }
   const today = D.todayISO();
   const p = sw.plan;
   const st = sowState(sw, today);
@@ -287,6 +404,10 @@ export async function viewSow(urls, id) {
   const today_ = [];
   if (sw.status === 'active' && st.moistDue) today_.push(`<div class="sow-today-row"><span>${icon.drop}<span>${esc(st.moistText)}</span></span><button type="button" class="btn primary small-btn" data-sow-moist="${esc(sw.id)}">Erledigt</button></div>`);
   if (sw.status === 'active' && st.germ === 'early') today_.push(`<p class="sow-today-line">${icon.calendar}<span>Die ersten Keimlinge zeigen sich ab Tag ${p.germDaysMin}, also ab ${esc(D.formatDayMonth(D.addDays(sw.sownAt, p.germDaysMin)).replace(/\.$/, ''))}. Bis dahin nur feucht halten.</span></p>`);
+  if (sw.status === 'active' && st.timer?.state === 'running') {
+    const t = st.timer.t;
+    today_.push(`<p class="sow-today-line">${icon.clock}<span>${esc(t.step.title)}: <span data-until="${t.end}">${esc(remainText(t.end - Date.now()))}</span>, fertig ${esc(endText(t.end))} Uhr.</span></p>`);
+  }
   if (sw.status === 'active' && st.germ === 'window') today_.push(`<p class="sow-today-line">${icon.sprout}<span>Jetzt können die ersten Keimlinge kommen. Schau jeden Tag nach.</span></p>`);
 
   const html = head + `<div class="sow-page ${p.terms.length ? 'has-fab' : ''}">
@@ -357,17 +478,45 @@ export async function viewSow(urls, id) {
       const root = app.querySelector('.sow-page');
       bindSowButtons(root);
       bindTerms(root, p.terms);
+      startTicker();
+      root.querySelectorAll('[data-timer-start]').forEach((b) => b.addEventListener('click', () => {
+        const [pi, si] = b.dataset.timerStart.split(':').map(Number);
+        openTimerSheet(sw, pi, si);
+      }));
+      root.querySelectorAll('[data-timer-stop]').forEach((b) => b.addEventListener('click', async () => {
+        if (!(await confirmBox('Timer abbrechen? Der Schritt bleibt offen.', 'Timer stoppen'))) return;
+        await updateSowing(id, (x) => { delete x.timers?.[b.dataset.timerStop]; return x; });
+        render();
+      }));
+      root.querySelectorAll('[data-timer-cal]').forEach((b) => b.addEventListener('click', () => {
+        const key = b.dataset.timerCal;
+        const tm = sw.timers?.[key];
+        if (!tm) return;
+        const [pi, si] = key.split(':').map(Number);
+        const step = p.phases[pi].steps[si];
+        const next = p.phases[pi].steps[si + 1] || p.phases[pi + 1]?.steps[0];
+        Cal.openIcs(Cal.timerIcs({
+          uid: `sow-${sw.id}-${key}-${tm.start}`,
+          whenMs: timerEnd(tm),
+          summary: `${sw.name}: ${waitLabel(tm.hours)} sind um`,
+          description: `${step.title} ist fertig.${next ? ` Weiter mit: ${next.title}.` : ''} Öffne Pflanzpate für den nächsten Schritt.`,
+        }), 'pflanzpate-timer.ics');
+      }));
       fixLatinName(sw);
 
       // Schritte abhaken, ohne die Seite neu aufzubauen
       root.querySelectorAll('[data-sstep]').forEach((b) => b.addEventListener('click', async () => {
         const [pi, si] = b.dataset.sstep.split(':').map(Number);
+        let hadTimer = false;
         const fresh = await updateSowing(id, (x) => {
           const set = new Set(x.checks?.[pi] || []);
           if (set.has(si)) set.delete(si); else set.add(si);
           x.checks = { ...(x.checks || {}), [pi]: [...set] };
+          // Von Hand abgehakt oder zurückgenommen: ein Timer dazu fällt weg
+          if (x.timers?.[`${pi}:${si}`]) { delete x.timers[`${pi}:${si}`]; hadTimer = true; }
           return x;
         });
+        if (hadTimer || stepWaitHours(p.phases[pi].steps[si], p.phases[pi].key)) { render(); return; }
         const done = new Set(fresh.checks[pi]);
         const steps = p.phases[pi].steps;
         const nowIdx = steps.findIndex((_, i) => !done.has(i));
@@ -484,6 +633,52 @@ async function fixLatinName(sw) {
   } catch {
     // Später nochmal versuchen; nichts kaputt
   }
+}
+
+// Countdown auf der Seite weiterzählen; ist ein Timer um, neu aufbauen
+let ticker = null;
+function startTicker() {
+  if (ticker) return;
+  ticker = setInterval(() => {
+    const els = document.querySelectorAll('[data-until]');
+    if (!els.length) { clearInterval(ticker); ticker = null; return; }
+    const now = Date.now();
+    let ended = false;
+    els.forEach((el) => {
+      const end = Number(el.dataset.until);
+      if (end <= now) ended = true;
+      else el.textContent = remainText(end - now);
+    });
+    if (ended) render();
+  }, 20000);
+}
+
+function openTimerSheet(sw, pi, si) {
+  const step = sw.plan.phases[pi].steps[si];
+  const h = stepWaitHours(step, sw.plan.phases[pi].key);
+  const pad = (n) => String(n).padStart(2, '0');
+  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const now = new Date();
+  sheet.innerHTML = sheetShell('Timer starten', step.title, `
+    <p class="muted">Die App zählt ${esc(waitLabel(h))} ab und erinnert dich auf der Startseite, sobald es weitergeht.</p>
+    <label class="field"><span>Gestartet um</span><input type="datetime-local" name="start" value="${local(now)}" max="${local(now)}"></label>
+    <p class="muted small">Schon früher gemacht? Dann stell die Uhrzeit einfach zurück.</p>`, 'Timer starten');
+  const form = sheet.querySelector('form');
+  form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const start = form.start.value ? new Date(form.start.value).getTime() : Date.now();
+    if (!Number.isFinite(start) || start > Date.now() + 60000) { form.querySelector('.form-error').textContent = 'Die Startzeit darf nicht in der Zukunft liegen.'; return; }
+    await updateSowing(sw.id, (x) => {
+      x.timers = { ...(x.timers || {}), [`${pi}:${si}`]: { start, hours: h, seen: false } };
+      x.checks = { ...(x.checks || {}), [pi]: (x.checks?.[pi] || []).filter((i) => i !== si) };
+      return x;
+    });
+    sheet.close();
+    toast(start + h * HOUR <= Date.now() ? 'Die Zeit ist schon um' : `Timer läuft: ${waitLabel(h)}`);
+    render();
+  });
+  sheet.showModal();
 }
 
 // ---------- Dialoge

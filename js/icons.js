@@ -32,6 +32,7 @@ export const icon = {
   thermo: svg('<path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>'),
   mist: svg('<path d="M4 9h11a3 3 0 1 0-3-3M4 13h15M4 17h9a3 3 0 1 1-3 3"/>'),
   layers: svg('<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>'),
+  clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   sprout: svg('<path d="M12 20v-7.5"/><path d="M12 12.5c0-3.2-2.3-5.3-6-5.3 0 3.2 2.3 5.3 6 5.3z"/><path d="M12 10.5c0-3.3 2.2-5.8 6-5.8 0 3.4-2.2 5.8-6 5.8z"/><path d="M6.5 20h11"/>'),
   scissors: svg('<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L19 17M8 15.5L19 7"/>'),
   alert: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'),

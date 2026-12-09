@@ -28,7 +28,7 @@ import * as Sow from './sowing.js';
 import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.5.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

@@ -66,6 +66,15 @@ function event({ uid, start, time, summary, description, rrule = null, alarm = t
   ];
 }
 
+// ---------- Einmalige Erinnerung, z. B. wenn ein Aussaat-Timer abläuft
+
+export function timerIcs({ uid, whenMs, summary, description }) {
+  const d = new Date(whenMs);
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return wrap([event({ uid, start: iso, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, summary, description })]);
+}
+
 // ---------- Täglicher Sammeltermin
 
 const JS_DAY = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };

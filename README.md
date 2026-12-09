@@ -174,3 +174,10 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Die KI bekommt das Raumklima bei Ratschlägen, Fragen und der Gießmenge mitgeliefert.
 - Erdfeuchte-Vorhersage: feuchte, kühle Luft trocknet die Erde etwas langsamer, trockene, warme Luft etwas schneller (gedämpft über das Sättigungsdefizit der Luft).
 - Bei Räumen auf der Startseite (Sortierung nach Raum und Fensterbank-Ansicht) steht die letzte Luftfeuchte.
+
+## Aussaat-Timer (2.5.1)
+
+- Schritte mit Wartezeit (z. B. „48 Stunden vorquellen“) bekommen den Knopf „Erledigt, Timer starten“. Die Startzeit lässt sich zurückstellen, falls der Samen schon früher ins Wasser kam.
+- Der Countdown läuft auf der Aussaat-Seite und in der Aussaat-Karte der Startseite. Ist die Zeit um, wird der Schritt abgehakt und die Startseite zeigt „48 Std. sind um, jetzt: …“, bis die Aussaat geöffnet wurde.
+- „Erinnerung aufs Handy“ legt einen Kalendertermin mit Hinweis zur Endzeit an (ohne Server, über den iPhone-Kalender).
+- Neue Pläne bekommen die Wartezeit von der KI (waitHours); ältere Pläne werden aus dem Schritttext gelesen („alle 24 Stunden“ zählt nicht als Wartezeit).

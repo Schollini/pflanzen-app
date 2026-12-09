@@ -2293,3 +2293,24 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .clim-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .clim-hist li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; font-size: 14px; color: var(--ink-2); }
 .clim-hist b { font-weight: 600; color: var(--ink); }
+
+/* ---------- Aussaat-Timer (2.5.1) */
+.guide-steps li > .step-timer, .guide-steps li > .step-timer-start { margin: 0 6px 8px 56px; }
+.step-timer-start { display: inline-flex; }
+.step-timer.is-running { padding: 12px 14px; border-radius: 16px; background: var(--water-soft); color: var(--water-ink); display: grid; gap: 6px; }
+.st-big { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 20px; font-weight: 700; }
+.st-big svg { width: 20px; height: 20px; flex: none; }
+.st-bar { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--water-ink) 15%, transparent); overflow: hidden; }
+.st-bar span { display: block; height: 100%; border-radius: inherit; background: var(--water); }
+.st-end { margin: 0; font-size: 14px; line-height: 1.4; }
+.st-btns { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 2px; }
+.st-btns .link-btn { color: var(--water-ink); }
+.step-timer.is-over { margin-top: 0; display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--moss); font-weight: 600; }
+.step-timer.is-over svg { width: 16px; height: 16px; flex: none; }
+.guide-steps li.has-timer .gs-num { border-color: var(--water); }
+.sow-row.is-ready { border-color: var(--moss); background: color-mix(in srgb, var(--moss-soft) 55%, var(--surface)); }
+.sow-ready { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; color: var(--moss); }
+.sow-ready svg { width: 15px; height: 15px; stroke-width: 3; }
+.sow-timer { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--water-ink); font-weight: 600; }
+.sow-timer svg { width: 15px; height: 15px; flex: none; }
+.sow-today-line [data-until] { font-weight: 700; }
