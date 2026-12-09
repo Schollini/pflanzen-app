@@ -4,6 +4,7 @@ import * as Twin from './twin.js';
 import { icon } from './icons.js';
 import * as Cal from './calendar.js';
 import { inWater } from './cuttings.js';
+import * as Settle from './settle.js';
 import {
   esc, loadAll, plantStatus, intervalFor, needsWater, photoUrl, coverPhotoId,
 } from './app.js';
@@ -49,6 +50,10 @@ export async function viewPlan(urls) {
     if (e.iso >= today && e.iso <= end) add(e.iso, { kind: 'season', text: e.summary, sub: e.description });
   }
 
+  for (const it of Settle.planItems(data.plants, data.eventsByPlant, today)) {
+    if (it.iso <= end) add(it.iso, { ...it, stepKind: it.kind, kind: 'settle' });
+  }
+
   const aftercare = data.plants.filter((p) => p.aftercare && p.aftercare.until >= today);
 
   const days = [...Array(DAYS)].map((_, i) => D.addDays(today, i));
@@ -64,6 +69,12 @@ export async function viewPlan(urls) {
   const itemHtml = (it) => {
     if (it.kind === 'season') {
       return `<li class="pi is-season"><span class="pi-ic">${icon.spark}</span><span class="pi-text"><span class="pi-name">${esc(it.text)}</span><span class="pi-sub">${esc(it.sub)}</span></span></li>`;
+    }
+    if (it.kind === 'settle') {
+      return `<li class="pi is-settle ${it.late ? 'is-overdue' : ''}"><a class="pi-link" href="#/plant/${esc(it.plant.id)}">
+        <span class="pi-ic">${icon.leaf}</span>
+        <span class="pi-text"><span class="pi-name">${esc(it.plant.name)}</span><span class="pi-sub">${esc(`Eingewöhnung: ${it.title}${it.late ? ', schon fällig' : ''}`)}</span></span>
+      </a></li>`;
     }
     const p = it.plant;
     const img = thumbs.get(p.id);

@@ -70,7 +70,7 @@ const memo = new Map();
 function eventSig(events) {
   let h = 2166136261;
   const parts = events.filter((e) => e.type === 'water' || e.type === 'soilcheck')
-    .map((e) => `${e.date}${e.type[0]}${e.moisture || ''}`).sort();
+    .map((e) => `${e.date}${e.type[0]}${e.moisture || ''}${e.estimated ? 'g' : ''}`).sort();
   for (const str of parts) {
     for (let i = 0; i < str.length; i += 1) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   }
@@ -147,6 +147,7 @@ function compute(plant, species, events, today) {
   let n = 0;
   let lastWater = null;
   let lastMoist = null;
+  let guessed = false; // letzter Gießstand nur geschätzt (frisch gekauft): daraus nichts lernen
   const learned = [];
   const gaps = new Map(); // Gießdatum -> erwarteter Abstand vom vorigen Gießen (mit dem Wissen von damals)
 
@@ -169,13 +170,14 @@ function compute(plant, species, events, today) {
       const dn = dnOf(e.date);
       if (lastWater !== null && dn > lastWater) {
         gaps.set(e.date, crossDay(lastWater, c) - lastWater);
-        if (SOIL[e.moisture]) update(e.moisture, e.date, dryness(lastWater, dn));
+        if (SOIL[e.moisture] && !guessed) update(e.moisture, e.date, dryness(lastWater, dn));
       }
       lastWater = dn;
       lastMoist = null;
+      guessed = !!e.estimated;
     } else if (e.type === 'soilcheck' && lastWater !== null && SOIL[e.moisture]) {
       const dn = dnOf(e.date);
-      update(e.moisture, e.date, dryness(lastWater, dn));
+      if (!guessed) update(e.moisture, e.date, dryness(lastWater, dn));
       if (e.moisture === 'feucht') lastMoist = dn;
     }
   }

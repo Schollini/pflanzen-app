@@ -9,7 +9,7 @@ const MONTH_ABBR = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Se
 // Pünktlichkeit: Abstand zwischen zwei Gießvorgängen höchstens Sollabstand plus ein Tag
 function punctuality(plant, species, events, sinceIso) {
   const tw = Twin.applies(plant) ? Twin.analyze(plant, species, events, D.todayISO()) : null;
-  const water = events.filter((e) => e.type === 'water').map((e) => e.date).sort();
+  const water = events.filter((e) => e.type === 'water' && !e.estimated).map((e) => e.date).sort();
   let total = 0;
   let late = 0;
   for (let i = 1; i < water.length; i += 1) {
@@ -26,7 +26,7 @@ export function computeStats(data, today) {
   const monthKey = today.slice(0, 7);
   const since90 = D.addDays(today, -90);
   const allEvents = [...data.eventsByPlant.values()].flat();
-  const waterThisMonth = allEvents.filter((e) => e.type === 'water' && e.date.slice(0, 7) === monthKey).length;
+  const waterThisMonth = allEvents.filter((e) => e.type === 'water' && !e.estimated && e.date.slice(0, 7) === monthKey).length;
   const checksThisMonth = allEvents.filter((e) => e.type === 'check' && e.date.slice(0, 7) === monthKey).length;
 
   let total = 0;
@@ -48,11 +48,11 @@ export function computeStats(data, today) {
     const mm = ((m - 1 - i + 120) % 12) + 1;
     const yy = y + Math.floor((m - 1 - i) / 12);
     const key = `${yy}-${String(mm).padStart(2, '0')}`;
-    months.push({ key, label: MONTH_ABBR[mm - 1], count: allEvents.filter((e) => e.type === 'water' && e.date.slice(0, 7) === key).length });
+    months.push({ key, label: MONTH_ABBR[mm - 1], count: allEvents.filter((e) => e.type === 'water' && !e.estimated && e.date.slice(0, 7) === key).length });
   }
 
   const year = today.slice(0, 4);
-  const yearCount = (type) => allEvents.filter((e) => e.type === type && e.date.slice(0, 4) === year).length;
+  const yearCount = (type) => allEvents.filter((e) => e.type === type && !e.estimated && e.date.slice(0, 4) === year).length;
 
   return {
     waterThisMonth,

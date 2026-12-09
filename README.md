@@ -181,3 +181,12 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Der Countdown läuft auf der Aussaat-Seite und in der Aussaat-Karte der Startseite. Ist die Zeit um, wird der Schritt abgehakt und die Startseite zeigt „48 Std. sind um, jetzt: …“, bis die Aussaat geöffnet wurde.
 - „Erinnerung aufs Handy“ legt einen Kalendertermin mit Hinweis zur Endzeit an (ohne Server, über den iPhone-Kalender).
 - Neue Pläne bekommen die Wartezeit von der KI (waitHours); ältere Pläne werden aus dem Schritttext gelesen („alle 24 Stunden“ zählt nicht als Wartezeit).
+
+## Eingewöhnung (2.6.0)
+
+- Beim Eintragen gibt es unter „Gießen“ zwei Wege: „Ich weiß, wann“ (Datum wie bisher) oder „Frisch gekauft“. Bei „Frisch gekauft“ fragt die App nach der Fingerprobe: trocken, leicht feucht oder nass.
+- Trocken: Die Pflanze wird gleich gegossen, das Gießen steht für heute drin. Leicht feucht oder nass: Die App setzt einen geschätzten Gießstand, damit die Pflanze nicht fälschlich unter „Heute gießen“ landet. Der Schätzwert bringt keine EP, zählt nicht in der Statistik und der Zwilling lernt nichts daraus.
+- Dazu kommt ein Plan für die ersten Wochen zum Abhaken: Platz finden, Schädlingskontrollen, Umtopfen (früher, wenn unten Wurzeln herauswachsen) und ab wann gedüngt werden darf. Mit KI-Schlüssel schreibt die KI ihn passend zu Art, Platz, Raumklima und Jahreszeit, sonst gibt es einen allgemeinen Plan.
+- Der Plan steht auf der Pflanzenseite, als Karte „Eingewöhnung“ auf der Startseite (abschaltbar) und im Plan-Reiter. Eingetragenes Umtopfen hakt den Umtopf-Schritt von selbst ab.
+- In den ersten vier Wochen gibt es keine Düngen-Aufgabe, und eine Verschlechterung beim Gesundheitscheck kostet keine EP.
+- Schon eingetragene Pflanzen (bis 30 Tage alt) bekommen auf der Pflanzenseite den Knopf „Frisch gekauft? Eingewöhnung starten“.

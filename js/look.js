@@ -51,6 +51,7 @@ export const HOME_CARDS = [
   ['season', 'Jahreszeit-Hinweis', true],
   ['month', 'Diesen Monat', true],
   ['tasks', 'Aufgaben', true],
+  ['settle', 'Eingewöhnung', true],
   ['sow', 'Aussaat', true],
   ['plants', 'Pflanzenliste', false],
   ['stats', 'Statistik', true],

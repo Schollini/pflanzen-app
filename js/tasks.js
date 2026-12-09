@@ -6,6 +6,7 @@ import * as D from './dates.js';
 import { icon } from './icons.js';
 import * as AI from './ai.js';
 import * as Cut from './cuttings.js';
+import * as Settle from './settle.js';
 import { app, esc, go, loadAll, topBar, toast, render, openCareSheet, openCheckSheet } from './app.js';
 import { computeProgress, isDue, TASK_RULES } from './progress.js';
 
@@ -31,7 +32,7 @@ export function computeTasks(data, pr, today) {
     if (isDue('photo', { last: r.last.photo, start, date: today })) add('photo');
     if (!cutting && isDue('clean', { last: r.last.clean, start, date: today })) add('clean');
     const inSeason = (sp?.fertilizeMonths || []).includes(month);
-    const paused = (p.fertilizePauseUntil && p.fertilizePauseUntil >= today) || (r.last.repot && D.diffDays(r.last.repot, today) < 42);
+    const paused = (p.fertilizePauseUntil && p.fertilizePauseUntil >= today) || (r.last.repot && D.diffDays(r.last.repot, today) < 42) || Settle.fertilizePaused(p, today);
     if (!cutting && inSeason && !paused && isDue('fertilize', { last: r.last.fertilize, start, date: today })) add('fertilize');
   }
   return tasks.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.plant.name.localeCompare(b.plant.name, 'de'));

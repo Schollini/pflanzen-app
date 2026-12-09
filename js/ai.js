@@ -948,6 +948,98 @@ export async function readHygrometer(blob) {
   return { rh, t, note: s(j.note) };
 }
 
+// ---------- Eingewöhnung: Plan für frisch gekaufte Pflanzen
+
+export const SETTLE_KINDS = ['platz', 'kontrolle', 'umtopfen', 'duengen', 'pflege'];
+export const SOIL_TEXT = { trocken: 'oben trocken', feucht: 'leicht feucht', nass: 'nass' };
+
+const SETTLE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: str('Ein bis zwei Sätze: Worauf es bei dieser Pflanze in den ersten Wochen ankommt'),
+    days: int('Wie viele Tage die Eingewöhnung insgesamt dauert, zwischen 14 und 42'),
+    steps: {
+      type: 'array',
+      minItems: 4,
+      maxItems: 9,
+      items: {
+        type: 'object',
+        properties: {
+          day: int('An welchem Tag nach dem Kauf der Schritt dran ist. 0 = heute'),
+          kind: { type: 'string', enum: SETTLE_KINDS, description: 'platz = Standort, kontrolle = nachschauen (Schädlinge, Wurzeln, Blätter), umtopfen, duengen, pflege = sonstige Handgriffe' },
+          title: str('Kurzer Titel, höchstens 5 Wörter'),
+          text: str('Was genau zu tun ist und woran man es erkennt, ein bis drei kurze Sätze'),
+        },
+        required: ['day', 'kind', 'title', 'text'],
+      },
+    },
+    normal: { type: 'array', maxItems: 4, items: str('Eine Reaktion in den ersten Wochen, die normal ist und kein Grund zur Sorge, ein kurzer Satz') },
+    warn: { type: 'array', maxItems: 4, items: str('Ein Anzeichen, bei dem man handeln sollte, und was dann zu tun ist, ein kurzer Satz') },
+  },
+  required: ['summary', 'days', 'steps', 'normal', 'warn'],
+};
+
+export function normSettle(j) {
+  const list = (v, max) => (Array.isArray(v) ? v : []).map(s).filter(Boolean).slice(0, max);
+  const steps = (Array.isArray(j?.steps) ? j.steps : [])
+    .map((x) => ({
+      day: clampInt(x?.day, 0, 60, 0),
+      kind: SETTLE_KINDS.includes(x?.kind) ? x.kind : 'pflege',
+      title: s(x?.title),
+      text: s(x?.text),
+    }))
+    .filter((x) => x.text && !/^gie(ß|ss)en$/i.test(x.title))
+    .map((x) => ({ ...x, title: x.title || shortTitle(x.text) }))
+    .sort((a, b) => a.day - b.day)
+    .slice(0, 9);
+  if (steps.length < 3) return null;
+  const last = steps[steps.length - 1].day;
+  return {
+    summary: s(j?.summary),
+    days: Math.max(clampInt(j?.days, 14, 42, 21), last),
+    steps,
+    normal: list(j?.normal, 4),
+    warn: list(j?.warn, 4),
+  };
+}
+
+export async function settlePlan({ plant, species, settle, today }) {
+  const ctx = plant?.context || {};
+  const sh = species?.short || {};
+  const month = Number(today.slice(5, 7));
+  const prompt = [
+    'Du bist ein erfahrener Gärtner. Der Leser hat gerade eine Zimmerpflanze gekauft und nach Hause gebracht. Schreib ihm einen Plan für die Eingewöhnung in den ersten Wochen. Er ist Anfänger. Antworte auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    `Art: ${species?.name || plant?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    sh.light || species?.light ? `Licht laut Steckbrief: ${sh.light || species.light}` : '',
+    sh.humidity || species?.humidity ? `Luftfeuchte laut Steckbrief: ${sh.humidity || species.humidity}` : '',
+    sh.temp || species?.tempIdeal ? `Temperatur laut Steckbrief: ${sh.temp || species.tempIdeal}` : '',
+    species?.repotMonths?.length ? `Umtopfen laut Steckbrief am besten in den Monaten ${species.repotMonths.join(', ')}.` : '',
+    species?.fertilizeMonths?.length ? `Düngen laut Steckbrief in den Monaten ${species.fertilizeMonths.join(', ')}.` : 'Für das Düngen sind keine Monate hinterlegt.',
+    species?.problems ? `Typische Probleme laut Steckbrief: ${species.problems.split('\n').slice(0, 3).join('; ')}` : '',
+    '',
+    `Heute ist der ${today}, also Monat ${month}.`,
+    `Die Pflanze des Lesers: ${plant?.name || ''}${plant?.location ? `, steht im Raum „${plant.location}“` : ''}${ctx.windowDir ? `, Fenster nach ${ctx.windowDir}` : ''}${ctx.distance ? `, ${ctx.distance}` : ''}${ctx.heating ? `, ${ctx.heating}` : ''}${ctx.potSize ? `, Topf ${ctx.potSize}` : ''}.`,
+    Climate.promptLine(plant),
+    `Die Erde war beim Nachhausekommen ${SOIL_TEXT[settle?.soil] || 'unbekannt'}.`,
+    settle?.roots ? 'Unten wachsen schon Wurzeln aus den Löchern des Topfes. Der Topf ist also zu klein.' : 'Ob Wurzeln aus dem Topf wachsen, ist nicht bekannt.',
+    '',
+    'Regeln:',
+    '- Die App erinnert schon ans Gießen. Schreib keine Gieß-Schritte. Einen kurzen Hinweis zum Gießen darfst du in summary geben.',
+    '- Verteile die Schritte über die ersten 2 bis 6 Wochen. day 0 ist heute. Am ersten Tag: endgültigen Platz finden und gründlich auf Schädlinge kontrollieren (Blattunterseiten, Stiele, Erde).',
+    '- Plane nach etwa einer Woche eine zweite Schädlingskontrolle ein. Rate, die Pflanze die ersten zwei Wochen mit etwas Abstand zu anderen Pflanzen zu stellen, falls das zur Art passt.',
+    '- Umtopfen: nicht vor Tag 7. Wachsen Wurzeln aus dem Topf, plane das Umtopfen zwischen Tag 7 und 14 ein, auch im Winter, aber nur eine Topfgröße größer und ohne den Wurzelballen zu zerreißen. Sonst nur einen Schritt „Wurzeln prüfen“ und Umtopfen im nächsten passenden Frühjahr.',
+    '- Düngen: frühestens nach 4 Wochen und nur, wenn dann Düngesaison ist. Nach dem Umtopfen 6 Wochen nicht düngen. Ist keine Düngesaison, sag im Schritt, ab wann wieder gedüngt wird.',
+    '- Passe die Tipps an Raumklima und Platz an, wenn sie bekannt sind, zum Beispiel Abstand zur Heizung.',
+    '- normal: was in den ersten Wochen passieren darf, zum Beispiel einzelne gelbe Blätter. warn: woran man echte Probleme erkennt und was dann zu tun ist.',
+    '- Kurze Sätze, Du-Form, freundlich und ruhig. Erfinde nichts.',
+  ].filter(Boolean).join('\n');
+  const out = await generateJson({ prompt, schema: SETTLE_SCHEMA, timeoutMs: 90000 });
+  const plan = normSettle(out.json || {});
+  if (!plan) throw new Error('Die KI hat keinen brauchbaren Plan geliefert. Versuch es noch einmal.');
+  return { ...plan, usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
+}
+
 export async function testConnection() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);

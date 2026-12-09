@@ -2314,3 +2314,78 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .sow-timer { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--water-ink); font-weight: 600; }
 .sow-timer svg { width: 15px; height: 15px; flex: none; }
 .sow-today-line [data-until] { font-weight: 700; }
+
+/* ---------- Eingewöhnung (2.6) */
+.ws-field { display: grid; gap: 10px; }
+.ws-field legend { margin-bottom: 8px; }
+.ws-panel { display: grid; gap: 10px; }
+.ws-panel[hidden] { display: none; }
+.ws-panel > .field { margin: 0; }
+.ws-q { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.ws-hint { margin: 0; font-size: 14px; line-height: 1.45; color: var(--moss); font-weight: 550; }
+.ws-hint:empty { display: none; }
+.ws-hint.is-water { color: var(--water); }
+.ws-note { margin: 2px 0 0; display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 14px; background: var(--moss-soft); color: var(--moss); font-size: 14px; line-height: 1.45; }
+.ws-note svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.settle-form .ws-q { margin-top: 4px; }
+
+.settle-card { margin: 12px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px 10px; display: grid; gap: 10px; }
+.settle-card.has-due { border-color: var(--moss); }
+.settle-top { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; }
+.settle-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--moss-soft); color: var(--moss); }
+.settle-ic svg { width: 22px; height: 22px; }
+.settle-txt { display: grid; gap: 1px; min-width: 0; }
+.settle-title { margin: 0; font-weight: 650; font-size: 16px; }
+.settle-sub { margin: 0; font-size: 13px; color: var(--ink-2); }
+.settle-progress { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+.settle-count { font-size: 13px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.settle-sum { margin: 0; font-size: 15px; line-height: 1.5; text-wrap: pretty; }
+.settle-h { margin: 4px 0 2px; font-size: 14px; font-weight: 650; color: var(--ink-2); }
+.settle-now { border-radius: 14px; background: color-mix(in srgb, var(--moss-soft) 55%, var(--surface)); padding: 6px 12px 4px; }
+.settle-now .settle-h { color: var(--moss); }
+.settle-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.settle-steps .ss-item + .ss-item { border-top: 1px solid var(--line); }
+.settle-now .ss-item + .ss-item { border-top-color: color-mix(in srgb, var(--moss) 18%, transparent); }
+.settle-step { align-items: flex-start; padding: 10px 0; }
+.settle-step .gc-box { margin-top: 1px; }
+.settle-step:disabled { cursor: default; opacity: 1; }
+.ss-body { display: grid; gap: 3px; min-width: 0; }
+.ss-title { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 16px; line-height: 1.3; }
+.ss-ic { display: inline-grid; color: var(--moss); }
+.ss-ic svg { width: 16px; height: 16px; }
+.ss-text { font-size: 15px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.ss-when { font-size: 13px; color: var(--ink-2); }
+.ss-item.is-due .ss-when { color: var(--moss); font-weight: 600; }
+.ss-item.is-done .ss-title { color: var(--ink-2); font-weight: 600; }
+.ss-item.is-done .ss-text { display: none; }
+.ss-log { display: block; margin: -4px 0 8px 36px; text-align: left; }
+.settle-next { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.settle-next svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--moss); }
+.settle-next b { color: var(--ink); font-weight: 650; }
+.settle-fin { margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 14px; background: var(--moss-soft); color: var(--moss); font-size: 15px; font-weight: 600; line-height: 1.45; }
+.settle-fin svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.settle-more { border-top: 1px solid var(--line); }
+.settle-more summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0 4px; font-weight: 600; font-size: 15px; color: var(--moss); }
+.settle-more summary::-webkit-details-marker { display: none; }
+.settle-more[open] .crow-chev svg { transform: rotate(180deg); }
+.settle-more[open] { padding-bottom: 6px; }
+.settle-list { margin: 0 0 6px; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.settle-list.is-ok li::marker { color: var(--moss); }
+.settle-list.is-warn li::marker { color: var(--alarm); }
+.settle-foot { margin: 0; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.settle-foot .link-btn { padding: 4px 0; }
+.settle-loading { display: flex; gap: 10px; align-items: center; font-size: 15px; color: var(--ink-2); padding: 4px 0 6px; }
+.settle-err { margin: 0; font-size: 15px; line-height: 1.45; color: var(--alarm); }
+.settle-err-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.settle-home .sec-title svg { width: 22px; height: 22px; color: var(--moss); vertical-align: -3px; margin-right: 6px; }
+.settle-rows { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.settle-row { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 10px 10px 10px 14px; }
+.settle-row.is-due { border-color: var(--moss); }
+.settle-main { flex: 1; min-width: 0; display: grid; gap: 2px; color: inherit; text-decoration: none; }
+.settle-name { display: flex; align-items: baseline; gap: 8px; font-weight: 650; font-size: 16px; min-width: 0; }
+.settle-name small { font-weight: 500; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.settle-line { font-size: 14px; color: var(--ink-2); }
+.settle-line.is-due { color: var(--moss); font-weight: 600; }
+.settle-row .small-btn { flex: none; }
+.pi.is-settle .pi-ic { color: var(--moss); }

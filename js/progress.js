@@ -9,6 +9,7 @@ import * as Cut from './cuttings.js';
 import * as G from './game.js';
 import * as Twin from './twin.js';
 import * as Weather from './weather.js';
+import * as Settle from './settle.js';
 import { albumTeaserHtml } from './album.js';
 import {
   app, esc, go, loadAll, topBar, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
@@ -141,8 +142,12 @@ export function plantProgress(plant, species, events, today) {
   let level = 1;
   let debuff = false; // nur nach einer Verschlechterung, die nicht durch Umtopfen oder Umzug erklärt ist
   let stressUntil = null;
+  let stressWhy = 'nach Umtopfen oder Umzug';
   const ctxRepot = plant.context?.repotted;
   if (ctxRepot && ctxRepot !== 'vor mehr als einem Monat') stressUntil = D.addDays(start, 28);
+  // Frisch gekauft: Verschlechterungen in den ersten Wochen sind normale Umzugsreaktionen
+  const settleUntil = Settle.stressUntil(plant);
+  if (settleUntil && (!stressUntil || settleUntil > stressUntil)) { stressUntil = settleUntil; stressWhy = 'in der Eingewöhnung'; }
   const mult = () => (debuff && status ? HEALTH_MULT[status] : 1);
   const add = (date, xp, text, opts = {}) => {
     total += xp;
@@ -173,7 +178,7 @@ export function plantProgress(plant, species, events, today) {
       facts.healthObs.push({ date, status: hs });
       if (status !== null && HEALTH_RANK[hs] > HEALTH_RANK[status]) {
         if (stressUntil && date <= stressUntil) {
-          add(date, 0, `${HEALTH_LABEL[hs]} nach Umtopfen oder Umzug, kein Abzug`);
+          add(date, 0, `${HEALTH_LABEL[hs]} ${stressWhy}, kein Abzug`);
         } else {
           lose(date, hs === 'kritisch' ? 30 : 20, `Gesundheit verschlechtert: ${HEALTH_LABEL[hs]}`);
           debuff = true;
@@ -195,6 +200,8 @@ export function plantProgress(plant, species, events, today) {
 
     switch (e.type) {
       case 'water': {
+        // Geschätzter Gießstand beim Kauf: Ausgangspunkt für das nächste Gießen, aber keine EP
+        if (e.estimated) { prevWater = date; break; }
         if (!prevWater) { gain(date, 5, 'Erstes Gießen eingetragen'); prevWater = date; facts.firstWater = date; break; }
         const gap = D.diffDays(prevWater, date);
         if (gap <= 0) break;
@@ -249,7 +256,7 @@ export function plantProgress(plant, species, events, today) {
         if (lastRepot && D.diffDays(lastRepot, date) < 60) add(date, 0, 'Erneut umgetopft, keine EP');
         else gain(date, 20, 'Umgetopft');
         lastRepot = date;
-        stressUntil = D.addDays(date, 28);
+        if (!stressUntil || D.addDays(date, 28) > stressUntil) { stressUntil = D.addDays(date, 28); stressWhy = 'nach Umtopfen oder Umzug'; }
         facts.repots.push(date);
         break;
       case 'pest':
@@ -263,7 +270,7 @@ export function plantProgress(plant, species, events, today) {
         if (e.stage === 'fertig') gain(date, 20, 'Ableger eingetopft');
         break;
       case 'move':
-        stressUntil = D.addDays(date, 28);
+        if (!stressUntil || D.addDays(date, 28) > stressUntil) { stressUntil = D.addDays(date, 28); stressWhy = 'nach Umtopfen oder Umzug'; }
         break;
       case 'photo':
         if (!lastPhotoXp || D.diffDays(lastPhotoXp, date) >= 7) { gain(date, 5, 'Fortschrittsfoto'); lastPhotoXp = date; }

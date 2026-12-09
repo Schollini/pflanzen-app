@@ -27,8 +27,9 @@ import { viewGuide } from './guide.js';
 import * as Sow from './sowing.js';
 import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
+import * as Settle from './settle.js';
 
-export const APP_VERSION = '2.5.1';
+export const APP_VERSION = '2.6.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -502,6 +503,7 @@ async function viewHome(urls) {
     season: () => seasonCard(today),
     month: () => monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
+    settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
     sow: () => sowHtml,
     round: () => roundBtn,
     plants: () => tools + groupsHtml,
@@ -520,6 +522,7 @@ async function viewHome(urls) {
     bind() {
       Tasks.bindTaskButtons(app);
       Sow.bindSowButtons(app);
+      Settle.bindHome(app, data);
       app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
         setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
         render();
@@ -651,9 +654,11 @@ async function viewPlant(urls, id) {
     Object.assign(water, { summer: ci, winter: ci, own: false, reason: Cut.inWater(plant) ? 'Ableger im Wasser: Wasser wechseln statt gießen.' : 'Ableger: Erde gleichmäßig feucht halten.' });
   }
 
+  const lastWaterEv = events.find((e) => e.type === 'water' && e.date <= today);
+  const guessed = !!lastWaterEv?.estimated && lastWaterEv.date === st.last;
   const nextLine = st.state === 'unknown'
     ? 'Trag das letzte Gießen ein, dann wird der Termin berechnet.'
-    : `${st.daysLeft < 0 ? 'Fällig seit' : 'Nächstes Mal'} ${D.formatShort(st.next)}, zuletzt ${D.relativePast(D.diffDays(st.last, today))}`;
+    : `${st.daysLeft < 0 ? 'Fällig seit' : 'Nächstes Mal'} ${D.formatShort(st.next)}, ${guessed ? 'geschätzt aus der Fingerprobe beim Kauf' : `zuletzt ${D.relativePast(D.diffDays(st.last, today))}`}`;
 
   const lastOf = (type) => events.find((e) => e.type === type);
   const lastCheck = events.find((e) => e.type === 'check' && e.health);
@@ -682,6 +687,7 @@ async function viewPlant(urls, id) {
     if (e.type === 'clean') return 'Blätter abgestaubt';
     if (e.type === 'soilcheck') return `Erde geprüft: ${Twin.SOIL[e.moisture] || 'nachgeschaut'}`;
     if (e.type === 'bloom') return 'Blüte entdeckt';
+    if (e.estimated) return 'Gießstand beim Kauf';
     return Cut.isActiveCutting(plant) && plant.cutting.stage === 'wasser' ? 'Wasser gewechselt' : 'Gegossen';
   };
   const historyItems = await Promise.all(events.map(async (e) => {
@@ -745,6 +751,7 @@ async function viewPlant(urls, id) {
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
     </section>
+    ${Settle.card(plant, species, events, today)}
     ${st.twin?.lastWater ? twinCard(st.twin) : ''}
     ${Progress.plantLevelCard(prog, species)}
     ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -762,6 +769,7 @@ async function viewPlant(urls, id) {
       <div class="care-links">
         ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
         ${Cut.isActiveCutting(plant) ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
+        ${Settle.canStart(plant, today) ? `<button type="button" class="btn ghost block" data-settle-start>${icon.leaf}<span>Frisch gekauft? Eingewöhnung starten</span></button>` : ''}
       </div>
     </section>
     <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
@@ -799,6 +807,7 @@ async function viewPlant(urls, id) {
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
       Cut.bindCuttingCard(app, plant, render);
       Climate.bindCard(app, plant, [...new Set(allPlants.map((p) => p.location).filter(Boolean))]);
+      Settle.bindCard(app, plant, species, events);
       bindAskPanel(app, plant, species, events, render);
       app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
         plantTab = b.dataset.tab;
@@ -1233,7 +1242,7 @@ async function viewPlantForm(urls, id, params, path) {
         </fieldset>`).join('')}
       </details>
       <div class="field"><span class="label">Foto <em>optional</em></span>${photoPicker('pphoto', 'Foto hinzufügen')}</div>
-      ${id ? '' : `<label class="field"><span>Zuletzt gegossen <em>optional</em></span><input type="date" name="lastWatered" value="${esc(v.lastWatered)}" max="${today}"><small>Leer lassen, wenn du es nicht weißt. Dann steht die Pflanze unter „Heute gießen“.</small></label>`}
+      ${id ? '' : Settle.startFieldHtml(today, v.lastWatered)}
       <details class="more" ${v.customSummer || v.customWinter ? 'open' : ''}>
         <summary>Eigene Gießabstände für diese Pflanze</summary>
         <p class="muted small">Nur ausfüllen, wenn diese Pflanze anders gegossen wird als ihre Art, z. B. weil sie an einem wärmeren Platz steht.</p>
@@ -1265,6 +1274,7 @@ async function viewPlantForm(urls, id, params, path) {
       let photoRemoved = draft ? !!draft.photoRemoved : false;
       const picker = bindPhotoPicker(app, 'pphoto', currentPhoto, () => { photoRemoved = true; });
       if (draft && draft.photoBlobs) picker.setBlobs(draft.photoBlobs);
+      const getStart = Settle.bindStartField(form);
       const values = () => Object.fromEntries(['name', 'speciesId', 'location', 'lastWatered', 'customSummer', 'customWinter', 'mlSummer', 'mlWinter', 'notes']
         .map((k) => [k, form[k] ? form[k].value : '']));
 
@@ -1313,7 +1323,9 @@ async function viewPlantForm(urls, id, params, path) {
         const val = values();
         if (!val.name.trim()) { err.textContent = 'Gib der Pflanze einen Namen.'; form.name.focus(); return; }
         if (!val.speciesId) { err.textContent = 'Wähl eine Pflanzenart aus.'; form.speciesId.focus(); return; }
-        if (val.lastWatered && val.lastWatered > today) { err.textContent = 'Das Datum „Zuletzt gegossen“ darf nicht in der Zukunft liegen.'; return; }
+        const ws = getStart();
+        const wsErr = plant ? '' : Settle.checkStart(ws, today);
+        if (wsErr) { err.textContent = wsErr; return; }
         const badMl = [val.mlSummer, val.mlWinter].some((x) => x && (Number(x) < 20 || Number(x) > 5000));
         if (badMl) { err.textContent = 'Trag als Gießmenge einen Wert zwischen 20 und 5000 ml ein.'; return; }
         const submit = form.querySelector('[type="submit"]');
@@ -1349,10 +1361,10 @@ async function viewPlantForm(urls, id, params, path) {
             await db.del('photos', record.photoId);
             record.photoId = null;
           }
+          const selSpecies = species.find((x) => x.id === record.speciesId);
+          if (!plant && ws.mode === 'new') record.settle = Settle.newSettle(record, selSpecies, ws, today);
           await db.put('plants', record);
-          if (!plant && val.lastWatered) {
-            await db.put('events', { id: uid(), plantId: record.id, type: 'water', date: val.lastWatered, note: '', photoId: null, createdAt: Date.now() });
-          }
+          if (!plant) for (const ev of Settle.startEvents(record, selSpecies, ws, today)) await db.put('events', ev);
           let moveEvent = null;
           if (placeChanged) {
             moveEvent = {
@@ -2377,7 +2389,7 @@ async function viewScan() {
             <label class="field"><span>Name</span><input name="name" value="${esc(idn.commonName || idn.scientificName)}" autocomplete="off" required></label>
             <label class="field"><span>Standort <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer, Fenster Süd" autocomplete="off"></label>
             <datalist id="scan-locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
-            <label class="field"><span>Zuletzt gegossen <em>optional</em></span><input type="date" name="lastWatered" max="${today}"><small>Leer lassen, wenn du es nicht weißt. Dann steht die Pflanze unter „Heute gießen“.</small></label>
+            ${Settle.startFieldHtml(today)}
             <p class="form-error" role="alert"></p>
             <button type="submit" class="btn primary block">Pflanze speichern</button>
             <button type="button" class="btn ghost block" id="new-photo">${icon.camera}<span>Neues Foto</span></button>
@@ -2399,6 +2411,7 @@ async function viewScan() {
         root.querySelector('#new-photo').addEventListener('click', () => { state.result = null; state.clarified = false; state.answers = {}; showCapture(); window.scrollTo(0, 0); });
 
         const form = root.querySelector('#scan-save');
+        const getStart = Settle.bindStartField(form);
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const err = form.querySelectorAll('.form-error');
@@ -2408,7 +2421,9 @@ async function viewScan() {
           const pWinter = num(form.plantWinter.value);
           if (!name) { errEl.textContent = 'Gib der Pflanze einen Namen.'; form.name.focus(); return; }
           if (!pSummer || !pWinter || pSummer > 365 || pWinter > 365) { errEl.textContent = 'Trag für Sommer und Winter eine Zahl zwischen 1 und 365 Tagen ein.'; return; }
-          if (form.lastWatered.value && form.lastWatered.value > today) { errEl.textContent = 'Das Datum „Zuletzt gegossen“ darf nicht in der Zukunft liegen.'; return; }
+          const ws = getStart();
+          const wsErr = Settle.checkStart(ws, today);
+          if (wsErr) { errEl.textContent = wsErr; return; }
           const submit = form.querySelector('[type="submit"]');
           submit.disabled = true;
           try {
@@ -2437,11 +2452,10 @@ async function viewScan() {
               ...(c.plantMlSummer ? { waterMl: { summer: c.plantMlSummer, winter: c.plantMlWinter || c.plantMlSummer, source: 'ki' } } : {}),
               notes: '',
             };
+            if (ws.mode === 'new') plant.settle = Settle.newSettle(plant, species, ws, today);
             await db.put('plants', plant);
             if (r.health) await db.put('events', { id: uid(), plantId: plant.id, type: 'check', date: today, health: r.health, note: '', photoId: null, createdAt: Date.now() });
-            if (form.lastWatered.value) {
-              await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date: form.lastWatered.value, note: '', photoId: null, createdAt: Date.now() - 1 });
-            }
+            for (const ev of Settle.startEvents(plant, species, ws, today)) await db.put('events', { ...ev, createdAt: Date.now() - 1 });
             if (state.context.repotted === 'heute') {
               await db.put('events', { id: uid(), plantId: plant.id, type: 'repot', date: today, potSize: state.context.potSize || '', potMaterial: state.context.potMaterial || '', soil: state.context.soil || '', note: '', photoId: null, createdAt: Date.now() - 2 });
             }
