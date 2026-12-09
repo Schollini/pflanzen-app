@@ -1802,6 +1802,9 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .bar-action { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 
 .home-custom { display: block; width: max-content; margin: 22px auto 0; font-size: 14px; }
+.home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; margin: 22px 0 0; }
+.home-links .text-link { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; font-size: 14px; }
+.home-links .text-link svg { width: 16px; height: 16px; }
 
 .hero-actions { display: flex; gap: 10px; flex: none; }
 .round-btn.ghost { background: var(--moss-soft); color: var(--moss); border: 0; cursor: pointer; }
@@ -2349,3 +2352,35 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .acard-face { min-width: 0; }
 .ac-sci { overflow-wrap: anywhere; }
 .ac-foot { flex-wrap: wrap; }
+
+/* ---------- Titelbild wählen (2.7) */
+.gh-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.cover-head { align-items: flex-start; }
+.cover-head p { font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.pg-cover { position: absolute; top: 4px; left: 4px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 99px; background: var(--moss-fill); color: var(--on-moss); font-size: 11px; font-weight: 700; }
+.pg-cover svg { width: 12px; height: 12px; stroke-width: 3; }
+.pg-item.is-cover { outline: 3px solid var(--moss-fill); outline-offset: -3px; }
+.photo-grid.is-cover-mode .pg-item:not(.is-cover) { outline: 1.5px dashed var(--dash); outline-offset: -2px; }
+.as-cover { margin: 10px 0; }
+
+/* ---------- Eingewöhnung im Kalender (2.7) */
+.settle-cal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.settle-cal .link-btn { padding: 4px 0; }
+
+/* ---------- Haushalt: Warnung bei giftigen Pflanzen (2.7) */
+.tox-warn { margin: 14px 0 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: var(--alarm-soft); color: var(--alarm); font-size: 15px; line-height: 1.45; font-weight: 550; }
+.tox-warn svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.disc-hh { margin: 0; line-height: 1.45; }
+.disc-hh .text-link { margin: 0; font-size: inherit; }
+
+/* ---------- Plan: Aussaat und Aufgaben (2.7) */
+.pi.is-sow .pi-ic, .pi.is-task .pi-ic, .pi.is-settle .pi-ic { background: var(--moss-soft); color: var(--moss); }
+
+/* ---------- Archiv (2.7) */
+.arch-card { margin: 4px 0 0; padding: 14px 16px; border-radius: 20px; background: var(--surface); border: 1.5px dashed var(--dash); display: grid; gap: 6px; justify-items: start; }
+.arch-title { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 20px; font-weight: 700; }
+.arch-title svg { width: 22px; height: 22px; color: var(--ink-2); flex: none; }
+.arch-why { margin: 0; font-weight: 600; color: var(--ink-2); }
+.arch-card .muted { margin: 0 0 4px; }
+.arch-list .row { opacity: .85; }
+.spp-arch { font-weight: 500; color: var(--ink-2); font-size: 12px; }

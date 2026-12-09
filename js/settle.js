@@ -6,6 +6,7 @@ import { db, uid, requestPersistence } from './db.js';
 import * as D from './dates.js';
 import * as AI from './ai.js';
 import { icon } from './icons.js';
+import * as Cal from './calendar.js';
 import * as Twin from './twin.js';
 import {
   esc, render, sheet, toast, confirmBox, intervalFor, openCareSheet,
@@ -20,16 +21,16 @@ export const SOIL = {
 const KIND_ICON = { platz: 'window', kontrolle: 'bug', umtopfen: 'pot', duengen: 'bottle', pflege: 'leaf' };
 const STRESS_DAYS = 28;
 
-export const isActive = (plant) => plant?.settle?.status === 'active';
+export const isActive = (plant) => plant?.settle?.status === 'active' && !plant.archived;
 
 // Gilt eine Verschlechterung als normale Reaktion auf den Umzug ins neue Zuhause?
 export function stressUntil(plant) {
   return plant?.settle?.start ? D.addDays(plant.settle.start, STRESS_DAYS) : null;
 }
 
-// Nicht düngen, solange die Pflanze sich eingewöhnt
+// In den ersten 4 Wochen nach dem Kauf nicht düngen, auch wenn der Plan schon abgehakt ist
 export function fertilizePaused(plant, today) {
-  return isActive(plant) && D.diffDays(plant.settle.start, today) < STRESS_DAYS;
+  return !!plant?.settle?.start && !plant.archived && D.diffDays(plant.settle.start, today) < STRESS_DAYS;
 }
 
 // ---------- Allgemeiner Plan (ohne KI oder wenn die KI scheitert)
@@ -233,7 +234,7 @@ export function startEvents(plant, species, ws, today) {
 // ---------- Nachträglich starten, für Pflanzen, die schon eingetragen sind
 
 export function canStart(plant, today) {
-  if (!plant || plant.settle || plant.parentId || plant.fromSowing || plant.cutting) return false;
+  if (!plant || plant.settle || plant.archived || plant.parentId || plant.fromSowing || plant.cutting) return false;
   const created = plant.createdAt ? D.toISO(new Date(plant.createdAt)) : null;
   return !!created && D.diffDays(created, today) <= 30;
 }
@@ -344,6 +345,10 @@ export function card(plant, species, events, today) {
       ${p.normal.length ? `<p class="settle-h">Normal in den ersten Wochen</p><ul class="settle-list is-ok">${p.normal.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${p.warn.length ? `<p class="settle-h">Dann solltest du handeln</p><ul class="settle-list is-warn">${p.warn.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     </details>` : ''}
+    ${st.steps.some((x) => !x.doneAt && x.date >= today) ? `<div class="settle-cal">
+      <button type="button" class="btn ghost small-btn" data-settle-cal>${icon.calendar}<span>Erinnerungen in den Kalender</span></button>
+      <button type="button" class="link-btn small" data-settle-cal-share>Klappt nicht? Als Datei teilen</button>
+    </div>` : ''}
     <p class="settle-foot">${p.source === 'ki' ? `Von der KI für ${esc(plant.location ? `deinen Platz im Raum „${plant.location}“` : 'diese Pflanze')} geschrieben.` : 'Allgemeiner Plan.'}
       ${AI.hasKey() ? `<button type="button" class="link-btn small" data-settle-regen>${p.source === 'ki' ? 'Neu schreiben lassen' : 'Von der KI anpassen lassen'}</button>` : ''}
       ${st.all ? '' : '<button type="button" class="link-btn small" data-settle-stop>Eingewöhnung beenden</button>'}</p>
@@ -384,13 +389,24 @@ export function bindCard(root, plant, species, events) {
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.disabled = true;
     await toggleStep(plant.id, Number(b.dataset.settleStep), on);
-    if (on) toast('Erledigt');
+    if (on) toast('Erledigt, +5 EP');
     render();
   }));
   box.querySelectorAll('[data-settle-repot]').forEach((b) => b.addEventListener('click', () => openCareSheet(plant, 'repot')));
+  // Offene Schritte ab heute als Termine mit Hinweis, zur Uhrzeit der Gieß-Erinnerung
+  const calendar = async (mode) => {
+    const today = D.todayISO();
+    const open = stepsOf(plant, events).filter((x) => !x.doneAt && x.date >= today);
+    if (!open.length) return;
+    const time = Cal.getPrefs().time || '18:00';
+    const res = await Cal.openIcs(Cal.settleIcs(plant, open, time), 'pflanzpate-eingewoehnung.ics', mode);
+    if (res !== 'cancelled') toast(`${open.length} ${open.length === 1 ? 'Termin' : 'Termine'} für ${time} Uhr übergeben`);
+  };
+  box.querySelector('[data-settle-cal]')?.addEventListener('click', () => calendar('open'));
+  box.querySelector('[data-settle-cal-share]')?.addEventListener('click', () => calendar('share'));
   box.querySelector('[data-settle-finish]')?.addEventListener('click', async () => {
     await finish(plant.id);
-    toast(`${plant.name} ist eingewöhnt`);
+    toast(`${plant.name} ist eingewöhnt, +20 EP`);
     render();
   });
   box.querySelector('[data-settle-stop]')?.addEventListener('click', async () => {
@@ -443,7 +459,7 @@ export function bindHome(root, data) {
     e.preventDefault();
     b.disabled = true;
     await toggleStep(b.dataset.settleHome, Number(b.dataset.i), true);
-    toast('Erledigt');
+    toast('Erledigt, +5 EP');
     render();
   }));
   // Fehlende Pläne im Hintergrund schreiben lassen, nach einem Fehler erst nach einer Pause wieder

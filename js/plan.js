@@ -5,6 +5,8 @@ import { icon } from './icons.js';
 import * as Cal from './calendar.js';
 import { inWater } from './cuttings.js';
 import * as Settle from './settle.js';
+import * as Sow from './sowing.js';
+import * as Tasks from './tasks.js';
 import {
   esc, loadAll, plantStatus, intervalFor, needsWater, photoUrl, coverPhotoId,
 } from './app.js';
@@ -53,6 +55,15 @@ export async function viewPlan(urls) {
   for (const it of Settle.planItems(data.plants, data.eventsByPlant, today)) {
     if (it.iso <= end) add(it.iso, { ...it, stepKind: it.kind, kind: 'settle' });
   }
+  for (const it of Sow.planItems(data.sowings, today, end)) add(it.iso, { ...it, kind: 'sow' });
+  // Aufgaben pro Tag und Art zusammengefasst, damit der Plan übersichtlich bleibt
+  const taskGroups = new Map();
+  for (const t of Tasks.upcoming(data, pr, today, end)) {
+    const key = `${t.iso}|${t.kind}`;
+    if (!taskGroups.has(key)) taskGroups.set(key, { iso: t.iso, kind: 'task', task: t.kind, label: t.label, icon: t.icon, names: [] });
+    taskGroups.get(key).names.push(t.plant.name);
+  }
+  for (const g of taskGroups.values()) add(g.iso, g);
 
   const aftercare = data.plants.filter((p) => p.aftercare && p.aftercare.until >= today);
 
@@ -69,6 +80,20 @@ export async function viewPlan(urls) {
   const itemHtml = (it) => {
     if (it.kind === 'season') {
       return `<li class="pi is-season"><span class="pi-ic">${icon.spark}</span><span class="pi-text"><span class="pi-name">${esc(it.text)}</span><span class="pi-sub">${esc(it.sub)}</span></span></li>`;
+    }
+    if (it.kind === 'sow') {
+      return `<li class="pi is-sow"><a class="pi-link" href="#/sow/${esc(it.sow.id)}">
+        <span class="pi-ic">${it.what === 'timer' ? icon.clock : icon.sprout}</span>
+        <span class="pi-text"><span class="pi-name">${esc(it.sow.name)}</span><span class="pi-sub">${esc(`Aussaat: ${it.text}`)}</span></span>
+      </a></li>`;
+    }
+    if (it.kind === 'task') {
+      const names = it.names.sort((a, b) => a.localeCompare(b, 'de'));
+      const list = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} und ${names.length - 3} weitere`;
+      return `<li class="pi is-task"><a class="pi-link" href="#/tasks">
+        <span class="pi-ic">${icon[it.icon] || icon.check}</span>
+        <span class="pi-text"><span class="pi-name">${esc(it.label)}</span><span class="pi-sub">${esc(`Aufgabe: ${list}`)}</span></span>
+      </a></li>`;
     }
     if (it.kind === 'settle') {
       return `<li class="pi is-settle ${it.late ? 'is-overdue' : ''}"><a class="pi-link" href="#/plant/${esc(it.plant.id)}">

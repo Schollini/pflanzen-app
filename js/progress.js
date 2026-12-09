@@ -40,6 +40,7 @@ const RULES_GOOD = [
   ['Schädlinge behandelt', '+10'],
   ['Ableger genommen / bewurzelt / eingetopft', '+15 / +40 / +20'],
   ['Samen gesät / gekeimt / als Pflanze übernommen', '+10 / +40 / +20'],
+  ['Eingewöhnung: Schritt abgehakt / ganz geschafft', '+5 / +20'],
   ['Kranke Pflanze wieder gesund', '+40'],
   ['Jede Woche, die eine Pflanze bei dir ist', '+5'],
   ['Blätter abgestaubt', '+5'],
@@ -106,6 +107,9 @@ export function plantLevel(xp) {
 // ---------- EP einer Pflanze
 
 export function plantProgress(plant, species, events, today) {
+  // Im Archiv: Verlauf und EP bleiben, ab dem Archivtag läuft nichts mehr weiter
+  const archived = !!plant.archived;
+  if (archived && plant.archived.date && plant.archived.date < today) today = plant.archived.date;
   const evs = [...(events || [])].sort((a, b) => (a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : a.date < b.date ? -1 : 1));
   // Seit wann die Pflanze da ist: geschätzte Gießstände beim Kauf zählen nicht, das Kaufdatum der Eingewöhnung schon
   const firstReal = evs.find((e) => !e.estimated)?.date || null;
@@ -118,6 +122,16 @@ export function plantProgress(plant, species, events, today) {
     const d = D.addDays(start, 365 * y);
     if (d > today) break;
     items.push({ date: d, tick: 'year', years: y });
+  }
+  // Eingewöhnung: abgehakte Schritte und der vollständige Abschluss bringen EP
+  const st = plant.settle;
+  if (st?.plan?.steps?.length) {
+    for (const [i, d] of Object.entries(st.done || {})) {
+      if (d && d <= today && st.plan.steps[i]) items.push({ date: d, settle: 'step', title: st.plan.steps[i].title });
+    }
+    if (st.status === 'done' && st.endedAt && st.endedAt <= today && Settle.stepsOf(plant, evs).every((x) => x.doneAt)) {
+      items.push({ date: st.endedAt, settle: 'done' });
+    }
   }
   items.sort((a, b) => (a.date === b.date ? (a.tick ? 1 : 0) - (b.tick ? 1 : 0) : a.date < b.date ? -1 : 1));
 
@@ -173,6 +187,8 @@ export function plantProgress(plant, species, events, today) {
     const { date } = it;
     if (it.tick === 'week') { gain(date, 5, 'Eine Woche bei dir'); continue; }
     if (it.tick === 'year') { gain(date, 100, it.years === 1 ? 'Ein Jahr bei dir' : `${it.years} Jahre bei dir`); continue; }
+    if (it.settle === 'step') { gain(date, 5, `Eingewöhnung: ${it.title}`); continue; }
+    if (it.settle === 'done') { gain(date, 20, 'Eingewöhnung geschafft'); facts.settled = date; continue; }
     const e = it.ev;
     if (e.createdAt && new Date(e.createdAt).getHours() < 4 && e.type !== 'move') facts.nightDates.push(date);
 
@@ -303,7 +319,7 @@ export function plantProgress(plant, species, events, today) {
 
   // Gießen gerade überfällig
   let overdueDays = 0;
-  if (prevWater) {
+  if (prevWater && !archived) {
     const interval = tw?.lastWater ? tw.expectedGap : intervalFor(plant, species, prevWater);
     const since = D.diffDays(prevWater, today);
     if (since > interval + 1) {
@@ -517,7 +533,7 @@ export function computeProgress(data, today) {
 }
 
 function computeProgressFresh(data, today) {
-  const perPlant = data.plants.map((p) => plantProgress(p, data.speciesById.get(p.speciesId), data.eventsByPlant.get(p.id) || [], today));
+  const perPlant = (data.allPlants || data.plants).map((p) => plantProgress(p, data.speciesById.get(p.speciesId), data.eventsByPlant.get(p.id) || [], today));
   const streak = computeStreak(perPlant, today);
   const sow = sowFacts(data.sowings);
   const earnedDates = earnBadges(perPlant, today, streak, sow.germ);
@@ -626,7 +642,15 @@ export function debuffText(r) {
   return r.status === 'kritisch' ? 'Kritisch: nur ein Viertel der EP, bis sie wieder gesund ist' : 'Angeschlagen: nur halbe EP, bis sie wieder gesund ist';
 }
 
-function sinceText(days) {
+function sinceText(days, archived = false) {
+  if (archived) {
+    // Im Archiv: wie lange die Pflanze da war
+    if (days < 14) return `war ${days} ${days === 1 ? 'Tag' : 'Tage'} bei dir`;
+    if (days < 60) return `war ${Math.floor(days / 7)} Wochen bei dir`;
+    if (days < 365) return `war ${Math.floor(days / 30)} ${Math.floor(days / 30) === 1 ? 'Monat' : 'Monate'} bei dir`;
+    const y = Math.floor(days / 365);
+    return `war ${y} ${y === 1 ? 'Jahr' : 'Jahre'} bei dir`;
+  }
   if (days < 1) return 'seit heute bei dir';
   if (days < 14) return `seit ${days} ${days === 1 ? 'Tag' : 'Tagen'} bei dir`;
   if (days < 60) return `seit ${Math.floor(days / 7)} Wochen bei dir`;
@@ -656,7 +680,7 @@ export function plantLevelCard(r, species) {
   return `<details class="plv ${r.debuff ? 'is-sick' : ''}">
     <summary>
       <span class="plv-fig">${figureFor(r, species, `Figur von ${r.plant.name}`)}<span class="plv-num">${r.lv.level}</span></span>
-      <span class="plv-text"><b>Stufe ${r.lv.level}</b><span>${esc(sinceText(r.sinceDays))}</span></span>
+      <span class="plv-text"><b>Stufe ${r.lv.level}</b><span>${esc(sinceText(r.sinceDays, !!r.plant.archived))}</span></span>
       <span class="plv-xp">${xpBar(r.lv.pct)}<span>${r.lv.xp} / ${r.lv.to} EP</span></span>
     </summary>
     ${dtext ? `<p class="plv-debuff">${icon.alert}<span>${esc(dtext)}</span></p>` : ''}
@@ -724,7 +748,7 @@ export async function viewProfile(urls, params = null) {
       ${facts.length ? `<div class="sp-facts">${facts.map(([ic, t]) => `<span>${ic}${esc(t)}</span>`).join('')}</div>` : ''}
       <ul class="sp-plants">${rs.map((r) => `<li><a href="#/plant/${esc(r.plant.id)}">
         <span class="spp-fig ${r.debuff ? 'is-sick' : ''}">${figureFor(r, sp)}<span class="plv-num">${r.lv.level}</span></span>
-        <span class="spp-text"><span class="spp-name">${esc(r.plant.name)}</span>${xpBar(r.lv.pct, 'small')}
+        <span class="spp-text"><span class="spp-name">${esc(r.plant.name)}${r.plant.archived ? ' <small class="spp-arch">im Archiv</small>' : ''}</span>${xpBar(r.lv.pct, 'small')}
           ${r.debuff ? `<span class="col-debuff">${icon.alert}${r.status === 'kritisch' ? 'Kritisch, ein Viertel EP' : 'Angeschlagen, halbe EP'}</span>` : ''}</span>
         <span class="spp-xp">${r.lv.xp} EP</span>
       </a></li>`).join('')}</ul>
@@ -906,7 +930,7 @@ export async function checkNews() {
       badges: pr.badges.filter((b) => b.date).map((b) => b.id),
       plants: Object.fromEntries(pr.perPlant.map((r) => [r.plant.id, r.lv.level])),
       unlocks: [...pr.frames.filter((f) => f.ok && f.id !== 'schlicht').map((f) => `f-${f.id}`), ...pr.titles.filter((t) => t.ok && t.id !== 'lv-1').map((t) => `t-${t.id}`)],
-      species: [...new Set(data.plants.map((p) => p.speciesId).filter(Boolean))],
+      species: [...new Set((data.allPlants || data.plants).map((p) => p.speciesId).filter(Boolean))],
     };
     let seen = null;
     try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch { seen = null; }

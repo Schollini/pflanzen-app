@@ -24,6 +24,7 @@ export function computeTasks(data, pr, today) {
   const month = Number(today.slice(5, 7));
   for (const r of pr.perPlant) {
     const p = r.plant;
+    if (p.archived) continue;
     const sp = data.speciesById.get(p.speciesId);
     const start = r.facts.start;
     const cutting = Cut.isActiveCutting(p);
@@ -36,6 +37,39 @@ export function computeTasks(data, pr, today) {
     if (!cutting && inSeason && !paused && isDue('fertilize', { last: r.last.fertilize, start, date: today })) add('fertilize');
   }
   return tasks.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.plant.name.localeCompare(b.plant.name, 'de'));
+}
+
+// Wann Aufgaben in den nächsten Tagen fällig werden, für den Plan-Reiter. Fällige stehen auf heute.
+export function upcoming(data, pr, today, end) {
+  const out = [];
+  const hasKey = AI.hasKey();
+  const fertOk = (p, sp, r, iso) => (sp?.fertilizeMonths || []).includes(Number(iso.slice(5, 7)))
+    && !(p.fertilizePauseUntil && p.fertilizePauseUntil >= iso)
+    && !(r.last.repot && D.diffDays(r.last.repot, iso) < 42)
+    && !Settle.fertilizePaused(p, iso);
+  for (const r of pr.perPlant) {
+    const p = r.plant;
+    if (p.archived) continue;
+    const sp = data.speciesById.get(p.speciesId);
+    const start = r.facts.start;
+    const cutting = Cut.isActiveCutting(p);
+    const next = (kind) => {
+      const rule = TASK_RULES[kind];
+      const d = r.last[kind] ? D.addDays(r.last[kind], rule.every) : D.addDays(start, rule.first);
+      return d < today ? today : d;
+    };
+    const push = (kind, iso) => { if (iso <= end) out.push({ iso, kind, plant: p, ...KINDS[kind] }); };
+    if (hasKey) push('check', next('check'));
+    push('photo', next('photo'));
+    if (!cutting) push('clean', next('clean'));
+    if (!cutting) {
+      // Erster Tag ab Fälligkeit, an dem Düngen auch erlaubt ist
+      for (let d = next('fertilize'); d <= end; d = D.addDays(d, 1)) {
+        if (fertOk(p, sp, r, d)) { push('fertilize', d); break; }
+      }
+    }
+  }
+  return out;
 }
 
 async function markClean(plantIds) {

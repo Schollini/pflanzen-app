@@ -4,6 +4,25 @@ import { todayISO } from './dates.js';
 
 const FORMAT = 'pflanzen-sicherung';
 const LAST_KEY = 'pflanzen.lastBackup';
+// Einstellungen, die mit in die Sicherung kommen. Der KI-Schlüssel bleibt bewusst draußen.
+const SETTING_KEYS = ['pflanzen.theme', 'pflanzen.look', 'pflanzen.homeCards', 'pflanzen.home', 'pflanzen.place', 'pflanzen.reminder',
+  'pflanzen.twin', 'pflanzen.household', 'pflanzen.geminiModel', 'pflanzen.progressSeen', 'pflanzen.tourDone'];
+
+function readSettings() {
+  const out = {};
+  for (const k of SETTING_KEYS) {
+    try { const v = localStorage.getItem(k); if (v !== null) out[k] = v; } catch { /* privater Modus */ }
+  }
+  return out;
+}
+function writeSettings(settings) {
+  let n = 0;
+  for (const k of SETTING_KEYS) {
+    if (typeof settings?.[k] !== 'string') continue;
+    try { localStorage.setItem(k, settings[k]); n += 1; } catch { /* privater Modus */ }
+  }
+  return n;
+}
 
 export function lastBackup() {
   try { return Number(localStorage.getItem(LAST_KEY)) || 0; } catch { return 0; }
@@ -41,7 +60,7 @@ export async function createBackup(appVersion) {
       thumb: p.thumb ? await blobToDataUrl(p.thumb) : null,
     });
   }
-  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData, meta };
+  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData, meta, settings: readSettings() };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const name = `Pflanzen-Sicherung ${todayISO()}.json`;
   return { blob, name, counts: { plants: plants.length, events: events.length, photos: photos.length } };
@@ -139,5 +158,6 @@ export async function importBackup(data) {
   if (when > lastBackup()) {
     try { localStorage.setItem(LAST_KEY, String(when)); } catch { /* egal */ }
   }
-  return { plants: plants.length, events: events.length, photos: photos.length };
+  const settings = data.settings && typeof data.settings === 'object' ? writeSettings(data.settings) : 0;
+  return { plants: plants.length, events: events.length, photos: photos.length, settings };
 }

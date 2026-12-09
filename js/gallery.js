@@ -3,7 +3,7 @@ import { db, uid, requestPersistence } from './db.js';
 import * as D from './dates.js';
 import { icon } from './icons.js';
 import {
-  esc, topBar, photoUrl, toast, photoPicker, bindPhotoPicker, savePhoto, render,
+  esc, topBar, photoUrl, toast, photoPicker, bindPhotoPicker, savePhoto, render, coverPhotoId, go,
 } from './app.js';
 
 const LABEL = { water: 'Gießen', fertilize: 'Düngen', repot: 'Umtopfen', pest: 'Schädlinge', check: 'Check', photo: 'Fortschritt', stage: 'Ableger' };
@@ -24,14 +24,23 @@ export async function viewPhotos(urls, id, params = null) {
   const events = (await db.byIndex('events', 'plantId', id)) || [];
   const photos = plantPhotos(plant, events);
   const thumbs = await Promise.all(photos.map((p) => photoUrl(p.id, 'thumb', urls)));
-  const fulls = photos.length >= 2 ? await Promise.all(photos.map((p) => photoUrl(p.id, 'full', urls))) : [];
+  // Titelbild wählen: Tippen setzt das Foto als Bild oben auf der Pflanzenseite
+  const coverMode = !!params?.get('cover') && photos.length >= 2;
+  const coverId = coverPhotoId(plant, events);
+  const fulls = photos.length >= 2 && !coverMode ? await Promise.all(photos.map((p) => photoUrl(p.id, 'full', urls))) : [];
 
-  const html = topBar({ backTo: `/plant/${id}`, backLabel: plant.name.length > 14 ? 'Pflanze' : plant.name, title: 'Fotos' })
-    + `<div class="gallery-head">
+  const html = topBar({ backTo: `/plant/${id}`, backLabel: plant.name.length > 14 ? 'Pflanze' : plant.name, title: coverMode ? 'Titelbild wählen' : 'Fotos' })
+    + (coverMode ? `<div class="gallery-head cover-head">
+      <p>Tipp auf das Foto, das oben auf der Pflanzenseite und in den Listen stehen soll. Alle anderen Fotos bleiben erhalten.</p>
+      <a class="btn ghost" href="#/plant/${esc(id)}/photos">Abbrechen</a>
+    </div>` : `<div class="gallery-head">
       <p class="muted">${photos.length ? `${photos.length} ${photos.length === 1 ? 'Foto' : 'Fotos'} seit ${esc(D.formatFull(photos[0].date))}` : 'Noch keine Fotos.'}</p>
-      <button type="button" class="btn ghost" id="add-photo">${icon.camera}<span>Foto</span></button>
-    </div>
-    ${photos.length >= 2 ? `<section class="compare" id="compare">
+      <div class="gh-actions">
+        ${photos.length >= 2 ? `<a class="btn ghost" href="#/plant/${esc(id)}/photos?cover=1">${icon.image}<span>Titelbild</span></a>` : ''}
+        <button type="button" class="btn ghost" id="add-photo">${icon.camera}<span>Foto</span></button>
+      </div>
+    </div>`)
+    + `${photos.length >= 2 && !coverMode ? `<section class="compare" id="compare">
       <div class="cmp-stage">
         <img class="cmp-b" src="${fulls[fulls.length - 1]}" alt="Neueres Foto">
         <img class="cmp-a" src="${fulls[0]}" alt="Älteres Foto">
@@ -43,13 +52,16 @@ export async function viewPhotos(urls, id, params = null) {
       <p class="muted small">Tipp unten auf ein Foto, um es links oder rechts in den Vergleich zu holen.</p>
       <div class="seg cmp-side"><button type="button" class="seg-btn" data-side="a" aria-pressed="true">Links wählen</button><button type="button" class="seg-btn" data-side="b" aria-pressed="false">Rechts wählen</button></div>
     </section>` : ''}
-    <ul class="photo-grid">${photos.map((p, i) => `<li>
-      <button type="button" class="pg-item" data-i="${i}" aria-label="Foto vom ${esc(D.formatFull(p.date))}">
+    <ul class="photo-grid ${coverMode ? 'is-cover-mode' : ''}">${photos.map((p, i) => `<li>
+      <button type="button" class="pg-item ${p.id === coverId ? 'is-cover' : ''}" data-i="${i}" aria-label="${coverMode ? 'Als Titelbild nehmen: ' : ''}Foto vom ${esc(D.formatFull(p.date))}${p.id === coverId ? ', aktuelles Titelbild' : ''}">
         <img src="${thumbs[i]}" alt="">
+        ${p.id === coverId && photos.length >= 2 ? `<span class="pg-cover">${icon.check}<span>Titelbild</span></span>` : ''}
         <span class="pg-date">${esc(D.formatDayMonth(p.date))}${p.label ? `, ${esc(p.label)}` : ''}</span>
       </button>
     </li>`).join('')}</ul>
-    <div id="add-wrap" hidden>${photoPicker('gphoto', 'Fortschrittsfoto aufnehmen')}<button type="button" class="btn primary block" id="save-photo">Foto speichern</button></div>`;
+    <div id="add-wrap" hidden>${photoPicker('gphoto', 'Fortschrittsfoto aufnehmen')}
+      <label class="check as-cover"><input type="checkbox" id="as-cover"><span>Als Titelbild verwenden</span></label>
+      <button type="button" class="btn primary block" id="save-photo">Foto speichern</button></div>`;
 
   return {
     html,
@@ -69,8 +81,19 @@ export async function viewPhotos(urls, id, params = null) {
           app.querySelectorAll('[data-side]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
         }));
       }
-      app.querySelectorAll('.pg-item').forEach((b) => b.addEventListener('click', () => {
+      app.querySelectorAll('.pg-item').forEach((b) => b.addEventListener('click', async () => {
         const i = Number(b.dataset.i);
+        if (coverMode) {
+          const fresh = await db.get('plants', id);
+          if (!fresh) return;
+          if (photos[i].id === fresh.photoId) delete fresh.coverPhotoId;
+          else fresh.coverPhotoId = photos[i].id;
+          await db.put('plants', fresh);
+          requestPersistence();
+          toast('Titelbild geändert');
+          go(`/plant/${id}`);
+          return;
+        }
         if (!range) { document.dispatchEvent(new CustomEvent('open-photo', { detail: photos[i].id })); return; }
         app.querySelector(side === 'a' ? '.cmp-a' : '.cmp-b').src = fulls[i];
         app.querySelector(side === 'a' ? '#tag-a' : '#tag-b').textContent = D.formatDayMonth(photos[i].date);
@@ -84,16 +107,21 @@ export async function viewPhotos(urls, id, params = null) {
         addWrap.hidden = false;
         addWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
-      app.querySelector('#add-photo').addEventListener('click', openAdd);
+      app.querySelector('#add-photo')?.addEventListener('click', openAdd);
       if (params && params.get('add')) openAdd();
       app.querySelector('#save-photo').addEventListener('click', async () => {
         const ph = await picker.result();
         if (!ph.blobs) { toast('Mach zuerst ein Foto.'); return; }
         const photoId = await savePhoto(ph.blobs);
         await db.put('events', { id: uid(), plantId: id, type: 'photo', date: D.todayISO(), note: '', photoId, createdAt: Date.now() });
+        const asCover = app.querySelector('#as-cover')?.checked;
+        if (asCover) {
+          const fresh = await db.get('plants', id);
+          if (fresh) { fresh.coverPhotoId = photoId; await db.put('plants', fresh); }
+        }
         requestPersistence();
         picker.cleanup();
-        toast('Foto gespeichert');
+        toast(asCover ? 'Foto gespeichert und als Titelbild gesetzt' : 'Foto gespeichert');
         render();
       });
     },

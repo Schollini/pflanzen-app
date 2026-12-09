@@ -28,8 +28,9 @@ import * as Sow from './sowing.js';
 import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 import * as Settle from './settle.js';
+import * as Household from './household.js';
 
-export const APP_VERSION = '2.6.3';
+export const APP_VERSION = '2.7.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -95,7 +96,9 @@ async function loadAll() {
   Climate.sync(allMeta);
   // Neue Listen, gemeinsame Objekte: Ansichten dürfen sortieren und filtern, aber Objekte nicht verändern
   const species = [...allSpecies];
-  const plants = [...allPlants];
+  // Archivierte Pflanzen zählen für Verlauf, EP und Sammlung, aber nicht mehr für Gießen, Aufgaben und Listen
+  const everyPlant = [...allPlants];
+  const plants = everyPlant.filter((p) => !p.archived);
   const events = [...allEvents];
   const speciesById = new Map(species.map((s) => [s.id, s]));
   const eventsByPlant = new Map();
@@ -106,7 +109,7 @@ async function loadAll() {
       eventsByPlant.get(e.plantId).push(e);
     });
   species.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return { species, plants, speciesById, eventsByPlant, sowings, stamp: v };
+  return { species, plants, allPlants: everyPlant, speciesById, eventsByPlant, sowings, stamp: v };
 }
 
 // ---------- Gießlogik
@@ -193,6 +196,9 @@ function twinCard(a) {
 }
 
 function coverPhotoId(plant, events) {
+  // Selbst gewähltes Titelbild, solange es das Foto noch gibt
+  const own = plant.coverPhotoId;
+  if (own && (own === plant.photoId || (events || []).some((e) => e.photoId === own))) return own;
   if (plant.photoId) return plant.photoId;
   const withPhoto = (events || []).find((e) => e.photoId);
   return withPhoto ? withPhoto.photoId : null;
@@ -395,6 +401,7 @@ async function viewHome(urls) {
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
         <a class="text-link" href="#/sow/new?back=/">Oder Samen aussäen</a>
         <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
+        ${data.allPlants.length ? `<a class="text-link" href="#/archive">Archiv ansehen</a>` : ''}
       </div>`,
       bind() { Sow.bindSowButtons(app); },
     };
@@ -515,7 +522,7 @@ async function viewHome(urls) {
     + aiHint
     + backupHint
     + cards.order.filter((k) => !cards.hidden.includes(k)).map((k) => parts[k]()).join('')
-    + '<a class="text-link home-custom" href="#/settings?open=look">Startseite anpassen</a>';
+    + `<p class="home-links">${data.allPlants.length > data.plants.length ? `<a class="text-link" href="#/archive">${icon.archive}<span>Archiv, ${data.allPlants.length - data.plants.length}</span></a>` : ''}<a class="text-link home-custom" href="#/settings?open=look">Startseite anpassen</a></p>`;
 
   return {
     html,
@@ -671,6 +678,7 @@ async function viewPlant(urls, id) {
     lastOf('pest') ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
     !Cut.isActiveCutting(plant) && (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
     children.length ? ['', `${children.length} ${children.length === 1 ? 'Ableger' : 'Ableger'}`] : null,
+    Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`).length ? ['is-pest', `Giftig für ${Household.label(Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`))}`] : null,
   ].filter(Boolean);
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
@@ -738,8 +746,14 @@ async function viewPlant(urls, id) {
     : topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
       + `<header class="p-head"><span class="p-thumb p-thumb-fig">${Progress.figureFor(prog, species, `Figur von ${plant.name}`)}</span>${titles}</header>`;
 
-  const html = headHtml + `
-    <section class="status-card is-${st.state}">
+  const arch = plant.archived || null;
+  const html = headHtml + (arch ? `<section class="arch-card">
+      <p class="arch-title">${icon.archive}<span>Im Archiv seit ${esc(D.formatFull(arch.date))}</span></p>
+      <p class="arch-why">${esc(ARCHIVE_REASON[arch.reason] || 'Archiviert')}${arch.note ? `: ${esc(arch.note)}` : ''}</p>
+      <p class="muted small">Verlauf, Fotos und EP bleiben erhalten. Gießen, Aufgaben und Erinnerungen ruhen.</p>
+      <button type="button" class="btn ghost" id="unarchive">${icon.undo}<span>Zurückholen</span></button>
+    </section>` : '') + `
+    ${arch ? '' : `<section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st, plant))}</p>
         <span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
@@ -751,9 +765,9 @@ async function viewPlant(urls, id) {
         <button class="btn primary" type="button" id="water-open">${icon.drop}<span>${Cut.inWater(plant) ? 'Wasserwechsel' : 'Gießen eintragen'}</span></button>
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
       </div>
-    </section>
+    </section>`}
     ${Settle.card(plant, species, events, today)}
-    ${st.twin?.lastWater ? twinCard(st.twin) : ''}
+    ${!arch && st.twin?.lastWater ? twinCard(st.twin) : ''}
     ${Progress.plantLevelCard(prog, species)}
     ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${aftercare ? `<details class="aftercare-card">
@@ -764,12 +778,12 @@ async function viewPlant(urls, id) {
     ${plant.cutting ? Cut.cuttingCard(plant, parent, today, species) : ''}
     <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
     <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
-      ${Climate.card(plant, species, today)}
+      ${arch ? '' : Climate.card(plant, species, today)}
       ${careAccordion(careRows(species || {}, plant, water))}
       ${Cut.childrenList(children)}
       <div class="care-links">
         ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
-        ${Cut.isActiveCutting(plant) ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
+        ${Cut.isActiveCutting(plant) || arch ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
         ${Settle.canStart(plant, today) ? `<button type="button" class="btn ghost block" data-settle-start>${icon.leaf}<span>Frisch gekauft? Eingewöhnung starten</span></button>` : ''}
       </div>
     </section>
@@ -802,9 +816,17 @@ async function viewPlant(urls, id) {
           mini.classList.toggle('show', y > h - 70);
         });
       }
-      app.querySelector('#water-open').addEventListener('click', () => openCareSheet(plant, 'water'));
+      app.querySelector('#water-open')?.addEventListener('click', () => openCareSheet(plant, 'water'));
       app.querySelector('#moist-btn')?.addEventListener('click', (e) => markMoist(plant.id, e.currentTarget));
-      app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
+      app.querySelector('#care-open')?.addEventListener('click', () => openCareSheet(plant, 'fertilize'));
+      app.querySelector('#unarchive')?.addEventListener('click', async () => {
+        const fresh = await db.get('plants', plant.id);
+        if (!fresh) return;
+        delete fresh.archived;
+        await db.put('plants', fresh);
+        toast(`${fresh.name} ist zurück`);
+        render();
+      });
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
       Cut.bindCuttingCard(app, plant, render);
       Climate.bindCard(app, plant, [...new Set(allPlants.map((p) => p.location).filter(Boolean))]);
@@ -821,6 +843,10 @@ async function viewPlant(urls, id) {
         if (!ok) return;
         await db.del('events', ev.id);
         if (ev.photoId && ev.photoId !== plant.photoId) await db.del('photos', ev.photoId);
+        if (ev.photoId && plant.coverPhotoId === ev.photoId) {
+          const fresh = await db.get('plants', plant.id);
+          if (fresh) { delete fresh.coverPhotoId; await db.put('plants', fresh); }
+        }
         render();
       }));
     },
@@ -1189,6 +1215,75 @@ async function openAdviceSheet(plantId, eventOrId, photoBlob) {
 let plantDraft = null;
 let lastCreatedSpeciesId = null;
 
+// ---------- Archiv: eingegangene oder abgegebene Pflanzen mit Verlauf behalten
+
+const ARCHIVE_REASON = { eingegangen: 'Eingegangen', verschenkt: 'Verschenkt oder abgegeben', anderes: 'Aus einem anderen Grund' };
+
+function openArchiveSheet(plant) {
+  const today = D.todayISO();
+  sheet.innerHTML = `<form class="sheet-form" novalidate>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>${esc(plant.name)} ins Archiv</h2>
+    <p class="sheet-sub">Verlauf, Fotos und EP bleiben erhalten. Die Pflanze verschwindet aus Gießplan, Aufgaben und Erinnerungen. Du kannst sie jederzeit zurückholen.</p>
+    <fieldset class="seg-group"><legend>Warum?</legend>
+      <div class="seg">${Object.entries(ARCHIVE_REASON).map(([k, l]) => `<button type="button" class="seg-btn" data-reason="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>
+    </fieldset>
+    <label class="field"><span>Seit wann?</span><input type="date" name="date" value="${today}" max="${today}"></label>
+    <label class="field"><span>Notiz <em>optional</em></span><input name="note" autocomplete="off" placeholder="z. B. Wurzelfäule im Winter"></label>
+    <p class="form-error" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
+      <button type="submit" class="btn primary">${icon.archive}<span>Ins Archiv</span></button>
+    </div>
+  </form>`;
+  const form = sheet.querySelector('form');
+  let reason = '';
+  form.querySelectorAll('[data-reason]').forEach((b) => b.addEventListener('click', () => {
+    reason = b.dataset.reason;
+    form.querySelectorAll('[data-reason]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = form.querySelector('.form-error');
+    if (!reason) { err.textContent = 'Wähl einen Grund aus.'; return; }
+    const date = form.date.value || today;
+    if (date > today) { err.textContent = 'Das Datum darf nicht in der Zukunft liegen.'; return; }
+    const fresh = await db.get('plants', plant.id);
+    if (!fresh) return;
+    fresh.archived = { date, reason, note: form.note.value.trim() };
+    await db.put('plants', fresh);
+    requestPersistence();
+    sheet.close();
+    toast(`${fresh.name} ist im Archiv`);
+    go(`/plant/${fresh.id}`);
+  });
+  sheet.showModal();
+}
+
+async function viewArchive(urls) {
+  const data = await loadAll();
+  const list = data.allPlants.filter((p) => p.archived).sort((a, b) => (a.archived.date < b.archived.date ? 1 : -1));
+  const rows = await Promise.all(list.map(async (p) => {
+    const sp = data.speciesById.get(p.speciesId);
+    const img = await photoUrl(coverPhotoId(p, data.eventsByPlant.get(p.id)), 'thumb', urls);
+    return `<li class="row"><a class="row-link" href="#/plant/${esc(p.id)}">
+      <span class="thumb">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${G.plantFigure({ level: 2, seed: p.id, kind: G.leafKind(sp) })}</span>`}</span>
+      <span class="row-text">
+        <span class="row-name">${esc(p.name)}</span>
+        <span class="row-meta">${esc([sp?.name, ARCHIVE_REASON[p.archived.reason]].filter(Boolean).join(', '))}</span>
+        <span class="row-due">Seit ${esc(D.formatFull(p.archived.date))}</span>
+      </span>
+    </a></li>`;
+  }));
+  return {
+    html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Archiv' })
+      + (list.length ? `<p class="muted small sec-note">Eingegangene und abgegebene Pflanzen mit ihrem Verlauf. Zurückholen kannst du sie auf ihrer Seite.</p><ul class="rows arch-list">${rows.join('')}</ul>`
+        : '<div class="empty"><p>Das Archiv ist leer. Pflanzen, die eingehen oder die du abgibst, kannst du unter „Bearbeiten“ ins Archiv legen, statt sie zu löschen.</p></div>'),
+    title: 'Archiv',
+  };
+}
+
 async function viewPlantForm(urls, id, params, path) {
   const species = (await db.all('species')).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const plants = await db.all('plants');
@@ -1215,6 +1310,7 @@ async function viewPlantForm(urls, id, params, path) {
   if (!v.speciesId && species.length === 1) v.speciesId = species[0].id;
 
   const currentPhoto = plant?.photoId && !(draft && draft.photoRemoved) ? await photoUrl(plant.photoId, 'thumb', urls) : null;
+  const photoCount = plant ? plantPhotos(plant, (await db.byIndex('events', 'plantId', plant.id)) || []).length : 0;
   const locations = [...new Set(plants.map((p) => p.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const sel = species.find((s) => s.id === v.speciesId);
   const today = D.todayISO();
@@ -1242,7 +1338,7 @@ async function viewPlantForm(urls, id, params, path) {
           <div class="seg">${opts.map(([lab, val]) => `<button type="button" class="seg-btn" data-ctx="${key}" data-v="${esc(val)}" aria-pressed="${ctxNow[key] === val}">${esc(lab)}</button>`).join('')}</div>
         </fieldset>`).join('')}
       </details>
-      <div class="field"><span class="label">Foto <em>optional</em></span>${photoPicker('pphoto', 'Foto hinzufügen')}</div>
+      <div class="field"><span class="label">Foto <em>optional</em></span>${photoPicker('pphoto', 'Foto hinzufügen')}${photoCount >= 2 ? `<a class="text-link" href="#/plant/${esc(id)}/photos?cover=1">Titelbild aus allen ${photoCount} Fotos wählen</a>` : ''}</div>
       ${id ? '' : Settle.startFieldHtml(today, v.lastWatered, params?.get('fresh') === '1')}
       <details class="more" ${v.customSummer || v.customWinter ? 'open' : ''}>
         <summary>Eigene Gießabstände für diese Pflanze</summary>
@@ -1264,6 +1360,7 @@ async function viewPlantForm(urls, id, params, path) {
       <label class="field"><span>Notizen <em>optional</em></span><textarea name="notes" rows="3" placeholder="z. B. gekauft im Dezember, verträgt keine Zugluft">${esc(v.notes)}</textarea></label>
       <p class="form-error" role="alert"></p>
       <button type="submit" class="btn primary block">Pflanze speichern</button>
+      ${id && !plant.archived ? `<button type="button" class="btn ghost block" id="archive-plant">${icon.archive}<span>Ins Archiv</span></button>` : ''}
       ${id ? `<button type="button" class="btn danger block" id="delete-plant">${icon.trash}<span>Pflanze löschen</span></button>` : ''}
     </form>`;
 
@@ -1358,8 +1455,11 @@ async function viewPlantForm(urls, id, params, path) {
           if (ph.blobs) {
             if (record.photoId) await db.del('photos', record.photoId);
             record.photoId = await savePhoto(ph.blobs);
+            // Neues Foto hier gewählt: das wird auch das Titelbild
+            delete record.coverPhotoId;
           } else if ((photoRemoved || ph.removed) && record.photoId) {
             await db.del('photos', record.photoId);
+            if (record.coverPhotoId === record.photoId) delete record.coverPhotoId;
             record.photoId = null;
           }
           const selSpecies = species.find((x) => x.id === record.speciesId);
@@ -1391,10 +1491,11 @@ async function viewPlantForm(urls, id, params, path) {
         }
       });
 
+      app.querySelector('#archive-plant')?.addEventListener('click', () => openArchiveSheet(plant));
       const del = app.querySelector('#delete-plant');
       if (del) {
         del.addEventListener('click', async () => {
-          const ok = await confirmBox(`${plant.name} mit allen Fotos und Einträgen löschen? Das lässt sich nicht rückgängig machen.`, 'Pflanze löschen');
+          const ok = await confirmBox(`${plant.name} mit allen Fotos und Einträgen löschen? Das lässt sich nicht rückgängig machen.${plant.archived ? '' : ' Mit „Ins Archiv“ bleibt der Verlauf dagegen erhalten.'}`, 'Pflanze löschen');
           if (!ok) return;
           const evs = await db.byIndex('events', 'plantId', plant.id);
           for (const ev of evs) {
@@ -1421,9 +1522,10 @@ async function viewPlantForm(urls, id, params, path) {
 
 async function viewSpeciesList(urls) {
   const all = await loadAll();
-  const { species, plants, eventsByPlant } = all;
+  const { species, allPlants: plants, eventsByPlant } = all;
   const pr = plants.length ? Progress.computeProgress(all, D.todayISO()) : null;
   const byS = new Map();
+  // Archivierte Pflanzen gehören weiter zur Art, damit sie nicht als unbenutzt gelöscht wird
   plants.forEach((p) => { if (!byS.has(p.speciesId)) byS.set(p.speciesId, []); byS.get(p.speciesId).push(p); });
   const unused = species.filter((sp) => !byS.has(sp.id));
 
@@ -1451,7 +1553,7 @@ async function viewSpeciesList(urls) {
       <div class="sp-facts">${facts.map(([ic, t]) => `<span>${ic}${esc(t)}</span>`).join('')}</div>
       <div class="sp-foot">
         ${ps.length
-          ? `<span class="muted small">${esc(nameList(ps.map((p) => p.name), 3))}</span>`
+          ? `<span class="muted small">${esc(nameList(ps.map((p) => (p.archived ? `${p.name} (Archiv)` : p.name)), 3))}</span>`
           : `<span class="muted small">Keine Pflanze</span><button type="button" class="link-btn danger-link small" data-del-species="${esc(sp.id)}">Löschen</button>`}
       </div>
     </article>`;
@@ -1737,7 +1839,9 @@ async function viewSettings(urls, params) {
     </div>
 
     <div class="set-group">
-
+      ${row('household', icon.user, 'Haushalt', esc(Household.label() || 'Keine Angabe'), `
+        <p class="muted small">Wer lebt bei dir? Dann warnt die App bei giftigen Pflanzen, schlägt unter „Entdecken“ ungiftige vor und die KI achtet bei Antworten darauf.</p>
+        <div class="seg" role="group" aria-label="Im Haushalt">${Household.MEMBERS.map(([k, l]) => `<button type="button" class="seg-btn" data-hh="${k}" aria-pressed="${Household.get().includes(k)}">${esc(l)}</button>`).join('')}</div>`, 'hh-state')}
     </div>
 
     <div class="set-group">
@@ -1750,6 +1854,15 @@ async function viewSettings(urls, params) {
     html,
     title: 'Einstellungen',
     bind() {
+      // Haushalt
+      app.querySelectorAll('[data-hh]').forEach((b) => b.addEventListener('click', () => {
+        const now = Household.get();
+        const k = b.dataset.hh;
+        Household.set(now.includes(k) ? now.filter((x) => x !== k) : [...now, k]);
+        app.querySelectorAll('[data-hh]').forEach((x) => x.setAttribute('aria-pressed', String(Household.get().includes(x.dataset.hh))));
+        app.querySelector('#hh-state').textContent = Household.label() || 'Keine Angabe';
+      }));
+
       // Vorhersage und Wetter
       app.querySelector('#twin-set')?.addEventListener('change', (e) => { Twin.setEnabled(e.target.checked); render(); });
       const placeStatus = app.querySelector('#place-status');
@@ -2013,14 +2126,26 @@ function bindBackup() {
     try {
       const data = await Backup.readBackup(file);
       const when = data.exportedAt ? D.formatFull(data.exportedAt.slice(0, 10)) : 'unbekanntem Datum';
-      const ok = await confirmBox(`Sicherung vom ${when} übernehmen? Sie enthält ${plural(data.plants.length, 'Pflanze', 'Pflanzen')}. Was schon auf diesem Gerät ist, bleibt erhalten. Gleiche Einträge werden durch die Sicherung ersetzt.`, 'Übernehmen', 'primary');
+      const ok = await confirmBox(`Sicherung vom ${when} übernehmen? Sie enthält ${plural(data.plants.length, 'Pflanze', 'Pflanzen')}. Was schon auf diesem Gerät ist, bleibt erhalten. Gleiche Einträge werden durch die Sicherung ersetzt.${data.settings ? ' Deine Einstellungen wie Farben, Startseite, Wetter-Ort und Haushalt kommen aus der Sicherung. Den KI-Schlüssel trägst du selbst ein.' : ''}`, 'Übernehmen', 'primary');
       if (!ok) return;
       status.textContent = 'Sicherung wird übernommen …';
       const n = await Backup.importBackup(data);
       requestPersistence();
-      status.textContent = `Übernommen: ${plural(n.plants, 'Pflanze', 'Pflanzen')}, ${plural(n.events, 'Eintrag', 'Einträge')}, ${plural(n.photos, 'Foto', 'Fotos')}.`;
-      status.classList.add('ok');
+      if (n.settings) {
+        // Übernommene Einstellungen gleich anwenden
+        applyTheme(getTheme());
+        Look.applyLook();
+        Twin.clearMemo();
+        await Weather.init().catch(() => {});
+        refreshWeather();
+      }
       toast('Sicherung übernommen');
+      await render();
+      const st = app.querySelector('#backup-status');
+      if (st) {
+        st.textContent = `Übernommen: ${plural(n.plants, 'Pflanze', 'Pflanzen')}, ${plural(n.events, 'Eintrag', 'Einträge')}, ${plural(n.photos, 'Foto', 'Fotos')}${n.settings ? ' und deine Einstellungen' : ''}.`;
+        st.classList.add('ok');
+      }
     } catch (ex) {
       status.textContent = ex.message;
     }
@@ -2366,6 +2491,7 @@ async function viewScan(urls, params = new URLSearchParams()) {
             <div class="g-item"><span class="g-k">${icon.alert}Giftig</span><span class="g-v">${esc(c.short.toxicity || shortText(c.toxicity) || 'Keine Angabe')}</span></div>
           </div>
 
+          ${(() => { const w = Household.warning(c.toxicity, c.short?.toxicity, idn.commonName || idn.scientificName); return w ? `<p class="tox-warn" role="note">${icon.alert}<span>${esc(w)}</span></p>` : ''; })()}
           ${healthCard(r.health)}
 
           <form id="scan-save" class="form" novalidate>
@@ -2543,6 +2669,7 @@ const routes = [
   [/^\/profile$/, (u, p) => Progress.viewProfile(u, p), 'profile'],
   [/^\/tasks$/, Tasks.viewTasks, null],
   [/^\/album$/, (u) => viewAlbum(u), null],
+  [/^\/archive$/, (u) => viewArchive(u), null],
   [/^\/sow\/new$/, (u, p) => Sow.viewSowNew(u, p), null],
   [/^\/sow\/([^/]+)$/, (u, id) => Sow.viewSow(u, id), null],
 ];

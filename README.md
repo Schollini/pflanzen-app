@@ -209,3 +209,13 @@ und als `<link rel="modulepreload">` in `index.html` (wird beim Start gleich mit
 - Das Feld „Standort“ heißt jetzt „Raum“, denn danach richten sich Raumklima und die Sortierung nach Räumen. Fenster und Abstand haben eigene Felder.
 - Datensicherung: Aussaaten, Wunsch- und Einkaufsliste und Raumklima werden beim Import Eintrag für Eintrag zusammengeführt, statt die vorhandenen zu ersetzen.
 - Die Anleitung beim ersten Start erwähnt jetzt Aussaat, Eingewöhnung, Raumklima und Ableger-Anleitung.
+
+## Neu in 2.7.0
+
+- **Titelbild wählen:** Unter „Fotos“ auf „Titelbild“ tippen und ein Foto aussuchen. Die anderen Fotos bleiben erhalten. Neue Fortschrittsfotos lassen sich direkt als Titelbild setzen.
+- **Haushalt:** Unter „Einstellungen“ angeben, ob Kinder, Katzen, Hunde oder andere Tiere mit im Haushalt leben. Die App warnt dann beim Scannen und auf der Pflanzenseite bei giftigen Pflanzen, „Entdecken“ schlägt nur ungiftige vor, und die KI achtet bei Antworten darauf.
+- **Plan vollständig:** Im Plan-Reiter stehen jetzt auch Aussaat-Pflege, laufende Timer, das Keimfenster und die Aufgaben (Düngen, Gesundheitscheck, Fortschrittsfoto, Abstauben), zusammengefasst pro Tag.
+- **Eingewöhnung im Kalender:** Die offenen Schritte lassen sich als Termine mit Erinnerung in den iPhone-Kalender übernehmen, zur Uhrzeit der Gieß-Erinnerung.
+- **Archiv statt Löschen:** Unter „Bearbeiten“ eine eingegangene oder abgegebene Pflanze ins Archiv legen. Verlauf, Fotos und EP bleiben, Gießen, Aufgaben und Erinnerungen ruhen. Das Archiv steht unten auf der Startseite, zurückholen geht auf der Pflanzenseite.
+- **Einstellungen in der Sicherung:** Farben, Startseite, Wetter-Ort, Gieß-Erinnerung und Haushalt kommen mit in die Sicherungsdatei, der KI-Schlüssel nicht. Beim Import auf einem neuen Gerät ist damit alles gleich eingerichtet.
+- **EP für die Eingewöhnung:** +5 EP pro abgehaktem Schritt, +20 EP, wenn alle Schritte geschafft sind. In den ersten vier Wochen nach dem Kauf wird nicht gedüngt, auch wenn der Plan schon abgehakt ist.

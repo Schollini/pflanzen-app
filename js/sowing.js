@@ -153,6 +153,38 @@ async function sowThumb(sw, urls, cls = 'sow-thumb') {
   return `<span class="${cls}">${url ? `<img src="${url}" alt="">` : G.plantFigure({ level: sw.germinatedAt ? 2 : 1, seed: sw.id, kind: 'round' })}</span>`;
 }
 
+// ---------- Plan-Reiter: was bei den Aussaaten in den nächsten Tagen ansteht
+
+export function planItems(sowings, today, end) {
+  const out = [];
+  const localIso = (ms) => { const d = new Date(ms); return D.toISO(d); };
+  for (const sw of (sowings || []).filter(isActive)) {
+    const st = sowState(sw, today);
+    const p = sw.plan;
+    if (sw.sownAt && !sw.pottedAt) {
+      const every = Math.max(1, p.moistEveryDays || 2);
+      let d = D.addDays(maxIso(lastIso(sw.moist), sw.sownAt), every);
+      if (d < today) d = today;
+      for (let guard = 0; d <= end && guard < 30; d = D.addDays(d, every), guard += 1) {
+        out.push({ iso: d, sow: sw, text: st.moistText, what: 'moist' });
+      }
+    }
+    if (st.ph.key === 'keimen' && sw.sownAt && !sw.germinatedAt) {
+      const from = D.addDays(sw.sownAt, p.germDaysMin);
+      if (from > today && from <= end) out.push({ iso: from, sow: sw, text: 'Ab heute können Keimlinge kommen', what: 'germ' });
+    }
+    for (const t of timersOf(sw)) {
+      if (t.over) continue;
+      const iso = localIso(t.end);
+      if (iso <= end) {
+        const time = new Date(t.end).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+        out.push({ iso, sow: sw, text: `${t.step.title}: fertig um ${time} Uhr`, what: 'timer' });
+      }
+    }
+  }
+  return out;
+}
+
 // ---------- Liste für Startseite und Entdecken
 
 export async function sowListHtml(list, today, urls) {

@@ -5,13 +5,14 @@ import { icon } from './icons.js';
 import * as AI from './ai.js';
 import { esc, loadAll, toast, render, go } from './app.js';
 import * as Sow from './sowing.js';
+import * as Household from './household.js';
 
 const DIRS = [['Nord', 'Norden'], ['Ost', 'Osten'], ['Süd', 'Süden'], ['West', 'Westen']];
 const FLAGS = ['Pflegeleicht', 'Katzensicher', 'Hängend', 'Groß'];
 const SHOP_QUICK = ['Zimmerpflanzenerde', 'Lechuza PON', 'Grünpflanzendünger', 'Blähton', 'Neuer Topf'];
 
 let lastSuggestions = null;
-const form = { room: '', dir: '', flags: [], wishes: '' };
+const form = { room: '', dir: '', flags: [], wishes: '', init: false };
 
 async function getList(id) {
   return (await db.get('meta', id))?.items || [];
@@ -27,6 +28,9 @@ export async function viewDiscover(urls = []) {
   const rooms = [...new Set(plants.map((p) => (p.location || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const ownedNames = species.map((s) => s.scientificName || s.name);
   const hasKey = AI.hasKey();
+  // Mit Haustieren im Haushalt ist „Katzensicher“ von Anfang an gewählt
+  if (!form.init) { form.init = true; if (Household.hasPets()) form.flags = ['Katzensicher']; }
+  const hh = Household.label();
 
   const owned = (sug) => species.some((sp) => [sp.name, sp.scientificName].filter(Boolean)
     .some((n) => n.toLowerCase() === (sug.scientificName || '').toLowerCase() || n.toLowerCase() === (sug.commonName || '').toLowerCase()));
@@ -56,6 +60,7 @@ export async function viewDiscover(urls = []) {
         <fieldset class="seg-group"><legend>Fenster</legend><div class="seg">${DIRS.map(([l, v]) => `<button type="button" class="seg-btn" data-dir="${v}" aria-pressed="${form.dir === v}">${l}</button>`).join('')}</div></fieldset>
         <fieldset class="seg-group"><legend>Wünsche</legend><div class="seg">${FLAGS.map((f) => `<button type="button" class="seg-btn" data-flag="${f}" aria-pressed="${form.flags.includes(f)}">${f}</button>`).join('')}</div></fieldset>
         <label class="field"><span class="visually-hidden">Weitere Wünsche</span><input id="disc-wishes" value="${esc(form.wishes)}" placeholder="z. B. blüht im Winter, für das Bad" autocomplete="off"></label>
+        <p class="muted small disc-hh">${hh ? `Bei dir leben ${esc(hh)}: Die KI schlägt nur Pflanzen vor, die für sie ungiftig sind. <a class="text-link" href="#/settings?open=household">Ändern</a>` : `Kinder oder Haustiere zu Hause? <a class="text-link" href="#/settings?open=household">Im Haushalt eintragen</a>, dann gibt es nur ungiftige Vorschläge.`}</p>
         <p class="form-error" role="alert"></p>
         <button type="button" class="btn primary block" id="disc-go">${icon.spark}<span>Vorschläge holen</span></button>
       </div>

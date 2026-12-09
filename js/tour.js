@@ -65,7 +65,7 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.gear}</div>`,
       title: 'Einstellungen',
-      text: 'Die Einstellungen erreichst du über das Zahnrad im Profil. Dort richtest du die Gieß-Erinnerung ein, wählst Farben und Schriftgröße, stellst die Startseite zusammen und machst Datensicherungen. Sichere regelmäßig, damit nichts verloren geht.',
+      text: 'Die Einstellungen erreichst du über das Zahnrad im Profil. Dort richtest du die Gieß-Erinnerung ein, wählst Farben und Schriftgröße, stellst die Startseite zusammen und sagst, ob Kinder oder Haustiere bei dir leben. Dann warnt die App bei giftigen Pflanzen. Sichere regelmäßig, damit nichts verloren geht.',
     },
   ];
 }

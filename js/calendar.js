@@ -76,6 +76,18 @@ export function timerIcs({ uid, whenMs, summary, description }) {
   return wrap([event({ uid, start: iso, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, summary, description })]);
 }
 
+// ---------- Eingewöhnung: offene Schritte als Termine, jeweils am Tag des Schritts
+
+export function settleIcs(plant, steps, time = '18:00') {
+  return wrap(steps.map((s) => event({
+    uid: `eingewoehnung-${plant.id}-${s.i}`,
+    start: s.date,
+    time,
+    summary: `${plant.name}: ${s.title}`,
+    description: `${s.text}\n\nIn Pflanzpate bei ${plant.name} unter „Eingewöhnung“ abhaken.`,
+  })));
+}
+
 // ---------- Täglicher Sammeltermin
 
 const JS_DAY = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };

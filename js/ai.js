@@ -1,6 +1,7 @@
 // KI-Anbindung über Google Gemini. Der Schlüssel liegt nur auf diesem Gerät.
 import { isWinter, todayISO, formatFull, addDays } from './dates.js';
 import * as Climate from './climate.js';
+import * as Household from './household.js';
 
 const KEY_STORE = 'pflanzen.geminiKey';
 const MODEL_STORE = 'pflanzen.geminiModel';
@@ -572,6 +573,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
     Climate.promptLine(plant),
     settleLine(plant, today),
+    Household.promptLine(),
     plant.soil ? `Aktuelle Erde: ${plant.soil}.` : '',
     '',
     `Neuer Eintrag vom ${event.date}: ${describeEvent(event)}.`,
@@ -1034,6 +1036,7 @@ export async function settlePlan({ plant, species, settle, today }) {
     `Heute ist der ${today}, also Monat ${month}.`,
     `Die Pflanze des Lesers: ${plant?.name || ''}${plant?.location ? `, steht im Raum „${plant.location}“` : ''}${ctx.windowDir ? `, Fenster nach ${ctx.windowDir}` : ''}${ctx.distance ? `, ${ctx.distance}` : ''}${ctx.heating ? `, ${ctx.heating}` : ''}${ctx.potSize ? `, Topf ${ctx.potSize}` : ''}.`,
     Climate.promptLine(plant),
+    Household.promptLine(),
     `Die Erde war beim Nachhausekommen ${SOIL_TEXT[settle?.soil] || 'unbekannt'}.`,
     settle?.roots ? 'Unten wachsen schon Wurzeln aus den Löchern des Topfes. Der Topf ist also zu klein.' : 'Ob Wurzeln aus dem Topf wachsen, ist nicht bekannt.',
     '',
@@ -1099,6 +1102,7 @@ export async function askPlant({ plant, species, history = [], question, photoBl
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
     Climate.promptLine(plant),
     settleLine(plant, today),
+    Household.promptLine(),
     plant.soil ? `Erde: ${plant.soil}.` : '',
     species?.light ? `Licht laut Profil: ${species.light}.` : '',
     '',
@@ -1163,6 +1167,7 @@ export async function suggestPlants({ room = '', windowDir = '', wishes = '', fl
     '- Höchstens fünf Vorschläge, die in Deutschland im Handel gut erhältlich sind.',
     '- Nur Pflanzen, die zum Licht an diesem Platz passen. Bei Nordfenster keine Sonnenanbeter.',
     '- Ist „katzensicher“ gefordert, nur Pflanzen, die für Katzen und Hunde als ungiftig gelten.',
+    Household.get().length ? `- Im Haushalt leben ${Household.label()}. Schlag nur Pflanzen vor, die für sie ungiftig sind, und setze petSafe nur, wenn das für Katzen und Hunde gilt.` : '',
   ].filter(Boolean).join('\n');
   const out = await generateJson({ prompt, schema: SUGGEST_SCHEMA, timeoutMs: 90000 });
   const list = Array.isArray(out.json?.suggestions) ? out.json.suggestions : [];
