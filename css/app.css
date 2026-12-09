@@ -2236,3 +2236,8 @@ button.bar-link { background: none; border: 0; font: inherit; font-size: 17px; c
 .sp-next svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--moss); }
 .sp-act { margin-top: 14px; display: grid; gap: 6px; }
 .sow-act-note { margin: 0; text-align: center; }
+
+/* Bildschirmtastatur: Fenster über der Tastatur, Seite dahinter fest (2.4.1) */
+body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
+.sheet { margin-bottom: var(--kb, 0px); max-height: min(92vh, calc(var(--vvh, 100vh) - 12px)); }
+#app { padding-bottom: calc(40px + var(--kb, 0px)); }

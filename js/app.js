@@ -25,8 +25,9 @@ import * as Twin from './twin.js';
 import { sceneSection } from './scene.js';
 import { viewGuide } from './guide.js';
 import * as Sow from './sowing.js';
+import { initKeyboard, scrollLocked } from './keyboard.js';
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.4.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2530,10 +2531,11 @@ let scrollHandler = null;
 
 function setScrollHandler(fn) {
   if (scrollHandler) window.removeEventListener('scroll', scrollHandler);
-  scrollHandler = fn;
-  if (fn) {
-    window.addEventListener('scroll', fn, { passive: true });
-    fn();
+  // Solange ein Fenster offen ist, steht die Seite fest; dann nichts nachführen
+  scrollHandler = fn ? () => { if (!scrollLocked()) fn(); } : null;
+  if (scrollHandler) {
+    window.addEventListener('scroll', scrollHandler, { passive: true });
+    scrollHandler();
   }
 }
 
@@ -2658,6 +2660,7 @@ async function refreshWeather() {
   } catch { /* offline: mit den gespeicherten Werten weiterrechnen */ }
 }
 
+initKeyboard();
 Weather.init().catch(() => {}).then(() => render()).then(() => {
   if (!tourDone()) setTimeout(startTour, 500);
   refreshWeather();

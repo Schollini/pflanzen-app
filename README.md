@@ -154,3 +154,8 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - „Gekeimt!“ hält Anzahl, Datum und Foto fest. Am Ende „Als Pflanze übernehmen“: Die KI legt die Art mit Pflegeplan an, auf Wunsch mehrere nummerierte Pflanzen.
 - EP: gesät +10, gekeimt +40, als Pflanze übernommen +20. Neues Abzeichen „Aus dem Samen“ und ein verstecktes.
 - Gespeichert im meta-Store („sowings“), damit automatisch in der Datensicherung.
+
+## Tastatur (2.4.1)
+
+- Beim Tippen auf dem iPhone springt die Seite hinter einem offenen Fenster nicht mehr nach unten; das Fenster rückt über die Tastatur, das Feld bleibt über den Knöpfen sichtbar.
+- Auf normalen Seiten wird ein Feld, das unter der Tastatur verschwinden würde, in den sichtbaren Bereich geholt.
