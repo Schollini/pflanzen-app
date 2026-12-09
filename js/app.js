@@ -26,8 +26,9 @@ import { sceneSection } from './scene.js';
 import { viewGuide } from './guide.js';
 import * as Sow from './sowing.js';
 import { initKeyboard, scrollLocked } from './keyboard.js';
+import * as Climate from './climate.js';
 
-export const APP_VERSION = '2.4.2';
+export const APP_VERSION = '2.5.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -90,6 +91,7 @@ async function loadAll() {
   const v = `${dbVersions.species}.${dbVersions.plants}.${dbVersions.events}.${dbVersions.meta}`;
   const [allSpecies, allPlants, allEvents, allMeta] = await Promise.all([cachedAll('species'), cachedAll('plants'), cachedAll('events'), cachedAll('meta')]);
   const sowings = allMeta.find((m) => m.id === 'sowings')?.items || [];
+  Climate.sync(allMeta);
   // Neue Listen, gemeinsame Objekte: Ansichten dürfen sortieren und filtern, aber Objekte nicht verändern
   const species = [...allSpecies];
   const plants = [...allPlants];
@@ -440,7 +442,7 @@ async function viewHome(urls) {
     : `<ul class="rows">${arr.map(row).join('')}</ul>`);
 
   const group = (title, arr) => (arr.length ? `<section class="group">
-    <h2 class="group-title">${esc(title)} <span class="count">${arr.length}</span></h2>
+    <h2 class="group-title">${esc(title)} <span class="count">${arr.length}</span>${prefs.group === 'room' ? Climate.badge(title) : ''}</h2>
     ${list(arr)}
   </section>` : '');
 
@@ -620,6 +622,7 @@ let plantTab = 'care';
 async function viewPlant(urls, id) {
   const plant = await db.get('plants', id);
   if (!plant) return { redirect: '/' };
+  Climate.sync(await cachedAll('meta'));
   const species = await db.get('species', plant.speciesId);
   const events = ((await db.byIndex('events', 'plantId', id)) || [])
     .sort((a, b) => (b.date === a.date ? (b.createdAt || 0) - (a.createdAt || 0) : b.date < a.date ? -1 : 1));
@@ -753,6 +756,7 @@ async function viewPlant(urls, id) {
     ${plant.cutting ? Cut.cuttingCard(plant, parent, today, species) : ''}
     <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
     <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
+      ${Climate.card(plant, species, today)}
       ${careAccordion(careRows(species || {}, plant, water))}
       ${Cut.childrenList(children)}
       <div class="care-links">
@@ -794,6 +798,7 @@ async function viewPlant(urls, id) {
       app.querySelector('#care-open').addEventListener('click', () => openCareSheet(plant, 'fertilize'));
       app.querySelector('#check-open')?.addEventListener('click', () => openCheckSheet(plant));
       Cut.bindCuttingCard(app, plant, render);
+      Climate.bindCard(app, plant, [...new Set(allPlants.map((p) => p.location).filter(Boolean))]);
       bindAskPanel(app, plant, species, events, render);
       app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
         plantTab = b.dataset.tab;
@@ -2661,6 +2666,7 @@ async function refreshWeather() {
 }
 
 initKeyboard();
+Climate.init();
 Weather.init().catch(() => {}).then(() => render()).then(() => {
   if (!tourDone()) setTimeout(startTour, 500);
   refreshWeather();

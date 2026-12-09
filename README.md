@@ -165,3 +165,12 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Aussaat: Wer einen botanischen Namen eintippt, bekommt den deutschen Namen als Titel und den botanischen darunter. Ältere Aussaaten mit nur botanischem Namen holen den deutschen Namen einmal nach.
 - Begriffe stehen nicht mehr ganz unten, sondern hinter einem schwebenden Knopf „Begriffe“, der ein Fenster zum Auf- und Zuklappen öffnet (Aussaat und Ableger-Anleitung).
 - Seitenwechsel blendet nur noch weich ein, ohne Verschieben, damit schwebende Knöpfe nicht springen.
+
+## Raumklima (2.5.0)
+
+- Pro Raum Luftfeuchte und Temperatur eintragen, im Pflege-Tab jeder Pflanze. Gilt für alle Pflanzen im selben Raum; Pflanzen ohne Raum bekommen den Raum gleich mit.
+- „Messgerät fotografieren“: Die KI liest Luftfeuchte und Temperatur vom Display ab, die Werte lassen sich vor dem Speichern prüfen.
+- Abgleich mit dem Bedarf der Art (Luftfeuchte und Mindesttemperatur) mit kurzen Tipps; ältere Messungen bleiben als Verlauf, nach etwa fünf Wochen erinnert die Karte ans Nachmessen.
+- Die KI bekommt das Raumklima bei Ratschlägen, Fragen und der Gießmenge mitgeliefert.
+- Erdfeuchte-Vorhersage: feuchte, kühle Luft trocknet die Erde etwas langsamer, trockene, warme Luft etwas schneller (gedämpft über das Sättigungsdefizit der Luft).
+- Bei Räumen auf der Startseite (Sortierung nach Raum und Fensterbank-Ansicht) steht die letzte Luftfeuchte.

@@ -2253,3 +2253,43 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .term summary::-webkit-details-marker { display: none; }
 .term[open] summary .crow-chev svg { transform: rotate(180deg); }
 .term p { margin: 0 0 12px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+
+/* ---------- Raumklima (2.5) */
+.clim-card { margin: 4px 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; display: grid; gap: 10px; }
+.clim-card.is-warn { border-color: color-mix(in srgb, var(--ochre) 55%, var(--line)); }
+.clim-card.is-bad { border-color: color-mix(in srgb, var(--alarm) 55%, var(--line)); }
+.clim-top { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; }
+.clim-card.is-empty .clim-top { grid-template-columns: 44px 1fr; }
+.clim-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--water-soft); color: var(--water-ink); }
+.clim-ic svg { width: 22px; height: 22px; }
+.clim-txt { min-width: 0; display: grid; gap: 1px; }
+.clim-title { margin: 0; font-weight: 650; font-size: 16px; color: var(--ink); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.clim-room { font-weight: 600; font-size: 13px; padding: 1px 9px; border-radius: 99px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-2); }
+
+.clim-sub { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.clim-vals { margin: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; padding: 2px 0 0 56px; }
+.clim-vals b { font-family: var(--display); font-size: 26px; font-weight: 720; color: var(--ink); letter-spacing: -0.01em; line-height: 1; }
+.clim-vals span { font-size: 14px; color: var(--ink-2); margin-right: 14px; }
+.clim-when { margin: 0; font-size: 13px; color: var(--ink-2); }
+.clim-when.is-stale { color: var(--ochre); font-weight: 600; }
+.clim-verdict { margin: 0; font-size: 15px; line-height: 1.45; }
+.clim-card.is-warn .clim-verdict { color: var(--ochre); font-weight: 550; }
+.clim-card.is-bad .clim-verdict { color: var(--alarm); font-weight: 550; }
+.clim-tips summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 15px; color: var(--moss); padding: 2px 0; }
+.clim-tips summary::-webkit-details-marker { display: none; }
+.clim-tips[open] .crow-chev svg { transform: rotate(180deg); }
+.clim-tips ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.room-clim { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 2px 8px 2px 6px; border-radius: 99px; background: var(--water-soft); color: var(--water-ink); font: 600 13px var(--body); vertical-align: 2px; }
+.room-clim svg { width: 14px; height: 14px; }
+.clim-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.clim-shot { position: relative; }
+.clim-shot.is-busy { opacity: .6; pointer-events: none; }
+.clim-read { margin: -4px 0 0; display: flex; gap: 8px; align-items: center; line-height: 1.45; }
+.clim-read:empty { display: none; }
+.clim-read.is-error { color: var(--alarm); }
+.spinner.small { width: 16px; height: 16px; border-width: 2px; flex: none; }
+.clim-hist { border-top: 1px solid var(--line); padding-top: 10px; }
+.clim-hist-h { margin: 0 0 6px; font-size: 14px; font-weight: 650; color: var(--ink-2); }
+.clim-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.clim-hist li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; font-size: 14px; color: var(--ink-2); }
+.clim-hist b { font-weight: 600; color: var(--ink); }

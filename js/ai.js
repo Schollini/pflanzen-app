@@ -1,5 +1,6 @@
 // KI-Anbindung über Google Gemini. Der Schlüssel liegt nur auf diesem Gerät.
 import { isWinter, todayISO, formatFull, addDays } from './dates.js';
+import * as Climate from './climate.js';
 
 const KEY_STORE = 'pflanzen.geminiKey';
 const MODEL_STORE = 'pflanzen.geminiModel';
@@ -557,6 +558,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     `Bisherige Gießabstände dieser Pflanze: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
     `Typische Düngemonate der Art: ${(species?.fertilizeMonths || []).join(', ') || 'unbekannt'}.`,
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
+    Climate.promptLine(plant),
     plant.soil ? `Aktuelle Erde: ${plant.soil}.` : '',
     '',
     `Neuer Eintrag vom ${event.date}: ${describeEvent(event)}.`,
@@ -620,6 +622,7 @@ export async function estimateWater({ plant, species }) {
     `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
     `Topf: ${ctx.potSize || 'Größe unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}.`,
     `Platz: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
+    Climate.promptLine(plant),
     plant.soil ? `Erde: ${plant.soil}.` : '',
     `Gießabstände: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
     '',
@@ -909,6 +912,33 @@ export async function germanName(text) {
   return { name: s(out.json?.name), scientificName: s(out.json?.scientificName) };
 }
 
+// ---------- Raumklima: Messgerät vom Foto ablesen
+
+const HYGRO_SCHEMA = {
+  type: 'object',
+  properties: {
+    humidity: int('Aktuell angezeigte Luftfeuchte in Prozent, -1 wenn nicht sicher lesbar'),
+    tempC: { type: 'number', description: 'Aktuell angezeigte Temperatur in Grad Celsius, -99 wenn nicht sicher lesbar' },
+    note: str('Kurzer Hinweis, falls etwas unklar war, sonst leer'),
+  },
+  required: ['humidity', 'tempC', 'note'],
+};
+
+export async function readHygrometer(blob) {
+  const prompt = [
+    'Das Foto zeigt ein Messgerät für Luftfeuchte und Temperatur (Hygrometer, Thermometer oder Wetterstation). Lies die aktuell angezeigten Werte ab und antworte im vorgegebenen JSON-Format.',
+    '- Nimm die großen, aktuellen Werte. Viele Geräte zeigen zusätzlich Min- und Max-Werte, eine Uhrzeit, Außenwerte oder ein Gesicht als Komfort-Anzeige. Die zählen nicht.',
+    '- Zeigt das Gerät Innen- und Außenwerte, nimm die Innenwerte.',
+    '- Steht die Temperatur in Fahrenheit, rechne in Grad Celsius um.',
+    '- Bist du bei einem Wert nicht sicher, gib -1 bei der Luftfeuchte oder -99 bei der Temperatur an. Rate nicht.',
+  ].join('\n');
+  const out = await generateJson({ prompt, schema: HYGRO_SCHEMA, photos: [{ blob, label: 'Messgerät' }], timeoutMs: 45000 });
+  const j = out.json || {};
+  const rh = Number.isFinite(j.humidity) && j.humidity >= 1 && j.humidity <= 100 ? Math.round(j.humidity) : null;
+  const t = Number.isFinite(j.tempC) && j.tempC > -40 && j.tempC < 60 ? Math.round(j.tempC * 2) / 2 : null;
+  return { rh, t, note: s(j.note) };
+}
+
 export async function testConnection() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
@@ -953,6 +983,7 @@ export async function askPlant({ plant, species, history = [], question, photoBl
     plant.cutting && !plant.cutting.done ? `Das ist ein Ableger, aktuelles Stadium: ${plant.cutting.stage}, seit ${plant.cutting.startedAt}.` : '',
     `Gießabstände: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
+    Climate.promptLine(plant),
     plant.soil ? `Erde: ${plant.soil}.` : '',
     species?.light ? `Licht laut Profil: ${species.light}.` : '',
     '',

@@ -6,10 +6,13 @@
 //    den Gießpunkt THR erreicht. Das Modell ist also nie schlechter als der feste Abstand.
 //  - w: Wetterfaktor (1 = für die Jahreszeit üblich). Mehr Sonne am Fenster trocknet schneller,
 //    außerhalb der Heizzeit auch Wärme.
+//  - Raumklima: Hat der Nutzer Luftfeuchte und Temperatur für den Raum gemessen, trocknet die Erde
+//    bei feuchter, kühler Luft etwas langsamer und bei trockener, warmer Luft etwas schneller.
 //  - c: gelernter Faktor dieser Pflanze aus deinen Rückmeldungen („noch feucht“, „genau richtig“,
 //    „knochentrocken“). Er wird jedes Mal aus allen Einträgen neu berechnet, nichts geht verloren.
 import * as Cut from './cuttings.js';
 import * as Weather from './weather.js';
+import * as Climate from './climate.js';
 import { intervalFor } from './app.js';
 
 export const THR = 0.3; // Gießpunkt: obere Erdschicht trocken
@@ -76,7 +79,7 @@ function eventSig(events) {
 
 function keyOf(plant, species, events, today) {
   return [plant.id, today, eventSig(events), plant.customSummer, plant.customWinter, JSON.stringify(plant.context || {}),
-    species?.waterSummer, species?.waterWinter, Weather.version, enabled()].join('|');
+    species?.waterSummer, species?.waterWinter, Weather.version, Climate.version, plant.location || '', enabled()].join('|');
 }
 
 export function analyze(plant, species, events, today) {
@@ -111,7 +114,7 @@ function makeInc(plant, species) {
     let v = cache.get(dn);
     if (v === undefined) {
       const iso = isoOf(dn);
-      v = perMonth[+iso.slice(5, 7)] * weatherFactor(plant, iso);
+      v = perMonth[+iso.slice(5, 7)] * weatherFactor(plant, iso) * Climate.dryFactor(plant, iso);
       cache.set(dn, v);
     }
     return v;

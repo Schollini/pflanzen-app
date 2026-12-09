@@ -2,6 +2,7 @@
 // davor die Pflanzen als Figuren auf der Fensterbank. Ein Tipp auf eine Figur öffnet die Pflanze.
 import * as Weather from './weather.js';
 import { esc } from './app.js';
+import * as Climate from './climate.js';
 
 // Ungefähre Sonnenauf- und -untergänge in Deutschland je Monat (Ortszeit, mit Sommerzeit)
 const SUNRISE = [8.3, 7.8, 7.0, 6.9, 6.0, 5.3, 5.5, 6.2, 7.0, 7.7, 7.4, 8.2];
@@ -162,7 +163,7 @@ export function sceneSection(room, items, today, now = new Date()) {
   const what = { night: 'Nacht', dawn: 'Morgen', day: 'Tag', dusk: 'Abend' }[sky.phase];
   const weatherWord = sky.fall === 'snow' ? 'Schnee' : sky.fall === 'rain' ? 'Regen' : { clear: 'sonnig', partly: 'wolkig', cloudy: 'bedeckt' }[sky.cover];
   return `<section class="scene">
-    <h2 class="group-title">${esc(room)}${dir ? `<span class="scene-dir">${esc(DIR_LABEL[dir])}</span>` : ''} <span class="count">${n}</span></h2>
+    <h2 class="group-title">${esc(room)}${dir ? `<span class="scene-dir">${esc(DIR_LABEL[dir])}</span>` : ''} <span class="count">${n}</span>${Climate.badge(room)}</h2>
     <div class="scene-wrap ${wide ? 'is-wide' : ''}">
       <svg class="scene-svg ${night ? 'is-night' : ''}" viewBox="0 0 ${W} ${H}" ${wide ? `style="width:${W}px"` : ''} role="group" aria-label="${esc(`${room}: ${what}, ${Weather.hasData() ? weatherWord : 'ohne Wetterdaten'}`)}">${parts.join('')}</svg>
     </div>
