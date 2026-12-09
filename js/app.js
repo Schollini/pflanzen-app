@@ -29,7 +29,7 @@ import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 import * as Settle from './settle.js';
 
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.6.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

@@ -107,7 +107,9 @@ export function plantLevel(xp) {
 
 export function plantProgress(plant, species, events, today) {
   const evs = [...(events || [])].sort((a, b) => (a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : a.date < b.date ? -1 : 1));
-  const start = minIso(plant.createdAt ? isoOf(plant.createdAt) : null, evs[0]?.date) || today;
+  // Seit wann die Pflanze da ist: geschätzte Gießstände beim Kauf zählen nicht, das Kaufdatum der Eingewöhnung schon
+  const firstReal = evs.find((e) => !e.estimated)?.date || null;
+  const start = minIso(minIso(plant.createdAt ? isoOf(plant.createdAt) : null, firstReal), plant.settle?.start || null) || today;
 
   // Zeitleiste: Einträge plus Wochen und Jahrestage
   const items = evs.filter((e) => e.date <= today).map((e) => ({ date: e.date, ev: e }));
