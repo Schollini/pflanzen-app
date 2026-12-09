@@ -4,6 +4,7 @@ import * as D from './dates.js';
 import { icon } from './icons.js';
 import * as AI from './ai.js';
 import { esc, loadAll, toast, render, go } from './app.js';
+import * as Sow from './sowing.js';
 
 const DIRS = [['Nord', 'Norden'], ['Ost', 'Osten'], ['Süd', 'Süden'], ['West', 'Westen']];
 const FLAGS = ['Pflegeleicht', 'Katzensicher', 'Hängend', 'Groß'];
@@ -19,7 +20,7 @@ async function setList(id, items) {
   await db.put('meta', { id, items });
 }
 
-export async function viewDiscover() {
+export async function viewDiscover(urls = []) {
   const { plants, species } = await loadAll();
   const wish = await getList('wishlist');
   const shop = await getList('shopping');
@@ -45,7 +46,8 @@ export async function viewDiscover() {
           : `<button type="button" class="btn ghost block" data-wish="${i}">${icon.plus}<span>Auf die Wunschliste</span></button>`}
     </article>`).join('')}</div>` : '';
 
-  const html = `<header class="hero"><div><h1 class="display">Entdecken</h1><p class="hero-date">Ideen, Wunschliste und Einkauf</p></div></header>
+  const html = `<header class="hero"><div><h1 class="display">Entdecken</h1><p class="hero-date">Aussaat, Ideen, Wunschliste und Einkauf</p></div></header>
+    ${await Sow.discoverSection(urls)}
 
     <section class="block-sec disc-ideas">
       <h2 class="sec-title">Pflanzen-Ideen</h2>
@@ -89,6 +91,7 @@ export async function viewDiscover() {
     title: 'Entdecken',
     bind() {
       const app = document.getElementById('app');
+      Sow.bindSowButtons(app);
       const toggle = (attr, key, multi) => app.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
         const v = b.getAttribute(attr);
         if (multi) form[key] = form[key].includes(v) ? form[key].filter((x) => x !== v) : [...form[key], v];

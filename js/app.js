@@ -24,8 +24,9 @@ import * as Weather from './weather.js';
 import * as Twin from './twin.js';
 import { sceneSection } from './scene.js';
 import { viewGuide } from './guide.js';
+import * as Sow from './sowing.js';
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -85,8 +86,9 @@ async function savePhoto(blobs) {
 }
 
 async function loadAll() {
-  const v = `${dbVersions.species}.${dbVersions.plants}.${dbVersions.events}`;
-  const [allSpecies, allPlants, allEvents] = await Promise.all([cachedAll('species'), cachedAll('plants'), cachedAll('events')]);
+  const v = `${dbVersions.species}.${dbVersions.plants}.${dbVersions.events}.${dbVersions.meta}`;
+  const [allSpecies, allPlants, allEvents, allMeta] = await Promise.all([cachedAll('species'), cachedAll('plants'), cachedAll('events'), cachedAll('meta')]);
+  const sowings = allMeta.find((m) => m.id === 'sowings')?.items || [];
   // Neue Listen, gemeinsame Objekte: Ansichten dürfen sortieren und filtern, aber Objekte nicht verändern
   const species = [...allSpecies];
   const plants = [...allPlants];
@@ -100,7 +102,7 @@ async function loadAll() {
       eventsByPlant.get(e.plantId).push(e);
     });
   species.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return { species, plants, speciesById, eventsByPlant, stamp: v };
+  return { species, plants, speciesById, eventsByPlant, sowings, stamp: v };
 }
 
 // ---------- Gießlogik
@@ -380,14 +382,17 @@ async function viewHome(urls) {
     ${data.plants.length ? `<a class="round-btn" href="#/plant/scan" aria-label="Pflanze hinzufügen">${icon.plus}</a>` : ''}
   </header>`;
 
+  const sowHtml = await Sow.homeCard(data.sowings, today, urls);
   if (!data.plants.length) {
     return {
-      html: Look.seasonFx() + head + `<div class="empty">
+      html: Look.seasonFx() + head + sowHtml + `<div class="empty">
         <div class="empty-art">${emptyArt}</div>
         <p>Mach ein Foto deiner ersten Pflanze. Die KI erkennt die Art und stellt dir einen Pflegeplan zusammen.</p>
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
+        <a class="text-link" href="#/sow/new?back=/">Oder Samen aussäen</a>
         <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
       </div>`,
+      bind() { Sow.bindSowButtons(app); },
     };
   }
 
@@ -494,6 +499,7 @@ async function viewHome(urls) {
     season: () => seasonCard(today),
     month: () => monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
+    sow: () => sowHtml,
     round: () => roundBtn,
     plants: () => tools + groupsHtml,
     stats: () => statsCard(computeStats(data, today)),
@@ -510,6 +516,7 @@ async function viewHome(urls) {
     html,
     bind() {
       Tasks.bindTaskButtons(app);
+      Sow.bindSowButtons(app);
       app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
         setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
         render();
@@ -2058,10 +2065,12 @@ const SHOT_SLOTS = [
 ];
 const SHOT_LABEL = Object.fromEntries(SHOT_SLOTS.map(([k, l]) => [k, l]));
 
+const scanModeSwitch = `<div class="mode-switch" role="group" aria-label="Was möchtest du hinzufügen?"><span aria-current="true">${icon.leaf}<span>Pflanze</span></span><a href="#/sow/new?back=/">${icon.sprout}<span>Samen</span></a></div>`;
+
 async function viewScan() {
   if (!AI.hasKey()) {
     return {
-      html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + `<div class="empty">
+      html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + scanModeSwitch + `<div class="empty">
         <div class="empty-mark">${icon.scan}</div>
         <p>Für die Erkennung per Foto braucht die App einen kostenlosen KI-Schlüssel von Google. Das Einrichten dauert etwa zwei Minuten.</p>
         <a class="btn primary" href="#/settings">KI einrichten</a>
@@ -2074,7 +2083,7 @@ async function viewScan() {
   const locations = [...new Set(plants.map((p) => p.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
 
   return {
-    html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + '<div id="scan" class="scan"></div>',
+    html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + scanModeSwitch + '<div id="scan" class="scan"></div>',
     title: 'Neue Pflanze',
     bind() {
       const root = app.querySelector('#scan');
@@ -2511,6 +2520,8 @@ const routes = [
   [/^\/profile$/, (u, p) => Progress.viewProfile(u, p), 'profile'],
   [/^\/tasks$/, Tasks.viewTasks, null],
   [/^\/album$/, (u) => viewAlbum(u), null],
+  [/^\/sow\/new$/, (u, p) => Sow.viewSowNew(u, p), null],
+  [/^\/sow\/([^/]+)$/, (u, id) => Sow.viewSow(u, id), null],
 ];
 
 let renderToken = 0;
@@ -2570,7 +2581,7 @@ async function render() {
   if (path !== lastPath) window.scrollTo(0, 0);
   lastPath = path;
   if (view.bind) view.bind();
-  if (tab || path.startsWith('/plant/') || path === '/profile' || path === '/tasks' || path === '/album') setTimeout(() => Progress.checkNews(), 400);
+  if (tab || path.startsWith('/plant/') || path.startsWith('/sow/') || path === '/profile' || path === '/tasks' || path === '/album') setTimeout(() => Progress.checkNews(), 400);
 }
 
 app.addEventListener('click', (e) => {
@@ -2661,4 +2672,5 @@ export {
   app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
   shortText, joinLines, careRows, careAccordion, healthCard, toast, confirmBox, openCareSheet, bindPhotoPicker, photoPicker,
   HEALTH_LABEL, segRow, needsWater, render, setScrollHandler, sheet, intervalFor, openCheckSheet, markMoist,
+  speciesFromResult, findSpeciesMatch,
 };

@@ -38,6 +38,7 @@ const RULES_GOOD = [
   ['Umgetopft (egal wann, wenn es nötig war)', '+20'],
   ['Schädlinge behandelt', '+10'],
   ['Ableger genommen / bewurzelt / eingetopft', '+15 / +40 / +20'],
+  ['Samen gesät / gekeimt / als Pflanze übernommen', '+10 / +40 / +20'],
   ['Kranke Pflanze wieder gesund', '+40'],
   ['Jede Woche, die eine Pflanze bei dir ist', '+5'],
   ['Blätter abgestaubt', '+5'],
@@ -328,6 +329,7 @@ export const BADGES = [
   { id: 'rettung', name: 'Erste Rettung', how: 'Eine kranke Pflanze wieder gesund gepflegt', icon: 'pulse', tone: 'alarm' },
   { id: 'detektiv', name: 'Detektiv', how: '10 Gesundheitschecks gemacht', icon: 'scan', tone: 'alarm' },
   { id: 'vermehrer', name: 'Vermehrer', how: 'Erster Ableger hat Wurzeln', icon: 'scissors', tone: 'moss' },
+  { id: 'aussaat', name: 'Aus dem Samen', how: 'Erster Samen ist gekeimt', icon: 'sprout', tone: 'moss' },
   { id: 'umtopfprofi', name: 'Umtopf-Profi', how: 'Umgetopft, 4 Wochen später nicht kritisch', icon: 'pot', tone: 'moss' },
   { id: 'saisonprofi', name: 'Saisonprofi', how: '5-mal in der Düngesaison gedüngt', icon: 'bottle', tone: 'moss' },
   { id: 'winterfest', name: 'Winterfest', how: 'Durch einen ganzen Winter ohne kritische Pflanze', icon: 'snow', tone: 'water' },
@@ -342,6 +344,7 @@ export const BADGES = [
   { id: 'perfektionist', name: 'Perfektionist', how: '20-mal hintereinander pünktlich gegossen', icon: 'check', tone: 'water', hidden: true },
   { id: 'dauerlaeufer', name: 'Dauerläufer', how: '12 Wochen Serie am Stück', icon: 'flame', tone: 'ochre', hidden: true },
   { id: 'legende', name: 'Legende', how: 'Eine Pflanze erreicht Stufe 10', icon: 'spark', tone: 'ochre', hidden: true },
+  { id: 'saatprofi', name: 'Saatprofi', how: '5 Aussaaten gekeimt', icon: 'sprout', tone: 'ochre', hidden: true },
 ];
 
 // ---------- Serie: Wochen am Stück, in denen keine Pflanze überfällig war
@@ -388,9 +391,22 @@ function nth(dates, n) {
   return s.length >= n ? s[n - 1] : null;
 }
 
-function earnBadges(perPlant, today, streak) {
+// EP aus Aussaaten (gesät, gekeimt, als Pflanze übernommen)
+function sowFacts(sowings) {
+  const log = [];
+  for (const sw of sowings || []) {
+    if (sw.sownAt) log.push({ date: sw.sownAt, xp: 10, text: `Gesät: ${sw.name}`, plantId: null });
+    if (sw.germinatedAt) log.push({ date: sw.germinatedAt, xp: 40, text: `Gekeimt: ${sw.name}`, plantId: null });
+    if (sw.pottedAt && sw.status === 'done') log.push({ date: sw.pottedAt, xp: 20, text: `Aus Samen gezogen: ${sw.name}`, plantId: null });
+  }
+  return { log, germ: (sowings || []).map((x) => x.germinatedAt).filter(Boolean).sort() };
+}
+
+function earnBadges(perPlant, today, streak, sowGerm = []) {
   const all = (k) => perPlant.flatMap((r) => r.facts[k]);
   const earned = {};
+  earned.aussaat = nth(sowGerm, 1);
+  earned.saatprofi = nth(sowGerm, 5);
 
   // Sammlung: Datum, an dem die n-te Art dazukam
   const firstBySpecies = new Map();
@@ -487,11 +503,12 @@ export function computeProgress(data, today) {
 function computeProgressFresh(data, today) {
   const perPlant = data.plants.map((p) => plantProgress(p, data.speciesById.get(p.speciesId), data.eventsByPlant.get(p.id) || [], today));
   const streak = computeStreak(perPlant, today);
-  const earnedDates = earnBadges(perPlant, today, streak);
+  const sow = sowFacts(data.sowings);
+  const earnedDates = earnBadges(perPlant, today, streak, sow.germ);
   const badges = BADGES.map((b) => ({ ...b, date: earnedDates[b.id] || null }));
   const earned = badges.filter((b) => b.date);
 
-  const log = [...perPlant.flatMap((r) => r.log), ...streak.log];
+  const log = [...perPlant.flatMap((r) => r.log), ...streak.log, ...sow.log];
   const firstBySpecies = new Map();
   for (const r of perPlant) {
     const sid = r.plant.speciesId;
@@ -505,7 +522,7 @@ function computeProgressFresh(data, today) {
   for (const b of earned) log.push({ date: b.date, xp: 50, text: `Abzeichen: ${b.name}`, plantId: null, badge: true });
   log.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 
-  const raw = perPlant.reduce((s, r) => s + r.raw, 0) + firstBySpecies.size * 20 + earned.length * 50 + streak.log.reduce((s, l) => s + l.xp, 0);
+  const raw = perPlant.reduce((s, r) => s + r.raw, 0) + firstBySpecies.size * 20 + earned.length * 50 + streak.log.reduce((s, l) => s + l.xp, 0) + sow.log.reduce((s, l) => s + l.xp, 0);
   const xp = Math.max(0, raw);
   const lv = gardenerLevel(xp);
   const badgeSet = new Set(earned.map((b) => b.id));

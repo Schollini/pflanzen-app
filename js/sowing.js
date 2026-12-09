@@ -1,0 +1,616 @@
+// Aussaat: Samen per Foto erkennen, Plan in Phasen zum Abhaken, am Ende eine echte Pflanze.
+import { db, uid, requestPersistence } from './db.js';
+import * as D from './dates.js';
+import * as AI from './ai.js';
+import * as G from './game.js';
+import { icon } from './icons.js';
+import {
+  app, esc, topBar, render, sheet, toast, go, confirmBox, photoUrl, savePhoto, photoPicker, bindPhotoPicker,
+  speciesFromResult, findSpeciesMatch,
+} from './app.js';
+
+const KEY = 'sowings';
+const LEVEL = {
+  leicht: ['Klappt meist gut', 'is-easy'],
+  mittel: ['Braucht etwas Geduld', 'is-mid'],
+  schwer: ['Schwierig', 'is-hard'],
+  kaum: ['Klappt drinnen kaum', 'is-hard'],
+};
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- Speicher: eine Liste im meta-Store, steckt damit automatisch in der Datensicherung
+
+export async function allSowings() {
+  return (await db.get('meta', KEY))?.items || [];
+}
+async function saveAll(items) {
+  await db.put('meta', { id: KEY, items });
+}
+async function getSowing(id) {
+  return (await allSowings()).find((x) => x.id === id) || null;
+}
+async function updateSowing(id, fn) {
+  const items = await allSowings();
+  const i = items.findIndex((x) => x.id === id);
+  if (i < 0) return null;
+  items[i] = fn(structuredClone(items[i])) || items[i];
+  await saveAll(items);
+  return items[i];
+}
+
+// ---------- Zustand berechnen
+
+const phaseOf = (sw) => sw.plan.phases[Math.min(sw.phaseIdx, sw.plan.phases.length - 1)];
+const lastIso = (list) => [...(list || [])].sort().pop() || null;
+const maxIso = (...xs) => xs.filter(Boolean).sort().pop() || null;
+export const isActive = (sw) => sw.status === 'active';
+
+export function sowState(sw, today) {
+  const p = sw.plan;
+  const ph = phaseOf(sw);
+  const day = sw.sownAt ? D.diffDays(sw.sownAt, today) : null;
+  const lastMoist = maxIso(lastIso(sw.moist), sw.sownAt);
+  const moistDue = isActive(sw) && !!sw.sownAt && !sw.pottedAt && D.diffDays(lastMoist, today) >= p.moistEveryDays;
+  let germ = null;
+  if (ph.key === 'keimen' && sw.sownAt && !sw.germinatedAt) {
+    germ = day < p.germDaysMin ? 'early' : day <= p.germDaysMax ? 'window' : 'late';
+  }
+  const lateShown = germ === 'late' && !(sw.waitUntil && sw.waitUntil > today);
+  let line;
+  if (sw.status === 'done') line = 'Ist jetzt eine eigene Pflanze';
+  else if (sw.status === 'failed') line = 'Aufgegeben';
+  else if (!sw.sownAt) line = ph.key === 'vorbereiten' ? 'Vorbereiten' : 'Bereit zum Säen';
+  else if (germ === 'early') line = `Tag ${day}, Keimlinge ab Tag ${p.germDaysMin} möglich`;
+  else if (germ === 'window') line = `Tag ${day}, jetzt können Keimlinge kommen`;
+  else if (germ === 'late') line = `Tag ${day}, noch nichts gekeimt?`;
+  else line = `${ph.title}, Tag ${day}`;
+  const moistText = p.coverDaily && ph.key === 'keimen' ? 'Erde prüfen, feucht halten und Haube lüften' : 'Erde prüfen und feucht halten';
+  return { ph, day, moistDue, moistText, germ, lateShown, line };
+}
+
+const seasonOk = (sw, today) => !sw.plan.sowMonths.length || sw.plan.sowMonths.includes(Number(today.slice(5, 7)));
+
+async function sowThumb(sw, urls, cls = 'sow-thumb') {
+  const id = lastIso((sw.photos || []).map((x) => `${x.date}|${x.id}`))?.split('|')[1];
+  const url = id ? await photoUrl(id, 'thumb', urls) : null;
+  return `<span class="${cls}">${url ? `<img src="${url}" alt="">` : G.plantFigure({ level: sw.germinatedAt ? 2 : 1, seed: sw.id, kind: 'round' })}</span>`;
+}
+
+// ---------- Liste für Startseite und Entdecken
+
+export async function sowListHtml(list, today, urls) {
+  const rows = await Promise.all(list.map(async (sw) => {
+    const st = sowState(sw, today);
+    return `<li class="sow-row ${st.moistDue ? 'is-due' : ''}">
+      <a class="sow-main" href="#/sow/${esc(sw.id)}">
+        ${await sowThumb(sw, urls)}
+        <span class="sow-text"><span class="sow-name">${esc(sw.name)}</span><span class="sow-line">${esc(st.line)}</span>${st.moistDue ? `<span class="sow-due">Heute: ${esc(st.moistText)}</span>` : ''}</span>
+      </a>
+      ${st.moistDue ? `<button type="button" class="btn ghost small-btn" data-sow-moist="${esc(sw.id)}" aria-label="${esc(`${sw.name}: feucht gehalten`)}">${icon.drop}<span>Erledigt</span></button>` : ''}
+    </li>`;
+  }));
+  return `<ul class="sow-list">${rows.join('')}</ul>`;
+}
+
+export async function homeCard(sowings, today, urls) {
+  const active = sowings.filter(isActive);
+  if (!active.length) return '';
+  return `<section class="block-sec sow-home">
+    <div class="sec-head"><h2 class="sec-title">${icon.sprout}<span>Aussaat</span></h2><a class="text-link" href="#/discover">Alle</a></div>
+    ${await sowListHtml(active, today, urls)}
+  </section>`;
+}
+
+export async function markMoistSow(id) {
+  const today = D.todayISO();
+  await updateSowing(id, (sw) => { sw.moist = [...(sw.moist || []).filter((d) => d !== today), today].slice(-30); return sw; });
+}
+
+// Ein Klick-Handler für alle „Feucht gehalten“-Knöpfe
+export function bindSowButtons(root) {
+  root.querySelectorAll('[data-sow-moist]').forEach((b) => b.addEventListener('click', async (e) => {
+    e.preventDefault();
+    b.disabled = true;
+    await markMoistSow(b.dataset.sowMoist);
+    toast('Eingetragen');
+    render();
+  }));
+}
+
+// ---------- Neue Aussaat
+
+export async function viewSowNew(urls, params) {
+  const back = params.get('back') || '/discover';
+  const fromScan = back === '/';
+  const head = topBar({ backTo: back, backLabel: fromScan ? 'Pflanzen' : 'Entdecken', title: 'Samen aussäen' });
+  const modeSwitch = fromScan ? `<div class="mode-switch" role="group" aria-label="Was möchtest du hinzufügen?"><a href="#/plant/scan">${icon.leaf}<span>Pflanze</span></a><span aria-current="true">${icon.sprout}<span>Samen</span></span></div>` : '';
+  if (!AI.hasKey()) {
+    return {
+      html: head + modeSwitch + `<div class="empty">
+        <div class="empty-mark">${icon.sprout}</div>
+        <p>Für den Aussaat-Plan braucht die App einen kostenlosen KI-Schlüssel von Google. Das Einrichten dauert etwa zwei Minuten.</p>
+        <a class="btn primary" href="#/settings?open=ai">KI einrichten</a>
+      </div>`,
+      title: 'Samen aussäen',
+    };
+  }
+  return {
+    html: head + modeSwitch + `<form class="form sow-new" id="sow-form" novalidate>
+      <p class="sow-intro">Fotografier die Samen oder die Samentüte. Die KI erkennt die Pflanze und schreibt dir einen Plan vom Samen bis zur kleinen Pflanze im Topf, Schritt für Schritt zum Abhaken.</p>
+      <div class="sow-shots">
+        <div class="sow-shot">${photoPicker('sw1', 'Samen oder Tüte')}</div>
+        <div class="sow-shot">${photoPicker('sw2', 'Rückseite der Tüte')}</div>
+      </div>
+      <p class="muted small">Mit Tüte klappt die Erkennung am besten, weil Sorte und Hinweise draufstehen. Die Rückseite ist freiwillig.</p>
+      <label class="field"><span>Was weißt du darüber? <em>optional</em></span><input name="typed" placeholder="z. B. Cherrytomate, Kern aus einer Mango" autocomplete="off"></label>
+      <label class="field"><span>Wie viele Samen möchtest du säen? <em>optional</em></span><input name="count" type="number" inputmode="numeric" min="1" max="200" placeholder="z. B. 6"></label>
+      <p class="form-error" role="alert"></p>
+      <button type="submit" class="btn primary block">${icon.spark}<span>Plan erstellen</span></button>
+    </form>
+    <div id="sow-wait" hidden></div>`,
+    title: 'Samen aussäen',
+    bind() {
+      const form = app.querySelector('#sow-form');
+      const p1 = bindPhotoPicker(form, 'sw1');
+      const p2 = bindPhotoPicker(form, 'sw2');
+      const wait = app.querySelector('#sow-wait');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = form.querySelector('.form-error');
+        const [a, b] = [await p1.result(), await p2.result()];
+        const typed = form.typed.value.trim();
+        const count = Math.min(200, Math.max(0, parseInt(form.count.value, 10) || 0));
+        if (!a.blobs && !b.blobs && !typed) { err.textContent = 'Mach ein Foto oder schreib dazu, was du säen möchtest.'; return; }
+        err.textContent = '';
+        const photos = [[a.blobs, 'Samen oder Vorderseite der Samentüte'], [b.blobs, 'Rückseite der Samentüte']].filter(([bl]) => bl);
+        form.hidden = true;
+        wait.hidden = false;
+        wait.innerHTML = `<div class="loading-plan" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <p class="status-big">Die KI schaut sich deine Samen an</p>
+          <p class="muted">Danach schreibt sie deinen Plan. Das dauert etwa eine halbe Minute.</p>
+        </div>`;
+        window.scrollTo(0, 0);
+        try {
+          const { plan, usedModel } = await AI.sowingPlan({ photos: photos.map(([bl, label]) => ({ blob: bl.full, label })), typed, count });
+          const today = D.todayISO();
+          const photoIds = [];
+          for (const [bl, label] of photos) photoIds.push({ id: await savePhoto(bl), date: today, label });
+          const sw = {
+            id: uid(),
+            createdAt: Date.now(),
+            name: [plan.seed.name, plan.seed.variety ? `„${plan.seed.variety}“` : ''].filter(Boolean).join(' '),
+            typed,
+            count: count || null,
+            plan,
+            model: usedModel,
+            status: 'active',
+            phaseIdx: 0,
+            checks: {},
+            sownAt: null,
+            germinatedAt: null,
+            germinated: null,
+            moist: [],
+            photos: photoIds,
+            plantIds: [],
+          };
+          await saveAll([...(await allSowings()), sw]);
+          requestPersistence();
+          p1.cleanup(); p2.cleanup();
+          go(`/sow/${sw.id}`);
+        } catch (ex) {
+          wait.hidden = true;
+          form.hidden = false;
+          err.textContent = ex.message || 'Der Plan konnte nicht erstellt werden.';
+        }
+      });
+    },
+  };
+}
+
+// ---------- Plan-Seite
+
+function stepsHtml(sw, pi, done, open) {
+  const ph = sw.plan.phases[pi];
+  const nowIdx = open ? ph.steps.findIndex((_, i) => !done.has(i)) : -1;
+  return `<ol class="guide-steps">${ph.steps.map((st, i) => `<li class="${done.has(i) ? 'is-done' : ''} ${i === nowIdx ? 'is-now' : ''}">
+    <button type="button" class="guide-step" data-sstep="${pi}:${i}" aria-pressed="${done.has(i)}" ${open ? '' : 'disabled'}>
+      <span class="gs-num"><b>${i + 1}</b>${icon.check}</span>
+      <span class="gs-body"><span class="gs-title">${esc(st.title)}</span><span class="gs-text">${esc(st.text)}</span></span>
+    </button>
+  </li>`).join('')}</ol>`;
+}
+
+function phaseAction(sw, pi, allDone) {
+  const ph = sw.plan.phases[pi];
+  const next = sw.plan.phases[pi + 1];
+  const last = !next;
+  if (ph.key === 'keimen') {
+    return `<button type="button" class="btn primary block" data-sow-act="germ">${icon.sprout}<span>Gekeimt!</span></button>
+      <p class="muted small sow-act-note">Tipp darauf, sobald die ersten Keimlinge aus der Erde schauen.</p>`;
+  }
+  if (last) return `<button type="button" class="btn ${allDone ? 'primary' : 'ghost'} block" data-sow-act="adopt">${icon.pot}<span>Als Pflanze übernehmen</span></button>
+    <p class="muted small sow-act-note">Danach steht sie mit eigenem Gießplan bei deinen Pflanzen.</p>`;
+  if (ph.key === 'aussaeen') return `<button type="button" class="btn ${allDone ? 'primary' : 'ghost'} block" data-sow-act="sown">${icon.check}<span>Gesät! Weiter: ${esc(next.title)}</span></button>`;
+  return `<button type="button" class="btn ${allDone ? 'primary' : 'ghost'} block" data-sow-act="next">${icon.check}<span>Weiter: ${esc(next.title)}</span></button>`;
+}
+
+function phasesHtml(sw) {
+  const cur = sw.status === 'active' ? sw.phaseIdx : sw.status === 'done' ? sw.plan.phases.length : sw.phaseIdx;
+  return `<ol class="sow-phases">${sw.plan.phases.map((ph, pi) => {
+    const done = new Set(sw.checks?.[pi] || []);
+    const state = pi < cur ? 'is-past' : pi === cur && sw.status === 'active' ? 'is-current' : 'is-future';
+    const head = `<span class="sp-dot">${pi < cur ? icon.check : `<b>${pi + 1}</b>`}</span>
+      <span class="sp-head"><span class="sp-title">${esc(ph.title)}</span><span class="sp-dur">${esc(ph.duration)}</span></span>`;
+    if (state === 'is-current') {
+      const allDone = done.size === ph.steps.length;
+      return `<li class="sow-phase is-current" id="sow-current">
+        <div class="sp-top">${head}</div>
+        ${ph.goal ? `<p class="sp-goal">${esc(ph.goal)}</p>` : ''}
+        <p class="muted small sp-count"><span data-scount="${pi}">${done.size} von ${ph.steps.length}</span> erledigt. Tipp auf einen Schritt, sobald du ihn erledigt hast.</p>
+        ${stepsHtml(sw, pi, done, true)}
+        ${ph.next ? `<p class="sp-next">${icon.chevron}<span>${esc(ph.next)}</span></p>` : ''}
+        <div class="sp-act">${phaseAction(sw, pi, allDone)}</div>
+      </li>`;
+    }
+    return `<li class="sow-phase ${state}">
+      <details>
+        <summary>${head}<span class="crow-chev">${icon.chevDown}</span></summary>
+        ${ph.goal ? `<p class="sp-goal">${esc(ph.goal)}</p>` : ''}
+        ${stepsHtml(sw, pi, state === 'is-past' ? new Set(ph.steps.map((_, i) => i)) : done, false)}
+      </details>
+    </li>`;
+  }).join('')}</ol>`;
+}
+
+export async function viewSow(urls, id) {
+  const sw = await getSowing(id);
+  if (!sw) return { redirect: '/discover' };
+  const today = D.todayISO();
+  const p = sw.plan;
+  const st = sowState(sw, today);
+  const [levelText, levelCls] = LEVEL[p.difficulty] || LEVEL.mittel;
+  const beforeSown = !sw.sownAt && sw.status === 'active';
+  const head = topBar({ backTo: '/discover', backLabel: 'Entdecken', title: 'Aussaat' });
+
+  const plants = sw.plantIds?.length ? (await Promise.all(sw.plantIds.map((pid) => db.get('plants', pid)))).filter(Boolean) : [];
+
+  const unsure = beforeSown && p.seed.confidence !== 'hoch';
+  const facts = [
+    [icon.calendar, `Keimt nach ${p.germDaysMin === p.germDaysMax ? p.germDaysMin : `${p.germDaysMin} bis ${p.germDaysMax}`} Tagen`],
+    p.germTemp ? [icon.thermo, `Keimtemperatur ${p.germTemp}`] : null,
+    p.lightGerm ? [p.lightGerm === 'Lichtkeimer' ? icon.sun : icon.moon, p.lightGerm === 'Lichtkeimer' ? 'Lichtkeimer: Samen nicht mit Erde bedecken' : 'Dunkelkeimer: Samen mit Erde bedecken'] : null,
+    sw.count ? [icon.sprout, sw.germinated ? `${sw.germinated} von ${sw.count} Samen gekeimt` : `${sw.count} Samen`] : sw.germinated ? [icon.sprout, `${sw.germinated} gekeimt`] : null,
+  ].filter(Boolean);
+
+  const today_ = [];
+  if (sw.status === 'active' && st.moistDue) today_.push(`<div class="sow-today-row"><span>${icon.drop}<span>${esc(st.moistText)}</span></span><button type="button" class="btn primary small-btn" data-sow-moist="${esc(sw.id)}">Erledigt</button></div>`);
+  if (sw.status === 'active' && st.germ === 'early') today_.push(`<p class="sow-today-line">${icon.calendar}<span>Die ersten Keimlinge zeigen sich ab Tag ${p.germDaysMin}, also ab ${esc(D.formatDayMonth(D.addDays(sw.sownAt, p.germDaysMin)).replace(/\.$/, ''))}. Bis dahin nur feucht halten.</span></p>`);
+  if (sw.status === 'active' && st.germ === 'window') today_.push(`<p class="sow-today-line">${icon.sprout}<span>Jetzt können die ersten Keimlinge kommen. Schau jeden Tag nach.</span></p>`);
+
+  const html = head + `<div class="sow-page">
+    <section class="sow-hero">
+      ${await sowThumb(sw, urls, 'sow-hero-img')}
+      <div>
+        <p class="guide-kicker">${icon.sprout}<span>${sw.status === 'active' ? `Phase ${Math.min(sw.phaseIdx + 1, p.phases.length)} von ${p.phases.length}` : sw.status === 'done' ? 'Abgeschlossen' : 'Aufgegeben'}</span></p>
+        <h1 class="guide-method">${esc(sw.name)}</h1>
+        ${p.seed.scientificName ? `<p class="sci">${esc(p.seed.scientificName)}</p>` : ''}
+      </div>
+    </section>
+    ${sw.status === 'active' && sw.sownAt ? `<p class="sow-day">${esc(st.line)}</p>` : ''}
+
+    ${unsure ? `<section class="sow-unsure">
+      <p class="sow-unsure-t">${icon.alert}<span>Die KI ist sich nicht ganz sicher.</span></p>
+      ${p.seed.features ? `<p class="muted small">Gesehen: ${esc(p.seed.features)}</p>` : ''}
+      ${p.seed.candidates.length ? `<p class="small">Es könnte auch sein:</p><div class="sow-cands">${p.seed.candidates.map((c, i) => `<button type="button" class="sow-cand" data-cand="${i}"><b>${esc(c.name)}</b>${c.why ? `<span>${esc(c.why)}</span>` : ''}</button>`).join('')}</div>` : ''}
+      <form class="sow-rename" id="sow-rename"><label class="field"><span>Oder sag, was es ist</span><input name="name" placeholder="z. B. Paprika" autocomplete="off"></label><button type="submit" class="btn ghost">Plan neu erstellen</button></form>
+      <p class="form-error" role="alert"></p>
+    </section>` : ''}
+
+    ${today_.length ? `<section class="sow-today"><h2 class="sow-today-h">Heute</h2>${today_.join('')}</section>` : ''}
+
+    ${sw.status === 'active' && st.lateShown ? `<section class="sow-late">
+      <p class="sow-late-t">${icon.alert}<span>Nach ${st.day} Tagen ist noch nichts zu sehen?</span></p>
+      ${p.noGerm ? `<p>${esc(p.noGerm)}</p>` : ''}
+      <div class="sow-late-btns"><button type="button" class="btn ghost" data-sow-act="wait">Noch eine Woche warten</button><button type="button" class="btn ghost danger" data-sow-act="fail">Aufgeben</button></div>
+    </section>` : ''}
+
+    ${beforeSown && !seasonOk(sw, today) && p.seasonAdvice ? `<p class="guide-warn is-season">${icon.calendar}<span>${esc(p.seasonAdvice)}</span></p>` : ''}
+    ${beforeSown && seasonOk(sw, today) && p.seasonAdvice ? `<p class="sow-season-ok">${icon.calendar}<span>${esc(p.seasonAdvice)}</span></p>` : ''}
+
+    ${sw.status === 'done' ? `<section class="sow-result">
+      <p class="sow-result-t">${icon.spark}<span>Aus deinen Samen ${plants.length === 1 ? 'ist eine Pflanze' : `sind ${plants.length} Pflanzen`} geworden.</span></p>
+      <ul>${plants.map((pl) => `<li><a href="#/plant/${esc(pl.id)}">${esc(pl.name)}${icon.chevron}</a></li>`).join('')}</ul>
+    </section>` : ''}
+    ${sw.status === 'failed' ? `<section class="sow-result is-failed">
+      <p>Diese Aussaat hast du ${sw.endedAt ? `am ${esc(D.formatFull(sw.endedAt))} ` : ''}aufgegeben. Das passiert auch Profis, alte Samen keimen oft schlechter.</p>
+      <button type="button" class="btn primary block" data-sow-act="again">${icon.refresh}<span>Nochmal säen</span></button>
+    </section>` : ''}
+
+    <section class="sow-about">
+      <p class="guide-level ${levelCls}">${esc(levelText)}</p>
+      ${p.verdict ? `<p class="guide-verdict">${esc(p.verdict)}</p>` : ''}
+      <ul class="guide-facts">${facts.map(([ic, t]) => `<li>${ic}<span>${esc(t)}</span></li>`).join('')}</ul>
+    </section>
+    ${p.warning ? `<p class="guide-warn">${icon.alert}<span>${esc(p.warning)}</span></p>` : ''}
+
+    <section class="block-sec">
+      <h2 class="sec-title">Dein Plan</h2>
+      ${phasesHtml(sw)}
+    </section>
+
+    ${p.terms.length ? `<section class="block-sec">
+      <h2 class="sec-title">Begriffe einfach erklärt</h2>
+      <dl class="guide-terms">${p.terms.map((t) => `<div><dt>${esc(t.term)}</dt><dd>${esc(t.explain)}</dd></div>`).join('')}</dl>
+    </section>` : ''}
+    ${p.mistakes.length ? `<section class="block-sec">
+      <h2 class="sec-title">Häufige Fehler</h2>
+      <ul class="guide-mistakes">${p.mistakes.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    </section>` : ''}
+
+    <p class="muted small guide-foot">Plan von der KI${sw.model ? ` (${esc(AI.modelName(sw.model))})` : ''}, erstellt am ${esc(D.formatFull(D.toISO(new Date(sw.createdAt))))}. Bei Fragen hilft der Tab „Fragen“ bei deinen Pflanzen.
+      <button type="button" class="link-btn small danger-link" data-sow-act="delete">Aussaat löschen</button></p>
+  </div>`;
+
+  return {
+    html,
+    title: sw.name,
+    bind() {
+      const root = app.querySelector('.sow-page');
+      bindSowButtons(root);
+
+      // Schritte abhaken, ohne die Seite neu aufzubauen
+      root.querySelectorAll('[data-sstep]').forEach((b) => b.addEventListener('click', async () => {
+        const [pi, si] = b.dataset.sstep.split(':').map(Number);
+        const fresh = await updateSowing(id, (x) => {
+          const set = new Set(x.checks?.[pi] || []);
+          if (set.has(si)) set.delete(si); else set.add(si);
+          x.checks = { ...(x.checks || {}), [pi]: [...set] };
+          return x;
+        });
+        const done = new Set(fresh.checks[pi]);
+        const steps = p.phases[pi].steps;
+        const nowIdx = steps.findIndex((_, i) => !done.has(i));
+        root.querySelectorAll(`[data-sstep^="${pi}:"]`).forEach((x) => {
+          const i = Number(x.dataset.sstep.split(':')[1]);
+          x.setAttribute('aria-pressed', String(done.has(i)));
+          x.closest('li').classList.toggle('is-done', done.has(i));
+          x.closest('li').classList.toggle('is-now', i === nowIdx);
+        });
+        root.querySelector(`[data-scount="${pi}"]`).textContent = `${done.size} von ${steps.length}`;
+        const act = root.querySelector('#sow-current .sp-act .btn');
+        if (act && p.phases[pi].key !== 'keimen') {
+          act.classList.toggle('primary', done.size === steps.length);
+          act.classList.toggle('ghost', done.size !== steps.length);
+        }
+        if (done.size === steps.length && done.has(si)) {
+          root.querySelector('#sow-current .sp-act')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
+        } else if (done.has(si)) {
+          const next = root.querySelector('#sow-current li.is-now');
+          const r = next?.getBoundingClientRect();
+          if (r && (r.bottom > innerHeight - 90 || r.top < 60)) next.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
+        }
+      }));
+
+      // Unsichere Bestimmung: andere Art wählen oder Namen eingeben
+      const regen = async (forced) => {
+        const box = root.querySelector('.sow-unsure');
+        const err = box.querySelector('.form-error');
+        box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        err.textContent = '';
+        box.insertAdjacentHTML('beforeend', '<div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>Die KI schreibt den Plan neu …</p></div>');
+        try {
+          const { plan, usedModel } = await AI.sowingPlan({ forced, count: sw.count || 0 });
+          await updateSowing(id, (x) => ({ ...x, plan, model: usedModel, name: plan.seed.name, phaseIdx: 0, checks: {} }));
+          toast(`Plan für ${plan.seed.name} erstellt`);
+          render();
+        } catch (ex) {
+          box.querySelector('.advice-loading')?.remove();
+          box.querySelectorAll('button').forEach((x) => { x.disabled = false; });
+          err.textContent = ex.message;
+        }
+      };
+      root.querySelectorAll('[data-cand]').forEach((b) => b.addEventListener('click', () => {
+        const c = p.seed.candidates[Number(b.dataset.cand)];
+        regen({ name: c.name, scientificName: c.scientificName });
+      }));
+      root.querySelector('#sow-rename')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = e.target.name.value.trim();
+        if (!name) { e.target.name.focus(); return; }
+        regen({ name, scientificName: '' });
+      });
+
+      root.querySelectorAll('[data-sow-act]').forEach((b) => b.addEventListener('click', async () => {
+        const act = b.dataset.sowAct;
+        if (act === 'next') {
+          await updateSowing(id, (x) => ({ ...x, phaseIdx: x.phaseIdx + 1 }));
+          render();
+          setTimeout(() => app.querySelector('#sow-current')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }), 60);
+        } else if (act === 'sown') openSownSheet(sw);
+        else if (act === 'germ') openGermSheet(sw);
+        else if (act === 'adopt') openAdoptSheet(sw);
+        else if (act === 'wait') {
+          await updateSowing(id, (x) => ({ ...x, waitUntil: D.addDays(today, 7) }));
+          toast('In einer Woche fragt die App nochmal nach');
+          render();
+        } else if (act === 'fail') {
+          if (!(await confirmBox(`Aussaat ${sw.name} aufgeben? Du findest sie danach unter „Abgeschlossen“ und kannst neu säen.`, 'Aufgeben'))) return;
+          await updateSowing(id, (x) => ({ ...x, status: 'failed', endedAt: today }));
+          render();
+        } else if (act === 'again') {
+          const copy = {
+            ...structuredClone(sw), id: uid(), createdAt: Date.now(), status: 'active', phaseIdx: 0, checks: {}, sownAt: null,
+            germinatedAt: null, germinated: null, moist: [], plantIds: [], endedAt: null, waitUntil: null,
+            photos: (sw.photos || []).filter((x) => x.label !== 'Gekeimt'),
+          };
+          await saveAll([...(await allSowings()), copy]);
+          go(`/sow/${copy.id}`);
+        } else if (act === 'delete') {
+          if (!(await confirmBox(`Aussaat ${sw.name} löschen? Der Plan und die Fotos dieser Aussaat sind dann weg.`, 'Löschen'))) return;
+          const items = (await allSowings()).filter((x) => x.id !== id);
+          await saveAll(items);
+          const keep = new Set(items.flatMap((x) => (x.photos || []).map((ph) => ph.id)));
+          for (const ph of sw.photos || []) if (!keep.has(ph.id)) await db.del('photos', ph.id);
+          toast('Aussaat gelöscht');
+          go('/discover');
+        }
+      }));
+    },
+  };
+}
+
+// ---------- Dialoge
+
+function sheetShell(title, sub, body, submit) {
+  return `<form class="sheet-form" novalidate>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>${esc(title)}</h2>
+    ${sub ? `<p class="sheet-sub">${esc(sub)}</p>` : ''}
+    ${body}
+    <p class="form-error" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
+      <button type="submit" class="btn primary">${esc(submit)}</button>
+    </div>
+  </form>`;
+}
+
+function openSownSheet(sw) {
+  const today = D.todayISO();
+  sheet.innerHTML = sheetShell('Gesät!', sw.name, `
+    <label class="field"><span>Wann hast du gesät?</span><input type="date" name="date" value="${today}" max="${today}"></label>
+    <label class="field"><span>Wie viele Samen? <em>optional</em></span><input type="number" name="count" inputmode="numeric" min="1" max="200" value="${sw.count || ''}"></label>
+    <p class="muted small">Ab jetzt zählt die App die Tage bis zur Keimung und erinnert dich alle ${sw.plan.moistEveryDays === 1 ? 'Tage' : `${sw.plan.moistEveryDays} Tage`} ans Feuchthalten.</p>`, 'Speichern');
+  const form = sheet.querySelector('form');
+  form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const date = form.date.value || today;
+    if (date > today) { form.querySelector('.form-error').textContent = 'Das Datum darf nicht in der Zukunft liegen.'; return; }
+    const count = parseInt(form.count.value, 10) || null;
+    await updateSowing(sw.id, (x) => ({ ...x, sownAt: date, count: count || x.count, phaseIdx: x.phaseIdx + 1, moist: [date] }));
+    sheet.close();
+    toast('Gesät. Jetzt heißt es warten');
+    render();
+  });
+  sheet.showModal();
+}
+
+function openGermSheet(sw) {
+  const today = D.todayISO();
+  sheet.innerHTML = sheetShell('Gekeimt!', sw.name, `
+    <label class="field"><span>Wie viele sind aufgegangen? <em>optional</em></span><input type="number" name="n" inputmode="numeric" min="1" max="${sw.count || 200}" placeholder="${sw.count ? `von ${sw.count}` : 'z. B. 4'}"></label>
+    <label class="field"><span>Seit wann?</span><input type="date" name="date" value="${today}" min="${sw.sownAt || ''}" max="${today}"></label>
+    ${photoPicker('gphoto', 'Foto vom Keimling')}`, 'Speichern');
+  const form = sheet.querySelector('form');
+  const picker = bindPhotoPicker(sheet, 'gphoto');
+  const close = () => { picker.cleanup(); sheet.close(); };
+  form.querySelector('[data-cancel]').addEventListener('click', close);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = form.querySelector('.form-error');
+    const date = form.date.value || today;
+    const n = parseInt(form.n.value, 10) || null;
+    if (date > today || (sw.sownAt && date < sw.sownAt)) { err.textContent = 'Das Datum muss zwischen Säen und heute liegen.'; return; }
+    if (n && sw.count && n > sw.count) { err.textContent = `Du hast ${sw.count} Samen gesät.`; return; }
+    const ph = await picker.result();
+    const photoId = await savePhoto(ph.blobs);
+    await updateSowing(sw.id, (x) => {
+      const ki = x.plan.phases.findIndex((q) => q.key === 'keimen');
+      return { ...x, germinatedAt: date, germinated: n, phaseIdx: Math.max(x.phaseIdx, ki + 1), photos: [...(x.photos || []), ...(photoId ? [{ id: photoId, date, label: 'Gekeimt' }] : [])] };
+    });
+    close();
+    toast('Gekeimt! Weiter geht es mit dem Keimling');
+    G.celebrate('leaves');
+    render();
+  });
+  sheet.showModal();
+}
+
+function openAdoptSheet(sw) {
+  const max = Math.max(1, Math.min(12, sw.germinated || sw.count || 12));
+  sheet.innerHTML = sheetShell('Als Pflanze übernehmen', sw.name, `
+    <label class="field"><span>Name</span><input name="name" value="${esc(sw.name.replace(/[„“]/g, ''))}" autocomplete="off"></label>
+    <label class="field"><span>Wie viele Pflanzen sollen in die App?</span><input type="number" name="n" inputmode="numeric" min="1" max="${max}" value="1"></label>
+    <p class="muted small">Bei mehr als einer bekommen sie Nummern, zum Beispiel „Tomate 1“ und „Tomate 2“.</p>
+    <label class="field"><span>Standort <em>optional</em></span><input name="location" placeholder="z. B. Küche" autocomplete="off"></label>
+    <p class="muted small sow-adopt-status" role="status"></p>`, 'Übernehmen');
+  const form = sheet.querySelector('form');
+  form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = form.querySelector('.form-error');
+    const status = form.querySelector('.sow-adopt-status');
+    const name = form.name.value.trim();
+    const n = Math.min(max, Math.max(1, parseInt(form.n.value, 10) || 1));
+    if (!name) { err.textContent = 'Gib der Pflanze einen Namen.'; return; }
+    const submit = form.querySelector('[type=submit]');
+    submit.disabled = true;
+    err.textContent = '';
+    try {
+      const today = D.todayISO();
+      const idn = { commonName: sw.plan.seed.name, scientificName: sw.plan.seed.scientificName };
+      let species = findSpeciesMatch(await db.all('species'), idn);
+      let plantCare = null;
+      if (!species) {
+        status.textContent = 'Die KI erstellt den Pflegeplan für die junge Pflanze …';
+        const res = await AI.profileForSpecies({ commonName: idn.commonName, scientificName: idn.scientificName || idn.commonName }, { potSize: 'klein, bis 12 cm Durchmesser' });
+        species = { id: uid(), createdAt: Date.now(), ...speciesFromResult(res) };
+        await db.put('species', species);
+        plantCare = res.care;
+      }
+      const photo = [...(sw.photos || [])].reverse().find((x) => x.label === 'Gekeimt');
+      const ids = [];
+      for (let i = 0; i < n; i += 1) {
+        const plant = {
+          id: uid(),
+          createdAt: Date.now() + i,
+          name: n > 1 ? `${name} ${i + 1}` : name,
+          speciesId: species.id,
+          location: form.location.value.trim(),
+          photoId: i === 0 && photo ? photo.id : null,
+          customSummer: plantCare && plantCare.plantSummer !== species.waterSummer ? plantCare.plantSummer : null,
+          customWinter: plantCare && plantCare.plantWinter !== species.waterWinter ? plantCare.plantWinter : null,
+          intervalReason: plantCare?.intervalReason || '',
+          context: { potSize: 'klein, bis 12 cm Durchmesser' },
+          soil: '',
+          notes: `Aus Samen gezogen, gesät am ${D.formatFull(sw.sownAt || today)}.`,
+          fromSowing: sw.id,
+        };
+        await db.put('plants', plant);
+        await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date: today, note: 'Eingetopft und angegossen', photoId: null, createdAt: Date.now() + i });
+        ids.push(plant.id);
+      }
+      await updateSowing(sw.id, (x) => ({ ...x, status: 'done', pottedAt: today, endedAt: today, plantIds: ids, phaseIdx: x.plan.phases.length - 1, checks: { ...x.checks, [x.plan.phases.length - 1]: x.plan.phases[x.plan.phases.length - 1].steps.map((_, i) => i) } }));
+      requestPersistence();
+      sheet.close();
+      toast(n > 1 ? `${n} Pflanzen übernommen` : `${name} übernommen`);
+      G.celebrate('leaves');
+      go(`/plant/${ids[0]}`);
+    } catch (ex) {
+      status.textContent = '';
+      err.textContent = `Das hat nicht geklappt: ${ex.message}`;
+      submit.disabled = false;
+    }
+  });
+  sheet.showModal();
+}
+
+// ---------- Für Entdecken: aktive und abgeschlossene Aussaaten
+
+export async function discoverSection(urls) {
+  const all = await allSowings();
+  const today = D.todayISO();
+  const active = all.filter(isActive);
+  const ended = all.filter((x) => !isActive(x)).sort((a, b) => ((b.endedAt || '') < (a.endedAt || '') ? -1 : 1));
+  return `<section class="block-sec disc-sow">
+    <h2 class="sec-title">${icon.sprout}<span>Aussaat</span> <span class="count">${active.length || ''}</span></h2>
+    ${active.length ? await sowListHtml(active, today, urls) : '<p class="muted small sec-note">Hast du Samen oder einen Kern? Die KI erkennt sie per Foto und führt dich Schritt für Schritt bis zur eigenen Pflanze.</p>'}
+    <a class="btn ${active.length ? 'ghost' : 'primary'} block" href="#/sow/new">${icon.sprout}<span>Samen aussäen</span></a>
+    ${ended.length ? `<details class="sow-ended">
+      <summary><span>Abgeschlossen</span><span class="count">${ended.length}</span><span class="crow-chev">${icon.chevDown}</span></summary>
+      ${await sowListHtml(ended, today, urls)}
+    </details>` : ''}
+  </section>`;
+}

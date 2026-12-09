@@ -728,6 +728,158 @@ export async function propagationGuide({ plant, species }) {
   return { ...guide, usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
 }
 
+// ---------- Aussaat: Samen erkennen und Plan vom Samen bis zur Pflanze
+
+export const SOW_PHASES = ['vorbereiten', 'aussaeen', 'keimen', 'keimling', 'pikieren', 'eintopfen'];
+const stepList = (min, max) => ({
+  type: 'array',
+  minItems: min,
+  maxItems: max,
+  items: { type: 'object', properties: { title: str('Kurzer Titel, höchstens 5 Wörter'), text: str('Was genau zu tun ist, ein bis drei kurze Sätze mit Maßen und Zeiten') }, required: ['title', 'text'] },
+});
+
+const SOW_SCHEMA = {
+  type: 'object',
+  properties: {
+    seed: {
+      type: 'object',
+      properties: {
+        features: str('Was auf den Fotos zu sehen ist: Form, Größe, Farbe der Samen, Text auf der Tüte. Zuerst beschreiben, dann bestimmen'),
+        name: str('Deutscher Name der Pflanze, z. B. "Tomate"'),
+        variety: str('Sorte, falls auf der Tüte lesbar oder genannt, sonst leer'),
+        scientificName: str('Wissenschaftlicher Name'),
+        confidence: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'], description: 'Wie sicher die Bestimmung ist' },
+        candidates: {
+          type: 'array',
+          maxItems: 3,
+          description: 'Andere Pflanzen, zu denen die Samen passen könnten, nur wenn die Bestimmung nicht sicher ist',
+          items: { type: 'object', properties: { name: str('Deutscher Name'), scientificName: str('Wissenschaftlicher Name'), why: str('Woran man den Unterschied erkennt, ein Satz') }, required: ['name', 'scientificName', 'why'] },
+        },
+      },
+      required: ['features', 'name', 'variety', 'scientificName', 'confidence', 'candidates'],
+    },
+    difficulty: { type: 'string', enum: GUIDE_LEVELS, description: 'Wie leicht die Anzucht zu Hause für einen Anfänger gelingt' },
+    verdict: str('Ein bis zwei Sätze: Was wird das, und wie gut klappt die Anzucht zu Hause?'),
+    sowMonths: months('Monate, in denen man drinnen aussäen oder vorziehen sollte'),
+    seasonAdvice: str('Ein bis zwei Sätze zum heutigen Monat: jetzt säen oder lieber warten, und warum'),
+    germDaysMin: int('Frühester Tag, an dem Keimlinge zu sehen sind, gezählt ab dem Säen'),
+    germDaysMax: int('Spätester üblicher Tag für die Keimung, gezählt ab dem Säen'),
+    germTemp: str('Keimtemperatur, z. B. "20 bis 25 °C"'),
+    lightGerm: { type: 'string', enum: ['Lichtkeimer', 'Dunkelkeimer', 'egal'], description: 'Braucht der Samen zum Keimen Licht oder Dunkelheit' },
+    moistEveryDays: int('Alle wie viele Tage man nach dem Säen die Erde prüft und feucht hält (meist 1 bis 3)'),
+    coverDaily: { type: 'boolean', description: 'Ob eine Haube oder Folie drauf kommt, die täglich gelüftet wird' },
+    terms: {
+      type: 'array',
+      maxItems: 5,
+      description: 'Jeder Fachbegriff aus dem Plan, einfach erklärt',
+      items: { type: 'object', properties: { term: str('Begriff, z. B. "Pikieren"'), explain: str('Was das ist, ein bis zwei einfache Sätze') }, required: ['term', 'explain'] },
+    },
+    phases: {
+      type: 'array',
+      minItems: 4,
+      maxItems: 6,
+      description: 'Die Phasen in dieser Reihenfolge; pikieren weglassen, wenn jeder Samen ohnehin einzeln in einen Topf kommt',
+      items: {
+        type: 'object',
+        properties: {
+          key: { type: 'string', enum: SOW_PHASES },
+          title: str('Titel der Phase, z. B. "Keimen lassen"'),
+          goal: str('Worum es in dieser Phase geht, ein Satz'),
+          duration: str('Wie lange die Phase etwa dauert, z. B. "1 Tag" oder "1 bis 3 Wochen"'),
+          steps: stepList(2, 6),
+          next: str('Woran man erkennt, dass es mit der nächsten Phase weitergeht, ein Satz'),
+        },
+        required: ['key', 'title', 'goal', 'duration', 'steps', 'next'],
+      },
+    },
+    mistakes: { type: 'array', maxItems: 4, items: str('Typischer Anfängerfehler und wie man es richtig macht, ein Satz') },
+    noGerm: str('Was man tun kann, wenn nach der üblichen Keimzeit nichts kommt, zwei bis drei Sätze'),
+    warning: str('Sicherheitshinweis, z. B. giftige Samen außer Reichweite von Kindern und Tieren, sonst leer'),
+  },
+  required: ['seed', 'difficulty', 'verdict', 'sowMonths', 'seasonAdvice', 'germDaysMin', 'germDaysMax', 'germTemp', 'lightGerm', 'moistEveryDays', 'coverDaily', 'terms', 'phases', 'mistakes', 'noGerm', 'warning'],
+};
+
+const clampInt = (v, lo, hi, fallback) => {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+};
+
+export function normSowPlan(j) {
+  const seed = j?.seed || {};
+  const steps = (v) => (Array.isArray(v) ? v : [])
+    .map((x) => ({ title: s(x?.title), text: s(x?.text) }))
+    .filter((x) => x.text)
+    .map((x) => ({ title: x.title || shortTitle(x.text), text: x.text }))
+    .slice(0, 6);
+  const seen = new Set();
+  const phases = (Array.isArray(j?.phases) ? j.phases : [])
+    .map((p) => ({ key: SOW_PHASES.includes(p?.key) ? p.key : '', title: s(p?.title), goal: s(p?.goal), duration: s(p?.duration), steps: steps(p?.steps), next: s(p?.next) }))
+    .filter((p) => p.key && p.steps.length && !seen.has(p.key) && seen.add(p.key))
+    .sort((a, b) => SOW_PHASES.indexOf(a.key) - SOW_PHASES.indexOf(b.key));
+  // Ohne Säen und Keimen ergibt der Plan keinen Sinn
+  if (!phases.some((p) => p.key === 'aussaeen') || !phases.some((p) => p.key === 'keimen')) return null;
+  const gMin = clampInt(j?.germDaysMin, 1, 365, 7);
+  const gMax = Math.max(gMin, clampInt(j?.germDaysMax, 1, 365, gMin + 14));
+  return {
+    seed: {
+      features: s(seed.features),
+      name: s(seed.name) || 'Unbekannte Samen',
+      variety: s(seed.variety).replace(/^(keine?|unbekannt|-|–)\.?$/i, ''),
+      scientificName: s(seed.scientificName),
+      confidence: ['hoch', 'mittel', 'niedrig'].includes(seed.confidence) ? seed.confidence : 'mittel',
+      candidates: (Array.isArray(seed.candidates) ? seed.candidates : [])
+        .map((c) => ({ name: s(c?.name), scientificName: s(c?.scientificName), why: s(c?.why) }))
+        .filter((c) => c.name && c.name.toLowerCase() !== s(seed.name).toLowerCase())
+        .slice(0, 3),
+    },
+    difficulty: GUIDE_LEVELS.includes(j?.difficulty) ? j.difficulty : 'mittel',
+    verdict: s(j?.verdict),
+    sowMonths: monthList(j?.sowMonths),
+    seasonAdvice: s(j?.seasonAdvice),
+    germDaysMin: gMin,
+    germDaysMax: gMax,
+    germTemp: s(j?.germTemp),
+    lightGerm: ['Lichtkeimer', 'Dunkelkeimer'].includes(j?.lightGerm) ? j.lightGerm : '',
+    moistEveryDays: clampInt(j?.moistEveryDays, 1, 7, 2),
+    coverDaily: !!j?.coverDaily,
+    terms: (Array.isArray(j?.terms) ? j.terms : []).map((t) => ({ term: s(t?.term), explain: s(t?.explain) })).filter((t) => t.term && t.explain).slice(0, 5),
+    phases,
+    mistakes: (Array.isArray(j?.mistakes) ? j.mistakes : []).map(s).filter(Boolean).slice(0, 4),
+    noGerm: s(j?.noGerm),
+    warning: s(j?.warning).replace(/^(keine?|leer|-|–)\.?$/i, ''),
+  };
+}
+
+// photos: [{ blob, label }], typed: Name von Hand, forced: { name, scientificName } nach Auswahl
+export async function sowingPlan({ photos = [], typed = '', forced = null, count = 0 }) {
+  const month = new Date().toLocaleDateString('de-DE', { month: 'long' });
+  const prompt = [
+    'Du bist ein erfahrener Gärtner und hilfst einem kompletten Anfänger, Samen drinnen auf der Fensterbank anzuziehen, vom Samen bis zur eigenen kleinen Pflanze im Topf. Der Leser hat das noch nie gemacht und kennt keine Fachbegriffe. Antworte auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    forced ? `Die Samen sind sicher: ${forced.name}${forced.scientificName ? ` (${forced.scientificName})` : ''}. Bestimme nicht neu, setze confidence auf "hoch" und candidates leer.`
+      : photos.length ? 'Bestimme zuerst die Samen auf den Fotos. Beschreibe in features, was du siehst. Steht eine Sorte auf einer Samentüte, übernimm sie. Bist du unsicher, setze confidence auf "mittel" oder "niedrig" und nenne in candidates bis zu drei andere passende Pflanzen.'
+        : '',
+    typed ? `Der Leser sagt dazu: ${typed}` : '',
+    count ? `Er möchte etwa ${count} Samen säen.` : '',
+    `Heute ist ${month} ${new Date().getFullYear()}, die Anzucht findet in Deutschland drinnen statt.`,
+    '',
+    'Regeln:',
+    '- Plane in Phasen: vorbereiten, aussaeen, keimen, keimling, pikieren (nur wenn mehrere Samen zusammen in einer Schale stehen), eintopfen.',
+    '- Jeder Schritt ist eine konkrete Handlung, die man sofort ausführen kann. Nenne Saattiefe in Zentimetern, Abstände, Temperaturen und Tage.',
+    '- Erkläre in terms jeden Fachbegriff, den du benutzt, etwa Pikieren, Lichtkeimer, Keimblätter, Vorquellen oder Anzuchterde.',
+    '- seasonAdvice bezieht sich auf den heutigen Monat. Ist es zu früh oder zu spät, sag ehrlich, ab wann es besser klappt, und was passiert, wenn man trotzdem jetzt sät.',
+    '- Ist es eine Pflanze für draußen, endet der Plan mit dem Eintopfen; das Auspflanzen erwähnst du nur im letzten Schritt.',
+    '- Kurze Sätze, Du-Form, freundlich und ruhig. Erfinde nichts; wenn du unsicher bist, wähle die vorsichtigere Variante.',
+  ].filter(Boolean).join('\n');
+  const out = await generateJson({ prompt, schema: SOW_SCHEMA, photos: forced ? [] : photos });
+  const plan = normSowPlan(out.json || {});
+  if (!plan) throw new Error('Die KI hat keinen brauchbaren Plan geliefert. Versuch es noch einmal.');
+  if (forced) {
+    plan.seed = { ...plan.seed, name: forced.name || plan.seed.name, scientificName: forced.scientificName || plan.seed.scientificName, confidence: 'hoch', candidates: [] };
+  }
+  return { plan, usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
+}
+
 export async function testConnection() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);

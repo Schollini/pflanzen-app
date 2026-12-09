@@ -145,3 +145,12 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Abgehakte Schritte bleiben auf dem Gerät gespeichert, bis der Ableger eingetragen ist.
 - „Ableger eintragen“ wählt Wasser oder Erde passend zur Anleitung vor. Die Ableger-Karte zeigt danach Tipps passend zur Art statt allgemeiner Hinweise.
 - Ohne KI-Schlüssel zeigt die Seite die Kurzinfo aus dem Steckbrief und den Weg zur Einrichtung.
+
+## Aussaat (2.4.0)
+
+- Neue Abteilung „Aussaat“: über den Plus-Knopf (Umschalter „Pflanze | Samen“) oder im Entdecken-Tab. Foto von Samen oder Samentüte, optional Rückseite, Name und Anzahl.
+- Die KI erkennt die Samen (bei Unsicherheit mit Vorschlägen oder eigenem Namen) und schreibt einen Plan in Phasen: Vorbereiten, Aussäen, Keimen, Keimlinge pflegen, Pikieren, Eintopfen. Jede Phase hat Schritte zum Abhaken, Fachbegriffe werden einfach erklärt, der Plan berücksichtigt den aktuellen Monat.
+- Nach „Gesät!“ zählt die App die Tage, erinnert ans Feuchthalten (auf der Startseite und auf der Aussaat-Seite), zeigt das Keimfenster und hilft, wenn nach der üblichen Zeit nichts keimt (warten oder aufgeben, später „Nochmal säen“).
+- „Gekeimt!“ hält Anzahl, Datum und Foto fest. Am Ende „Als Pflanze übernehmen“: Die KI legt die Art mit Pflegeplan an, auf Wunsch mehrere nummerierte Pflanzen.
+- EP: gesät +10, gekeimt +40, als Pflanze übernommen +20. Neues Abzeichen „Aus dem Samen“ und ein verstecktes.
+- Gespeichert im meta-Store („sowings“), damit automatisch in der Datensicherung.
