@@ -41,6 +41,39 @@
   <script>if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('standalone');</script>
   <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
+  <!-- Alle Module gleich zu Beginn parallel laden, statt sie Ebene für Ebene zu entdecken -->
+  <link rel="modulepreload" href="js/app.js">
+  <link rel="modulepreload" href="js/ai.js">
+  <link rel="modulepreload" href="js/album.js">
+  <link rel="modulepreload" href="js/art.js">
+  <link rel="modulepreload" href="js/ask.js">
+  <link rel="modulepreload" href="js/backup.js">
+  <link rel="modulepreload" href="js/calendar.js">
+  <link rel="modulepreload" href="js/climate.js">
+  <link rel="modulepreload" href="js/cuttings.js">
+  <link rel="modulepreload" href="js/dates.js">
+  <link rel="modulepreload" href="js/db.js">
+  <link rel="modulepreload" href="js/discover.js">
+  <link rel="modulepreload" href="js/gallery.js">
+  <link rel="modulepreload" href="js/game.js">
+  <link rel="modulepreload" href="js/guide.js">
+  <link rel="modulepreload" href="js/icons.js">
+  <link rel="modulepreload" href="js/images.js">
+  <link rel="modulepreload" href="js/keyboard.js">
+  <link rel="modulepreload" href="js/look.js">
+  <link rel="modulepreload" href="js/plan.js">
+  <link rel="modulepreload" href="js/progress.js">
+  <link rel="modulepreload" href="js/round.js">
+  <link rel="modulepreload" href="js/scene.js">
+  <link rel="modulepreload" href="js/settle.js">
+  <link rel="modulepreload" href="js/sowing.js">
+  <link rel="modulepreload" href="js/stats.js">
+  <link rel="modulepreload" href="js/tasks.js">
+  <link rel="modulepreload" href="js/terms.js">
+  <link rel="modulepreload" href="js/tour.js">
+  <link rel="modulepreload" href="js/twin.js">
+  <link rel="modulepreload" href="js/water.js">
+  <link rel="modulepreload" href="js/weather.js">
 </head>
 <body>
   <div id="splash" aria-hidden="true"><img src="icons/icon-192.png?v=pate" alt=""><span>Pflanzpate</span></div>

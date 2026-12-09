@@ -53,13 +53,6 @@ function generate(plant, species) {
 
 export const hasGuide = (species) => !!species?.propGuide?.steps?.length;
 
-// Artspezifischer Tipp für ein Ableger-Stadium (Schlüssel wie in cuttings.js)
-export function stageTip(species, stage) {
-  const st = species?.propGuide?.stages;
-  if (!st) return '';
-  return { wasser: st.wasser, substrat: st.erde, bewurzelt: st.bewurzelt }[stage] || '';
-}
-
 function timing(species, today) {
   const months = species?.propagationMonths || [];
   if (!months.length) return '';

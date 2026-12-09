@@ -8,7 +8,7 @@ import * as AI from './ai.js';
 import { icon } from './icons.js';
 import * as Twin from './twin.js';
 import {
-  app, esc, render, sheet, toast, confirmBox, intervalFor, openCareSheet,
+  esc, render, sheet, toast, confirmBox, intervalFor, openCareSheet,
 } from './app.js';
 
 export const SOIL = {
@@ -158,17 +158,17 @@ async function finish(plantId) {
 
 // ---------- Beim Eintragen: Gießen „Ich weiß, wann“ oder „Frisch gekauft“
 
-export function startFieldHtml(today, lastWatered = '') {
+export function startFieldHtml(today, lastWatered = '', fresh = false) {
   return `<fieldset class="seg-group ws-field">
     <legend>Gießen</legend>
     <div class="seg ws-mode">
-      <button type="button" class="seg-btn" data-ws="date" aria-pressed="true">Ich weiß, wann</button>
-      <button type="button" class="seg-btn" data-ws="new" aria-pressed="false">Frisch gekauft</button>
+      <button type="button" class="seg-btn" data-ws="date" aria-pressed="${!fresh}">Ich weiß, wann</button>
+      <button type="button" class="seg-btn" data-ws="new" aria-pressed="${fresh}">Frisch gekauft</button>
     </div>
-    <div class="ws-panel" data-ws-panel="date">
+    <div class="ws-panel" data-ws-panel="date" ${fresh ? 'hidden' : ''}>
       <label class="field"><span>Zuletzt gegossen <em>optional</em></span><input type="date" name="lastWatered" value="${esc(lastWatered)}" max="${today}"><small>Leer lassen, wenn du es nicht weißt. Dann steht die Pflanze unter „Heute gießen“.</small></label>
     </div>
-    <div class="ws-panel" data-ws-panel="new" hidden>
+    <div class="ws-panel" data-ws-panel="new" ${fresh ? '' : 'hidden'}>
       ${soilPickHtml()}
       <label class="check"><input type="checkbox" name="wsRoots"><span>Unten wachsen Wurzeln aus dem Topf</span></label>
       <p class="ws-note">${icon.leaf}<span>Dazu bekommst du einen Plan für die ersten Wochen: Platz finden, auf Schädlinge achten, Umtopfen und ab wann du düngen darfst.</span></p>
@@ -191,9 +191,9 @@ function bindSoilPick(scope, onPick) {
 }
 
 export function bindStartField(form) {
-  const state = { mode: 'date', soil: '' };
   const box = form.querySelector('.ws-field');
   if (!box) return () => ({ mode: 'date', date: '' });
+  const state = { mode: box.querySelector('[data-ws="new"]').getAttribute('aria-pressed') === 'true' ? 'new' : 'date', soil: '' };
   box.querySelectorAll('[data-ws]').forEach((b) => b.addEventListener('click', () => {
     state.mode = b.dataset.ws;
     box.querySelectorAll('[data-ws]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

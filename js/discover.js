@@ -148,7 +148,7 @@ export async function viewDiscover(urls = []) {
         const w = wish.find((x) => x.id === b.dataset.bought);
         await setList('wishlist', wish.filter((x) => x.id !== b.dataset.bought));
         toast(`Glückwunsch! Mach jetzt ein Foto von ${w.name}.`);
-        go('/plant/scan');
+        go('/plant/scan?fresh=1');
       }));
 
       const addShop = async (text) => {

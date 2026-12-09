@@ -529,8 +529,12 @@ const ADVICE_SCHEMA = {
   required: ['summary', 'adjustIntervals', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'fertilizePauseUntil', 'aftercareUntil', 'aftercare', 'watchFor'],
 };
 
+const FEEL_TEXT = { feucht: 'noch feucht', richtig: 'oben trocken', trocken: 'knochentrocken' };
 const EVENT_TEXT = {
-  water: (e) => 'gegossen',
+  water: (e) => (e.estimated
+    ? 'kein echtes Gießen: geschätzter Gießstand beim Kauf'
+    : `gegossen${FEEL_TEXT[e.moisture] ? `, Erde war vorher ${FEEL_TEXT[e.moisture]}` : ''}`),
+  soilcheck: (e) => `Erde geprüft: ${FEEL_TEXT[e.moisture] || 'nachgeschaut'}, nicht gegossen`,
   fertilize: (e) => `gedüngt${e.product ? ` mit ${e.product}` : ''}`,
   repot: (e) => `umgetopft${e.potSize ? `, neuer Topf ${e.potSize}` : ''}${e.potMaterial ? `, Material ${e.potMaterial}` : ''}${e.soil ? `, Erde: ${e.soil}` : ''}`,
   pest: (e) => `Schädlinge behandelt${e.pest ? `: ${e.pest}` : ''}${e.treatment ? `, Behandlung: ${e.treatment}` : ''}`,
@@ -543,6 +547,14 @@ const EVENT_TEXT = {
   check: (e) => `Gesundheitscheck${e.health?.status ? `: ${e.health.status}` : ''}${e.health?.summary ? ` (${e.health.summary})` : ''}`,
 };
 export const describeEvent = (e) => (EVENT_TEXT[e.type] || (() => e.type))(e) + (e.note ? ` (Notiz: ${e.note})` : '');
+
+// Frisch gekauft: Die KI soll Umzugsreaktionen nicht für Pflegefehler halten
+function settleLine(plant, today) {
+  const st = plant?.settle;
+  if (st?.status !== 'active' || !st.start) return '';
+  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(st.start)) / 86400000));
+  return `Die Pflanze ist frisch gekauft (seit dem ${st.start}, also seit ${days} ${days === 1 ? 'Tag' : 'Tagen'} beim Leser) und gewöhnt sich noch ein. Einzelne gelbe oder hängende Blätter können eine normale Reaktion auf den Umzug sein.`;
+}
 
 export async function adviseCare({ plant, species, event, history = [], photoBlob = null }) {
   const today = todayISO();
@@ -559,6 +571,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     `Typische Düngemonate der Art: ${(species?.fertilizeMonths || []).join(', ') || 'unbekannt'}.`,
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
     Climate.promptLine(plant),
+    settleLine(plant, today),
     plant.soil ? `Aktuelle Erde: ${plant.soil}.` : '',
     '',
     `Neuer Eintrag vom ${event.date}: ${describeEvent(event)}.`,
@@ -1085,6 +1098,7 @@ export async function askPlant({ plant, species, history = [], question, photoBl
     `Gießabstände: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
     Climate.promptLine(plant),
+    settleLine(plant, today),
     plant.soil ? `Erde: ${plant.soil}.` : '',
     species?.light ? `Licht laut Profil: ${species.light}.` : '',
     '',

@@ -12,7 +12,7 @@ import * as Weather from './weather.js';
 import * as Settle from './settle.js';
 import { albumTeaserHtml } from './album.js';
 import {
-  app, esc, go, loadAll, topBar, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
+  app, esc, go, loadAll, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
   sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText,
 } from './app.js';
 
@@ -65,7 +65,7 @@ export function isDue(kind, { last, start, date }) {
 const RULES_BAD = [
   ['Viel zu früh gegossen (Gefahr von Staunässe)', '−5'],
   ['Viel zu spät gegossen oder Gießen überfällig (über 3 Tage)', '−10'],
-  ['Gedüngt in der Ruhezeit oder kurz nach dem Umtopfen', '−10'],
+  ['Gedüngt in der Ruhezeit oder kurz nach dem Um- oder Eintopfen', '−10'],
   ['Gesunde Pflanze wird krank: „Braucht Aufmerksamkeit“', '−20'],
   ['Gesunde Pflanze wird krank: „Kritisch“', '−30'],
 ];
@@ -139,7 +139,8 @@ export function plantProgress(plant, species, events, today) {
   let prevWater = null;
   let lastCheckXp = null;
   let lastFertXp = null;
-  let lastRepot = null;
+  // Eingetopft zählt wie Umtopfen: aus der Aussaat übernommene Pflanzen sind gerade frisch eingetopft
+  let lastRepot = plant.fromSowing ? start : null;
   let lastPhotoXp = null;
   let level = 1;
   let debuff = false; // nur nach einer Verschlechterung, die nicht durch Umtopfen oder Umzug erklärt ist
@@ -150,6 +151,7 @@ export function plantProgress(plant, species, events, today) {
   // Frisch gekauft: Verschlechterungen in den ersten Wochen sind normale Umzugsreaktionen
   const settleUntil = Settle.stressUntil(plant);
   if (settleUntil && (!stressUntil || settleUntil > stressUntil)) { stressUntil = settleUntil; stressWhy = 'in der Eingewöhnung'; }
+  if (plant.fromSowing && (!stressUntil || D.addDays(start, 28) > stressUntil)) { stressUntil = D.addDays(start, 28); stressWhy = 'nach dem Eintopfen'; }
   const mult = () => (debuff && status ? HEALTH_MULT[status] : 1);
   const add = (date, xp, text, opts = {}) => {
     total += xp;
@@ -269,7 +271,12 @@ export function plantProgress(plant, species, events, today) {
         break;
       case 'stage':
         if (e.stage === 'bewurzelt') { gain(date, 40, 'Ableger hat Wurzeln'); facts.rooted.push(date); }
-        if (e.stage === 'fertig') gain(date, 20, 'Ableger eingetopft');
+        if (e.stage === 'fertig') {
+          gain(date, 20, 'Ableger eingetopft');
+          // Frisch eingetopft: wie nach dem Umtopfen erst einmal nicht düngen
+          lastRepot = date;
+          if (!stressUntil || D.addDays(date, 28) > stressUntil) { stressUntil = D.addDays(date, 28); stressWhy = 'nach dem Eintopfen'; }
+        }
         break;
       case 'move':
         if (!stressUntil || D.addDays(date, 28) > stressUntil) { stressUntil = D.addDays(date, 28); stressWhy = 'nach Umtopfen oder Umzug'; }
@@ -789,7 +796,7 @@ export async function viewProfile(urls, params = null) {
       ${pr.log.length ? logList(pr.log.filter((l) => !isNoise(l)).slice(0, 15)) : '<p class="muted">Noch keine Punkte. Trag Gießen und Pflege ein, dann geht es los.</p>'}
       <details class="more rules">
         <summary>So sammelst du EP</summary>
-        <p class="muted small">Gute Pflege bringt EP, schlechte kostet welche. Wird eine gesunde Pflanze krank, bekommt sie nur die Hälfte der EP, bei „Kritisch“ nur ein Viertel, bis ein Gesundheitscheck sie wieder als gesund zeigt. Kein Abzug gibt es, wenn eine Pflanze schon krank zu dir kam oder in den 4 Wochen nach dem Umtopfen oder einem Umzug schwächelt. Alle EP der Pflanzen zählen auch für dein Gärtner-Level.</p>
+        <p class="muted small">Gute Pflege bringt EP, schlechte kostet welche. Wird eine gesunde Pflanze krank, bekommt sie nur die Hälfte der EP, bei „Kritisch“ nur ein Viertel, bis ein Gesundheitscheck sie wieder als gesund zeigt. Kein Abzug gibt es, wenn eine Pflanze schon krank zu dir kam oder in den 4 Wochen nach dem Kauf, nach dem Um- oder Eintopfen oder nach einem Umzug schwächelt. Ein geschätzter Gießstand beim Kauf zählt nicht als Gießen. Alle EP der Pflanzen zählen auch für dein Gärtner-Level.</p>
         <p class="muted small">Aufgaben erscheinen nur, wenn sie wirklich anstehen, zum Beispiel ein Fortschrittsfoto einmal im Monat oder Düngen nur in der Düngesaison. Eine Serie zählt Wochen am Stück, in denen keine Pflanze überfällig war.</p>
         <h3>Bringt EP</h3>
         <ul class="rule-list">${RULES_GOOD.map(([t, v]) => `<li><span>${esc(t)}</span><b class="is-plus">${esc(v)}</b></li>`).join('')}</ul>

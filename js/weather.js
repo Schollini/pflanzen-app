@@ -140,4 +140,3 @@ export async function searchPlace(q) {
 export function day(iso) { return days.get(iso) || null; }
 export function norm(iso) { return norms.get(iso) || null; }
 export function hasData() { return days.size > 0; }
-export function lastFetched() { return fetchedAt; }

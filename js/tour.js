@@ -35,7 +35,7 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.camera}</div>`,
       title: 'Pflanze hinzufügen',
-      text: 'Tipp oben rechts auf das Plus und fotografier deine Pflanze. Die KI erkennt die Art und stellt einen Pflegeplan zusammen. Liegt sie falsch, gibst du die Art selbst an.',
+      text: 'Tipp oben rechts auf das Plus und fotografier deine Pflanze. Die KI erkennt die Art und stellt einen Pflegeplan zusammen. Liegt sie falsch, gibst du die Art selbst an. Ist die Pflanze frisch gekauft, wähl beim Gießen „Frisch gekauft“: Dann begleitet dich ein Plan durch die ersten Wochen.',
     },
     {
       art: gaugeArt,
@@ -50,12 +50,12 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.leaf}</div>`,
       title: 'Pflanzenseite',
-      text: 'Unter Pflege, Gesundheit, Verlauf und Fragen findest du alles zu einer Pflanze. Über „Pflege“ trägst du Düngen, Umtopfen und Schädlinge ein, die KI zieht daraus Schlüsse.',
+      text: 'Unter Pflege, Gesundheit, Verlauf und Fragen findest du alles zu einer Pflanze. Über „Pflege“ trägst du Düngen, Umtopfen und Schädlinge ein, die KI zieht daraus Schlüsse. Trag dort auch die Luftfeuchte deines Raums ein und lass dir zeigen, wie du einen Ableger machst.',
     },
     {
       art: `<div class="tour-icon">${icon.calendar}</div>`,
       title: 'Plan und Entdecken',
-      text: 'Unter „Plan“ siehst du, was in den nächsten 14 Tagen ansteht. Unter „Entdecken“ schlägt dir die KI Pflanzen für deine Räume vor, dazu gibt es Wunschliste und Einkaufsliste.',
+      text: 'Unter „Plan“ siehst du, was in den nächsten 14 Tagen ansteht. Unter „Entdecken“ säst du Samen nach einer Anleitung zum Abhaken aus, und die KI schlägt dir Pflanzen für deine Räume vor. Dazu gibt es Wunschliste und Einkaufsliste.',
     },
     {
       art: `<div class="tour-icon">${icon.spark}</div>`,

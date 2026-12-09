@@ -66,6 +66,9 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhen:
 `APP_VERSION` in `js/app.js`, `version.json` und `CACHE` in `sw.js`.
 
+Kommt ein neues Modul unter `js/` dazu, gehört es in die Liste `ASSETS` in `sw.js` (offline verfügbar)
+und als `<link rel="modulepreload">` in `index.html` (wird beim Start gleich mitgeladen).
+
 ## Geplante Phasen
 
 1. Grundversion ✓
@@ -192,3 +195,17 @@ Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhe
 - Schon eingetragene Pflanzen (bis 30 Tage alt) bekommen auf der Pflanzenseite den Knopf „Frisch gekauft? Eingewöhnung starten“.
 - 2.6.1: „Seit … bei dir“ zählt ab dem Eintragen oder dem Kaufdatum, nicht ab dem geschätzten Gießstand.
 - 2.6.2: Zusatzfotos beim Bestimmen (Blatt, Unterseite, Blüte) ersetzen nicht mehr das Hauptfoto. Vorher wurde das letzte Zusatzfoto zum Titelbild.
+
+## Durchsicht (2.6.3)
+
+- Schneller Start bei schlechtem Netz: Antwortet das Netz beim Öffnen nicht innerhalb von 2,5 Sekunden, startet die App aus dem Zwischenspeicher, komplett aus einem Stand. Vorher konnte das bei schwachem Empfang bis zu einer Minute dauern. „Jetzt laden“ beim Update-Hinweis wartet dagegen immer auf das Netz.
+- Alle Module werden beim Start parallel geladen (`modulepreload`), statt Ebene für Ebene.
+- Aufgeräumt: ungenutzte Funktionen und rund 4 KB ungenutztes CSS entfernt.
+- Knopfreihen brechen auf kleinen iPhones und bei großer Schrift um, statt über den Rand zu ragen. Die Sammelkarten im Album werden dann schmaler statt sich zu überlappen.
+- „Im Monat“ und die Saison-Termine folgen jetzt denselben Regeln wie die Aufgaben: keine Düngung kurz nach dem Umtopfen, Eintopfen oder Kauf, kein „Umtopfen prüfen“ für gerade umgetopfte Pflanzen, keine Termine für Ableger im Wasser.
+- Eingetopfte Ableger und aus der Aussaat übernommene Pflanzen gelten 4 Wochen als frisch eingetopft: keine Düngen-Aufgabe, kein EP-Abzug bei schwächelnder Gesundheit.
+- Die KI erfährt bei Fragen und Pflege-Auswertungen, dass eine Pflanze frisch gekauft ist, und sieht geschätzte Gießstände nicht mehr als echtes Gießen. Rückmeldungen zur Erde („noch feucht“, „knochentrocken“) gehen jetzt mit in den Verlauf für die KI.
+- Wunschliste: „Gekauft“ öffnet das Hinzufügen mit „Frisch gekauft“ vorgewählt.
+- Das Feld „Standort“ heißt jetzt „Raum“, denn danach richten sich Raumklima und die Sortierung nach Räumen. Fenster und Abstand haben eigene Felder.
+- Datensicherung: Aussaaten, Wunsch- und Einkaufsliste und Raumklima werden beim Import Eintrag für Eintrag zusammengeführt, statt die vorhandenen zu ersetzen.
+- Die Anleitung beim ersten Start erwähnt jetzt Aussaat, Eingewöhnung, Raumklima und Ableger-Anleitung.

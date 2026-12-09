@@ -342,8 +342,3 @@ export function openSheet(plant, locations = []) {
   });
   sheet.showModal();
 }
-
-// Für Tests und die Einstellungen: alle Räume mit letzter Messung
-export function allRooms() {
-  return Object.values(rooms).map((r) => ({ name: r.name, last: r.readings[r.readings.length - 1] })).filter((r) => r.last);
-}

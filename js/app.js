@@ -9,7 +9,7 @@ import { seasonArt, emptyArt, seasonInfo } from './art.js';
 import { viewRound } from './round.js';
 import * as Cut from './cuttings.js';
 import { askPanelHtml, bindAskPanel } from './ask.js';
-import { viewPhotos, plantPhotos, lastPhotoDate } from './gallery.js';
+import { viewPhotos, plantPhotos } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
 import { startTour, tourDone } from './tour.js';
 import { viewPlan } from './plan.js';
@@ -29,7 +29,7 @@ import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 import * as Settle from './settle.js';
 
-export const APP_VERSION = '2.6.2';
+export const APP_VERSION = '2.6.3';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -452,23 +452,23 @@ async function viewHome(urls) {
     // Fensterbank-Szene: immer nach Räumen, jede Pflanze als Figur
     const rooms = new Map();
     items.forEach((i) => {
-      const key = (i.p.location || '').trim() || 'Ohne Standort';
+      const key = (i.p.location || '').trim() || 'Ohne Raum';
       if (!rooms.has(key)) rooms.set(key, []);
       rooms.get(key).push({ ...i, figure: Progress.figureFor(pr.byPlant.get(i.p.id), i.sp, `Figur von ${i.p.name}`), label: statusText(i.st, i.p) });
     });
     groupsHtml = [...rooms.entries()]
-      .sort(([a], [b]) => (a === 'Ohne Standort') - (b === 'Ohne Standort') || a.localeCompare(b, 'de'))
+      .sort(([a], [b]) => (a === 'Ohne Raum') - (b === 'Ohne Raum') || a.localeCompare(b, 'de'))
       .map(([room, arr]) => sceneSection(room, arr.sort((a, b) => a.p.name.localeCompare(b.p.name, 'de')), today))
       .join('');
   } else if (prefs.group === 'room') {
     const rooms = new Map();
     items.forEach((i) => {
-      const key = (i.p.location || '').trim() || 'Ohne Standort';
+      const key = (i.p.location || '').trim() || 'Ohne Raum';
       if (!rooms.has(key)) rooms.set(key, []);
       rooms.get(key).push(i);
     });
     groupsHtml = [...rooms.entries()]
-      .sort(([a], [b]) => (a === 'Ohne Standort') - (b === 'Ohne Standort') || a.localeCompare(b, 'de'))
+      .sort(([a], [b]) => (a === 'Ohne Raum') - (b === 'Ohne Raum') || a.localeCompare(b, 'de'))
       .map(([room, arr]) => group(room, arr.sort(byDue)))
       .join('');
   } else {
@@ -501,7 +501,7 @@ async function viewHome(urls) {
   const cards = Look.getHomeCards();
   const parts = {
     season: () => seasonCard(today),
-    month: () => monthCard(monthTasks(data.plants, data.speciesById, today, data.eventsByPlant), today),
+    month: () => monthCard(monthTasks(data.plants, data.speciesById, today, pr), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
     settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
     sow: () => sowHtml,
@@ -544,20 +544,21 @@ async function viewHome(urls) {
 }
 
 // Was steht diesen Monat an? Aus den Monatsangaben der Arten.
-function monthTasks(plants, speciesById, today, eventsByPlant = new Map()) {
+function monthTasks(plants, speciesById, today, pr) {
   const month = Number(today.slice(5, 7));
   const has = (arr) => Array.isArray(arr) && arr.includes(month);
-  const rows = { fertilize: [], repot: [], propagate: [], pause: [], photo: [] };
+  const rows = { fertilize: [], repot: [], propagate: [], pause: [] };
   for (const p of plants) {
-    const lp = lastPhotoDate(p, eventsByPlant.get(p.id));
-    const age = D.diffDays(D.toISO(new Date(p.createdAt || Date.now())), today);
-    if ((lp && D.diffDays(lp, today) >= 30) || (!lp && age >= 7)) rows.photo.push(p.name);
     if (Cut.isActiveCutting(p)) continue;
     const sp = speciesById.get(p.speciesId) || {};
-    const paused = p.fertilizePauseUntil && p.fertilizePauseUntil >= today;
-    if (paused) rows.pause.push(p.name);
-    else if (has(sp.fertilizeMonths)) rows.fertilize.push(p.name);
-    if (has(sp.repotMonths)) rows.repot.push(p.name);
+    // Gleiche Regeln wie bei den Aufgaben: keine Düngung kurz nach dem Umtopfen oder in der Eingewöhnung
+    const lastRepot = pr.byPlant.get(p.id)?.last.repot || null;
+    const ownPause = !!p.fertilizePauseUntil && p.fertilizePauseUntil >= today;
+    const paused = ownPause || (lastRepot && D.diffDays(lastRepot, today) < 42) || Settle.fertilizePaused(p, today);
+    if (has(sp.fertilizeMonths)) rows[paused ? 'pause' : 'fertilize'].push(p.name);
+    else if (ownPause) rows.pause.push(p.name);
+    // Wer in den letzten Monaten umgetopft wurde, muss nicht schon wieder
+    if (has(sp.repotMonths) && !(lastRepot && D.diffDays(lastRepot, today) < 180)) rows.repot.push(p.name);
     if (has(sp.propagationMonths)) rows.propagate.push(p.name);
   }
   return rows;
@@ -1232,7 +1233,7 @@ async function viewPlantForm(urls, id, params, path) {
         </select>
         <a href="#" class="text-link" id="new-species">Neue Art anlegen</a>
       </div>
-      <label class="field"><span>Standort <em>optional</em></span><input name="location" value="${esc(v.location)}" list="locations" placeholder="z. B. Wohnzimmer, Fenster Süd" autocomplete="off"></label>
+      <label class="field"><span>Raum <em>optional</em></span><input name="location" value="${esc(v.location)}" list="locations" placeholder="z. B. Wohnzimmer" autocomplete="off"><small>Pflanzen im selben Raum teilen sich das Raumklima. Fenster und Abstand stehen weiter unten.</small></label>
       <datalist id="locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
       <details class="more place-more" ${[...PLACE_KEYS, ...POT_KEYS].some((k) => ctxNow[k]) ? 'open' : ''}>
         <summary>Fenster, Abstand und Topf</summary>
@@ -1242,7 +1243,7 @@ async function viewPlantForm(urls, id, params, path) {
         </fieldset>`).join('')}
       </details>
       <div class="field"><span class="label">Foto <em>optional</em></span>${photoPicker('pphoto', 'Foto hinzufügen')}</div>
-      ${id ? '' : Settle.startFieldHtml(today, v.lastWatered)}
+      ${id ? '' : Settle.startFieldHtml(today, v.lastWatered, params?.get('fresh') === '1')}
       <details class="more" ${v.customSummer || v.customWinter ? 'open' : ''}>
         <summary>Eigene Gießabstände für diese Pflanze</summary>
         <p class="muted small">Nur ausfüllen, wenn diese Pflanze anders gegossen wird als ihre Art, z. B. weil sie an einem wärmeren Platz steht.</p>
@@ -1725,7 +1726,7 @@ async function viewSettings(urls, params) {
           <p class="muted small">Kostenlos. Hinterlege bei Google keine Zahlungsdaten, dann entstehen auch keine Kosten.</p>
         </details>`, 'ai-state')}
       ${row('backup', icon.download, 'Datensicherung', esc(backupShort()), `
-        <p class="muted small">Alle Arten, Pflanzen, Einträge und Fotos in einer Datei, am besten in iCloud Drive über „In Dateien sichern“.</p>
+        <p class="muted small">Alle Arten, Pflanzen, Einträge und Fotos, dazu Aussaaten, Raumklima und deine Listen, in einer Datei. Am besten in iCloud Drive über „In Dateien sichern“. Beim Import bleibt alles erhalten, was schon auf dem Gerät ist.</p>
         <div class="btn-row backup-actions">
           <button type="button" class="btn primary" id="backup-make">${icon.download}<span>Sichern</span></button>
           <button type="button" class="btn primary" id="backup-save" hidden>${icon.download}<span>Speichern</span></button>
@@ -2081,18 +2082,18 @@ const SHOT_SLOTS = [
   ['under', 'Unterseite oder Stiel', 'Blattunterseite, Stiel oder Stamm'],
   ['flower', 'Blüte oder Frucht', 'Nur falls vorhanden'],
 ];
-const SHOT_LABEL = Object.fromEntries(SHOT_SLOTS.map(([k, l]) => [k, l]));
 
 const scanModeSwitch = `<div class="mode-switch" role="group" aria-label="Was möchtest du hinzufügen?"><span aria-current="true">${icon.leaf}<span>Pflanze</span></span><a href="#/sow/new?back=/">${icon.sprout}<span>Samen</span></a></div>`;
 
-async function viewScan() {
+async function viewScan(urls, params = new URLSearchParams()) {
+  const fresh = params.get('fresh') === '1';
   if (!AI.hasKey()) {
     return {
       html: topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Neue Pflanze' }) + scanModeSwitch + `<div class="empty">
         <div class="empty-mark">${icon.scan}</div>
         <p>Für die Erkennung per Foto braucht die App einen kostenlosen KI-Schlüssel von Google. Das Einrichten dauert etwa zwei Minuten.</p>
         <a class="btn primary" href="#/settings">KI einrichten</a>
-        <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
+        <a class="text-link" href="#/plant/new${fresh ? '?fresh=1' : ''}">Ohne KI von Hand anlegen</a>
       </div>`,
       title: 'Neue Pflanze',
     };
@@ -2181,7 +2182,7 @@ async function viewScan() {
           </section>
           <p class="form-error" role="alert">${esc(state.error)}</p>
           <button type="button" class="btn primary block" id="analyze" ${state.blobs ? '' : 'disabled'}>${icon.scan}<span>Pflanze analysieren</span></button>
-          <a class="text-link center" href="#/plant/new">Ohne KI von Hand anlegen</a>`;
+          <a class="text-link center" href="#/plant/new${fresh ? '?fresh=1' : ''}">Ohne KI von Hand anlegen</a>`;
 
         const status = root.querySelector('.photo-status');
         // Nur die beiden Knöpfe fürs Hauptfoto. Die Zusatzfotos (Blatt, Unterseite, Blüte) haben eigene Felder
@@ -2389,9 +2390,9 @@ async function viewScan() {
             </div>` : ''}
 
             <label class="field"><span>Name</span><input name="name" value="${esc(idn.commonName || idn.scientificName)}" autocomplete="off" required></label>
-            <label class="field"><span>Standort <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer, Fenster Süd" autocomplete="off"></label>
+            <label class="field"><span>Raum <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer" autocomplete="off"></label>
             <datalist id="scan-locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
-            ${Settle.startFieldHtml(today)}
+            ${Settle.startFieldHtml(today, '', fresh)}
             <p class="form-error" role="alert"></p>
             <button type="submit" class="btn primary block">Pflanze speichern</button>
             <button type="button" class="btn ghost block" id="new-photo">${icon.camera}<span>Neues Foto</span></button>
@@ -2526,7 +2527,7 @@ function toast(text, action) {
 const routes = [
   [/^\/$/, viewHome, 'home'],
   [/^\/plant\/new$/, (u, p, path) => viewPlantForm(u, null, p, path), null],
-  [/^\/plant\/scan$/, (u) => viewScan(u), null],
+  [/^\/plant\/scan$/, (u, p) => viewScan(u, p), null],
   [/^\/plant\/([^/]+)\/photos$/, (u, id, p) => viewPhotos(u, id, p), null],
   [/^\/plant\/([^/]+)\/ableger$/, (u, id) => viewGuide(u, id), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
@@ -2640,7 +2641,8 @@ function showUpdateBanner(version) {
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg) await reg.update();
     } catch { /* egal, neu laden reicht */ }
-    location.reload();
+    // Mit Kennzeichen neu laden: Der Service Worker wartet dann auf das Netz statt auf den Zwischenspeicher
+    location.replace(`${location.pathname}?update=${Date.now()}${location.hash}`);
   }, { once: true });
 }
 
@@ -2681,6 +2683,8 @@ async function refreshWeather() {
   } catch { /* offline: mit den gespeicherten Werten weiterrechnen */ }
 }
 
+// Kennzeichen vom Update-Neuladen wieder aus der Adresse nehmen
+if (location.search.includes('update=')) history.replaceState(null, '', `${location.pathname}${location.hash}`);
 initKeyboard();
 Climate.init();
 Weather.init().catch(() => {}).then(() => render()).then(() => {

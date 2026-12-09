@@ -99,9 +99,3 @@ export async function viewPhotos(urls, id, params = null) {
     },
   };
 }
-
-// Neuestes Fotodatum einer Pflanze (für die Erinnerung an Fortschrittsfotos)
-export function lastPhotoDate(plant, events) {
-  const list = plantPhotos(plant, events || []);
-  return list.length ? list[list.length - 1].date : null;
-}

@@ -1,5 +1,6 @@
 // Kalender-Erinnerungen als .ics-Datei: ein täglicher Sammeltermin und Saison-Termine.
-import { todayISO, addDays, parseISO, toISO, MONTH_NAMES } from './dates.js';
+import { todayISO, addDays, parseISO, toISO } from './dates.js';
+import { isActiveCutting } from './cuttings.js';
 
 const PREF_KEY = 'pflanzen.reminder';
 const UID_HOST = 'pflanzen-app.schollini.github.io';
@@ -140,6 +141,8 @@ export function seasonEvents(plants, speciesById) {
     byKey.get(key).names.push(name);
   };
   for (const p of plants) {
+    // Ableger im Wasser oder in Anzuchterde bekommen noch keine Saison-Termine, wie im Monatsüberblick
+    if (isActiveCutting(p)) continue;
     const sp = speciesById.get(p.speciesId) || {};
     for (const s of seasonStarts(sp.fertilizeMonths)) add('duengen', s.iso, p.name);
     for (const s of seasonEnds(sp.fertilizeMonths)) add('duengepause', s.iso, p.name);
@@ -166,7 +169,6 @@ export function seasonIcs(items, time = '09:00') {
   return wrap(items.map((e) => event({ uid: `saison-${e.kind}-${e.iso}`, start: e.iso, time, summary: e.summary, description: e.description })));
 }
 
-export const monthName = (iso) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
 
 // ---------- An den Kalender übergeben
 

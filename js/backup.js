@@ -85,6 +85,32 @@ export async function readBackup(file) {
   return data;
 }
 
+// Listen (Aussaaten, Wunsch- und Einkaufsliste) und Raumklima Eintrag für Eintrag zusammenführen,
+// damit eine ältere Sicherung keine neueren Einträge auf diesem Gerät löscht.
+const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+function mergeMeta(rec, cur) {
+  if (!cur) return rec;
+  if (Array.isArray(rec.items) && Array.isArray(cur.items)) {
+    const map = new Map(cur.items.filter((x) => x?.id).map((x) => [x.id, x]));
+    for (const x of rec.items) if (x?.id) map.set(x.id, x);
+    return { ...cur, ...rec, items: [...map.values()] };
+  }
+  if (rec.id === 'climate' && rec.rooms && cur.rooms) {
+    const rooms = { ...cur.rooms };
+    for (const [key, room] of Object.entries(rec.rooms)) {
+      const mine = rooms[key];
+      if (!mine) { rooms[key] = room; continue; }
+      // Pro Tag gilt eine Messung, wie beim Eintragen
+      const map = new Map((mine.readings || []).map((r) => [r.date, r]));
+      for (const r of room.readings || []) map.set(r.date, r);
+      rooms[key] = { ...mine, ...room, readings: [...map.values()].sort(byDate).slice(-60) };
+    }
+    return { ...cur, ...rec, rooms };
+  }
+  if (rec.id === 'weather') return (cur.fetchedAt || 0) >= (rec.fetchedAt || 0) ? cur : rec;
+  return rec;
+}
+
 // Zusammenführen: gleiche Einträge werden überschrieben, alles andere bleibt.
 export async function importBackup(data) {
   const species = Array.isArray(data.species) ? data.species : [];
@@ -103,7 +129,9 @@ export async function importBackup(data) {
   await db.putMany('species', species.filter((x) => x?.id));
   await db.putMany('plants', plants.filter((x) => x?.id));
   await db.putMany('events', events.filter((x) => x?.id && x?.plantId));
-  if (Array.isArray(data.meta)) await db.putMany('meta', data.meta.filter((x) => x?.id));
+  if (Array.isArray(data.meta)) {
+    for (const rec of data.meta.filter((x) => x?.id)) await db.put('meta', mergeMeta(rec, await db.get('meta', rec.id)));
+  }
   // Die Daten sind auf dem Stand dieser Sicherung gesichert: deren Datum als letzte Sicherung merken,
   // damit nach einer Neuinstallation nicht „Noch keine Datensicherung“ erscheint.
   const exported = Date.parse(data.exportedAt || '');
