@@ -17,7 +17,7 @@ import * as Household from './household.js';
 import { scrollLocked } from './keyboard.js';
 
 const DAY = 86400000;
-let frLimit = 5;
+let frLimit = 20;
 
 // ---------- Zeit
 
@@ -220,6 +220,7 @@ const BACK_LABEL = (path, names) => {
   if (path === '/') return 'Pflanzen';
   if (path === '/friends') return 'Freunde';
   if (path === '/friends/u/me') return 'Du';
+  if (path === '/friends/news') return 'Neuigkeiten';
   const m = path.match(/^\/friends\/u\/([^/]+)$/);
   if (m) return names?.(m[1]) || 'Zurück';
   return 'Zurück';
@@ -441,9 +442,10 @@ function sharedSummary(share) {
 export async function viewFriends(urls, params) {
   noteRendered();
   const mode = Social.getMode();
-  const head = `<header class="hero fr-hero"><div><h1 class="display">Freunde</h1><p class="hero-date">${mode === 'off' ? 'Pflanzen teilen und anschauen' : 'Was bei deinen Freunden wächst'}</p></div>
+  const head = `<header class="hero fr-hero"><div><h1 class="display">Freunde</h1>${mode === 'off' ? '<p class="hero-date">Pflanzen teilen und anschauen</p>' : ''}</div>
     <div class="hero-actions">
-      ${mode !== 'off' ? `<button type="button" class="round-btn ghost" id="fr-invite" aria-label="Freunde einladen">${icon.userPlus}</button>` : ''}
+      ${mode !== 'off' ? `<button type="button" class="round-btn ghost" data-accept aria-label="Einladung annehmen">${icon.link}</button>
+        <button type="button" class="round-btn ghost" id="fr-invite" aria-label="Freunde einladen">${icon.userPlus}</button>` : ''}
     </div>
   </header>`;
 
@@ -466,13 +468,12 @@ export async function viewFriends(urls, params) {
   const nameNote = noName ? `<button type="button" class="fr-off fr-noname" id="fr-setname">${icon.user}<span><b>Deine Freunde sehen dich als „Ohne Namen“</b><small>Tipp hier und trag deinen Namen ein, damit sie wissen, wer du bist.</small></span></button>` : '';
   const sharing = Share.sharesAnything(social);
 
-  // 1. Solange nichts geteilt wird: deutlich ganz oben
-  const setupCard = sharing ? '' : `<section class="fr-setup">
+  // 1. Solange nichts geteilt wird: schmaler, aber deutlicher Hinweis ganz oben
+  const setupCard = sharing ? '' : `<a class="fr-setup" href="#/friends/share?enable=1">
       <span class="fr-setup-ic">${icon.lock}</span>
-      <h2 class="fr-setup-t">Deine Freunde sehen noch keine Pflanzen von dir</h2>
-      <p class="fr-setup-p">Leg fest, welche Pflanzen und Infos sie sehen dürfen. Name und Profilbild sehen sie immer.</p>
-      <a class="btn primary block" href="#/friends/share?enable=1">${icon.lock}<span>Teilen einrichten</span></a>
-    </section>`;
+      <span class="fr-setup-t"><b>Du teilst noch keine Pflanzen</b><small>Deine Freunde sehen nur Name und Profilbild.</small></span>
+      <span class="btn primary fr-setup-btn">Einrichten</span>
+    </a>`;
 
   // 2. Freundesliste
   const rows = [];
@@ -484,42 +485,32 @@ export async function viewFriends(urls, params) {
   </div></li>`).join('');
   const listHtml = `<section class="fr-sec">
       <h2 class="sub-title">Deine Freunde <span class="count">${friends.length || ''}</span></h2>
-      ${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : '<p class="muted fr-none">Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p>'}
+      ${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : `<p class="muted fr-none">Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p>
+        <div class="btn-row fr-list-actions">
+          <button type="button" class="btn primary" data-invite>${icon.userPlus}<span>Einladen</span></button>
+          <button type="button" class="btn ghost" data-accept>${icon.link}<span>Annehmen</span></button>
+        </div>`}
     </section>`;
 
-  // 3. Neuigkeiten: nur neue Pflanzen und neue Fotos, dazu Reaktionen darauf
+  // 3. Neuigkeiten: höchstens 3, der Rest auf eigener Seite
   const prevSeen = Social.seenAt();
   const news = newsEntries(items.filter((x) => Social.isNews(x) && x.ts <= Date.now() && Date.now() - x.ts < 14 * DAY), own);
-  const shown = news.slice(0, frLimit);
   const newsHtml = news.length ? `<section class="fr-sec fr-news" id="fr-news">
-      <h2 class="sub-title">Neu bei deinen Freunden</h2>
-      <ul class="fr-feed">${await newsHtmlList(shown, urls, { own, seen: prevSeen })}</ul>
-      ${news.length > shown.length ? '<button type="button" class="btn ghost block fr-more" id="fr-more">Mehr anzeigen</button>' : ''}
+      <div class="sec-head"><h2 class="sub-title">Neu bei deinen Freunden</h2>${news.length > 3 ? '<a class="text-link" href="#/friends/news">Alle</a>' : ''}</div>
+      <ul class="fr-feed">${await newsHtmlList(news.slice(0, 3), urls, { own, seen: prevSeen })}</ul>
     </section>` : '';
 
-  // 4. Was du teilst, immer sichtbar
+  // 4. Was du teilst: eine Zeile, führt zu den Einstellungen
   const exceptions = friends.filter((f) => (social.perFriend[f.id]?.tier || 'default') !== 'default').length;
-  const shareHtml = sharing && own ? `<section class="fr-sec">
-      <h2 class="sub-title">Dein Teilen</h2>
-      <div class="fr-me">
-        <div class="fr-me-head">${await avatar('me', own.profile, urls, 'is-mid')}
-          <div><p class="fr-me-name">${esc(own.profile.name || 'Ohne Namen')}</p><p class="muted small">${esc(plural(own.profile.plantCount, 'Pflanze', 'Pflanzen'))} sichtbar</p></div>
-        </div>
-        <p class="fr-me-what">${icon.eye}<span>${esc(sharedSummary(social.share))}${exceptions ? `. Für ${exceptions} ${exceptions === 1 ? 'Freund' : 'Freunde'} gilt etwas anderes` : ''}</span></p>
-        <div class="btn-row">
-          <a class="btn ghost" href="#/friends/share">${icon.gear}<span>Ändern</span></a>
-          <a class="btn ghost" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>
-        </div>
-      </div>
-    </section>` : '';
+  const shareHtml = sharing ? `<a class="fr-tier-row fr-myshare" href="#/friends/share">
+      <span class="fr-tier-ic">${icon.eye}</span>
+      <span class="fr-tier-t"><b>Du teilst</b><small>${esc(sharedSummary(social.share))}${exceptions ? `. Für ${exceptions} ${exceptions === 1 ? 'Freund' : 'Freunde'} gilt etwas anderes` : ''}</small></span>
+      ${icon.chevron}
+    </a>` : '';
 
   const html = head + nameNote + setupCard
     + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neuigkeiten</span></button>`
-    + listHtml + newsHtml + shareHtml
-    + `<div class="btn-row fr-list-actions">
-        <button type="button" class="btn ghost" data-invite>${icon.userPlus}<span>Einladen</span></button>
-        <button type="button" class="btn ghost" data-accept>${icon.link}<span>Annehmen</span></button>
-      </div>`;
+    + listHtml + newsHtml + shareHtml;
 
   return {
     html,
@@ -528,7 +519,6 @@ export async function viewFriends(urls, params) {
       app.querySelector('#fr-invite')?.addEventListener('click', openInvite);
       app.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', openInvite));
       app.querySelectorAll('[data-accept]').forEach((b) => b.addEventListener('click', () => openAccept()));
-      app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 10; render(); });
       app.querySelector('#fr-newpill').addEventListener('click', async () => {
         await render();
         document.getElementById('fr-news')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -538,6 +528,34 @@ export async function viewFriends(urls, params) {
       app.querySelector('#fr-setname')?.addEventListener('click', async () => {
         if (await ensureName({ force: true })) { sheet.close(); toast('Name gespeichert'); await render(); }
       });
+      Social.markSeen();
+      updateTabDot();
+    },
+  };
+}
+
+// ---------- Alle Neuigkeiten der letzten zwei Wochen
+
+export async function viewNews(urls) {
+  noteRendered();
+  const { items, own } = await Social.feed();
+  const prevSeen = Social.seenAt();
+  const news = newsEntries(items.filter((x) => Social.isNews(x) && x.ts <= Date.now() && Date.now() - x.ts < 14 * DAY), own);
+  const shown = news.slice(0, frLimit);
+  const nav = backTarget('/friends', 'Freunde');
+  const html = topBar({ backTo: nav.to, backLabel: nav.label, title: 'Neuigkeiten' })
+    + (shown.length ? `<ul class="fr-feed fr-news-all">${await newsHtmlList(shown, urls, { own, seen: prevSeen })}</ul>
+      ${news.length > shown.length ? '<button type="button" class="btn ghost block fr-more" id="fr-more">Ältere anzeigen</button>' : ''}`
+      : '<div class="empty compact"><p>In den letzten zwei Wochen gab es nichts Neues.</p></div>')
+    + '<p class="hint-small">Neue Pflanzen und Fotos der letzten zwei Wochen.</p>';
+  return {
+    html,
+    title: 'Neuigkeiten',
+    bind() {
+      bindReactions(app);
+      bindBack(nav);
+      restoreScroll();
+      app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 20; render(); });
       Social.markSeen();
       updateTabDot();
     },

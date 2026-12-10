@@ -83,6 +83,7 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 
 - Keine Reiter mehr. Die Seite „Freunde“ zeigt von oben nach unten: die Karte „Teilen einrichten“ (nur solange du nichts teilst), deine Freundesliste, „Neu bei deinen Freunden“, „Dein Teilen“ und die Knöpfe Einladen und Annehmen. Das Zahnrad oben ist weg, „Dein Teilen“ führt zu den Einstellungen.
 - Neuigkeiten statt Aktivitäten: nur neue Pflanzen und neue Fotos, dazu Reaktionen darauf. Mehrere Fotos einer Person am selben Tag sind ein Eintrag mit kleinen Bildern. Anfangs 5 Einträge, „Mehr anzeigen“ holt weitere. Gießen, Düngen und Stufen erscheinen dort nicht mehr; was ein Freund zuletzt gemacht hat, steht klein in der Freundesliste. Der Punkt am Reiter zählt nur Neuigkeiten.
+- Kürzer (2.11.1): Einladen und Annehmen als runde Knöpfe oben, „Teilen einrichten“ als schmaler Hinweis, höchstens 3 Neuigkeiten mit Herz neben der Uhrzeit und „Alle“ zur Seite `#/friends/news`, „Du teilst“ als eine Zeile zu den Teilen-Einstellungen. Mit ein paar Freunden passt die Seite etwa auf einen Bildschirm.
 - Profil eines Freundes: Der Kasten „Was … von dir sieht“ ist aus der Mitte verschwunden. Ganz unten steht die Zeile „… sieht von dir“ mit einer Kurzfassung; sie öffnet ein Fenster mit den fünf Möglichkeiten und „So sieht … dich“. Unter „Neu“ stehen nur Neuigkeiten.
 
 ## Katalog und Beispielfotos (2.9.13)

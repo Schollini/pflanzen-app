@@ -2952,14 +2952,17 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 
 /* ---------- 2.11: Freunde ohne Reiter */
 .fr-setup {
-  margin: 8px 0 6px; padding: 20px 18px 18px; text-align: center;
-  background: var(--ochre-soft); border: 1px solid color-mix(in srgb, var(--ochre) 30%, transparent); border-radius: 22px;
+  display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; padding: 12px 12px 12px 14px;
+  background: var(--ochre-soft); border: 1px solid color-mix(in srgb, var(--ochre) 30%, transparent); border-radius: 18px;
+  color: var(--ink); text-decoration: none;
 }
-.fr-setup-ic { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--surface); color: var(--ochre); }
-.fr-setup-ic svg { width: 24px; height: 24px; }
-.fr-setup-t { margin: 12px 0 6px; font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
-.fr-setup-p { margin: 0 0 16px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
-.fr-sec { margin-top: 24px; }
+.fr-setup-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--surface); color: var(--ochre); }
+.fr-setup-ic svg { width: 20px; height: 20px; }
+.fr-setup-t { display: grid; gap: 2px; flex: 1; min-width: 0; line-height: 1.3; }
+.fr-setup-t b { font-size: 15px; font-weight: 650; }
+.fr-setup-t small { font-size: 13px; color: var(--ink-2); }
+.fr-setup-btn { flex: none; min-height: 0; padding: 9px 14px; font-size: 14px; }
+.fr-sec { margin-top: 20px; }
 .fr-sec > .sub-title { margin-top: 0; }
 .fr-sec .fr-me { margin-top: 10px; }
 .fr-none { margin: 6px 2px 0; }
@@ -2977,3 +2980,19 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-tier-row > svg { width: 18px; height: 18px; color: var(--ink-2); flex: none; }
 .fr-tier-sheet .fr-tiers { margin-top: 4px; }
 .fr-tier-sheet [data-done] { margin-top: 14px; }
+
+/* 2.11.1: Neuigkeiten kompakt, Zeit und Reaktion in einer Zeile */
+.fr-news .fr-item, .fr-news-all .fr-item { padding-top: 10px; padding-bottom: 10px; }
+.fr-news .fr-body, .fr-news-all .fr-body { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 4px; }
+.fr-news .fr-body > .fr-text, .fr-news-all .fr-body > .fr-text,
+.fr-news .fr-body > .fr-sub, .fr-news-all .fr-body > .fr-sub,
+.fr-news .fr-body > .fr-pstrip, .fr-news-all .fr-body > .fr-pstrip { flex-basis: 100%; }
+.fr-news .fr-body > .fr-react, .fr-news-all .fr-body > .fr-react { margin-top: 0; }
+.fr-news .fr-react .fr-rx, .fr-news .fr-react .fr-rx-add { height: 28px; min-width: 28px; }
+.fr-news .fr-pstrip { order: 3; flex-wrap: nowrap; margin-top: 2px; }
+.fr-news .fr-pthumb { width: 44px; border-radius: 10px; }
+.fr-news .fr-body > .fr-when { order: 1; }
+.fr-news .fr-body > .fr-react { order: 2; }
+.fr-news .sec-head .text-link { font-size: 15px; }
+.fr-myshare { margin-top: 20px; color: inherit; text-decoration: none; }
+.fr-hero .hero-actions { gap: 8px; }
