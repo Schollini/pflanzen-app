@@ -11,6 +11,7 @@ import * as Social from './social.js';
 import { EMOJIS } from './social.js';
 import { cleanCode, prettyCode } from './crypto.js';
 import * as Share from './share.js';
+import * as Progress from './progress.js';
 import * as Focus from './focus.js';
 import * as Household from './household.js';
 import { scrollLocked } from './keyboard.js';
@@ -590,6 +591,8 @@ export async function viewFriends(urls, params) {
   if (['feed', 'list', 'me'].includes(wanted)) frTab = wanted;
   const social = await Share.getSocial();
   const { friends, items, own, ownItems } = await Social.feed();
+  const noName = Social.getMode() !== 'off' && own && !(own.profile?.name || '').trim();
+  const nameNote = noName ? `<button type="button" class="fr-off fr-noname" id="fr-setname">${icon.user}<span><b>Deine Freunde sehen dich als „Ohne Namen“</b><small>Tipp hier und trag deinen Namen ein, damit sie wissen, wer du bist.</small></span></button>` : '';
   const offNote = Share.sharesAnything(social) ? '' : `<a class="fr-off" href="#/friends/share?enable=1">${icon.lock}<span><b>Deine Freunde sehen noch keine Pflanzen von dir</b><small>Sichtbar sind nur dein Name und dein Profilbild. Tipp hier, um deine Pflanzen zu teilen.</small></span></a>`;
   const prevSeen = Social.seenAt();
   const window14 = items.filter((x) => Date.now() - x.ts < 14 * DAY && x.ts <= Date.now());
@@ -637,7 +640,7 @@ export async function viewFriends(urls, params) {
       </section>`;
 
   const html = head
-    + offNote + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neue Aktivität</span></button>
+    + nameNote + offNote + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neue Aktivität</span></button>
     <div class="ptabs fr-tabs" role="tablist">
       ${[['feed', 'Aktivitäten'], ['list', `Freunde${friends.length ? ` (${friends.length})` : ''}`], ['me', 'Du']].map(([k, l]) => `<button type="button" role="tab" class="ptab" data-frtab="${k}" aria-selected="${frTab === k}">${esc(l)}</button>`).join('')}
     </div>`
@@ -662,6 +665,9 @@ export async function viewFriends(urls, params) {
       bindReactions(app);
       bindFeed(app);
       restoreScroll();
+      app.querySelector('#fr-setname')?.addEventListener('click', async () => {
+        if (await ensureName({ force: true })) { sheet.close(); toast('Name gespeichert'); await render(); }
+      });
       if (frTab === 'feed') { Social.markSeen(); updateTabDot(); }
     },
   };
@@ -892,8 +898,21 @@ export async function viewShare(urls, params) {
   const stackHtml = `<span class="sh-stack ${share.enabled ? '' : 'is-off'}">${(stack.length ? stack : [[null, null]]).map(([t]) => `<span>${t ? `<img src="${t}" alt="">` : icon.leaf}</span>`).join('')}</span>`;
   const heroTitle = share.enabled ? `Du teilst ${plural(sharedCount, 'Pflanze', 'Pflanzen')}` : 'Teilen ist aus';
   const heroSub = share.enabled
-    ? (local.length ? `Mit ${plural(local.length, 'Freund', 'Freunden')}, so wie unten eingestellt` : 'Sobald du Freunde hast, sehen sie das hier')
-    : 'Freunde sehen nur deinen Namen und dein Profilbild';
+    ? 'Deine Freunde sehen nur, was unten grün markiert ist. Alles andere bleibt auf deinem iPhone.'
+    : 'Deine Freunde sehen nur deinen Namen und dein Profilbild. Schalte ein, um ihnen Pflanzen zu zeigen.';
+  let guideDone = false;
+  try { guideDone = localStorage.getItem('pflanzen.shareGuide') === '1'; } catch { /* dann zeigen */ }
+  // Beim ersten Mal: in drei Schritten, was Teilen bewirkt
+  const guide = `<section class="sh-guide" id="sh-guide" ${guideDone ? 'hidden' : ''}>
+      <h2 class="sh-guide-title">So funktioniert Teilen</h2>
+      <ol class="sh-steps">
+        <li><span class="sh-step-n">1</span><span><b>Einschalten</b>Der Schalter oben entscheidet, ob deine Freunde überhaupt Pflanzen von dir sehen. Ist er aus, sehen sie nur deinen Namen und dein Profilbild.</span></li>
+        <li><span class="sh-step-n">2</span><span><b>Auswählen</b>Alles Grüne ist sichtbar: die Kacheln für Fotos, Pflege und mehr und die Pflanzen mit Häkchen. Antippen schaltet um.</span></li>
+        <li><span class="sh-step-n">3</span><span><b>Für einzelne Freunde anpassen</b>Auf der Seite eines Freundes legst du fest, ob er mehr oder weniger sieht als die anderen.</span></li>
+      </ol>
+      <p class="sh-guide-note">${icon.lock}<span>Notizen, dein KI-Schlüssel, Ort und Wetter verlassen dein iPhone nie. Alles Geteilte ist verschlüsselt, nur deine Freunde können es lesen.</span></p>
+      <button type="button" class="btn primary block" id="sh-guide-ok">Verstanden</button>
+    </section>`;
 
   const html = topBar({ backTo: '/friends', backLabel: 'Freunde', title: 'Teilen' })
     + `<section class="sh-hero ${share.enabled ? 'is-on' : ''}">
@@ -903,8 +922,12 @@ export async function viewShare(urls, params) {
       </div>
       <div class="sh-hero-text"><p class="sh-hero-title">${esc(heroTitle)}</p><p class="sh-hero-sub">${esc(heroSub)}</p></div>
       ${share.enabled && mode !== 'server' ? `<p class="muted small sh-note">${icon.lock}<span>Noch ist kein Server eingerichtet. Darum verlässt gerade nichts dein iPhone.</span></p>` : ''}
-      <a class="btn ghost block sh-preview" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>
+      <div class="sh-hero-links">
+        <a class="btn ghost sh-preview" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>
+        <button type="button" class="btn ghost sh-help" id="sh-help" ${guideDone ? '' : 'hidden'}>So funktioniert's</button>
+      </div>
     </section>
+    ${guide}
 
     ${share.enabled ? `<h2 class="sub-title">Was Freunde sehen</h2>
     <p class="sh-lead">Das gilt für alle Freunde. Für einzelne stellst du es auf ihrer Seite anders ein.</p>
@@ -963,6 +986,17 @@ export async function viewShare(urls, params) {
     title: 'Teilen',
     bind() {
       if (openServer) setTimeout(() => app.querySelector('#server')?.scrollIntoView({ block: 'start' }), 50);
+      app.querySelector('#sh-guide-ok')?.addEventListener('click', () => {
+        try { localStorage.setItem('pflanzen.shareGuide', '1'); } catch { /* egal */ }
+        app.querySelector('#sh-guide').hidden = true;
+        app.querySelector('#sh-help').hidden = false;
+      });
+      app.querySelector('#sh-help')?.addEventListener('click', () => {
+        const g = app.querySelector('#sh-guide');
+        g.hidden = false;
+        app.querySelector('#sh-help').hidden = true;
+        g.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
       const set = async (patch) => { const y = window.scrollY; await Share.saveSocial({ share: patch }); await render(); window.scrollTo(0, y); };
       if (params?.get('enable') === '1' && !share.enabled) setTimeout(() => openEnableSheet(plants.length), 150);
       app.querySelector('#sh-enabled').addEventListener('change', async (e) => {
@@ -1040,7 +1074,44 @@ async function qrSvg(text) {
   return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="QR-Code mit dem Einladungslink" shape-rendering="crispEdges"><rect width="${n + 8}" height="${n + 8}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 
+// Ohne Namen wissen Freunde nicht, wer du bist: vor dem Verbinden einmal fragen.
+// Liefert true, sobald ein Name da ist; false, wenn abgebrochen.
+export async function ensureName({ force = false } = {}) {
+  const cur = await Share.profileName();
+  if (cur && !force) return true;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    sheet.innerHTML = `<form class="sheet-form name-form" novalidate>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <span class="name-mark" aria-hidden="true">${icon.user}</span>
+      <h2 class="sheet-title" tabindex="-1">Wie heißt du?</h2>
+      <p class="muted">Deine Freunde sehen diesen Namen, damit sie wissen, wer du bist. Ändern kannst du ihn jederzeit im Profil.</p>
+      <label class="field"><span>Dein Name</span><input name="name" maxlength="30" autocomplete="given-name" autocapitalize="words" placeholder="z. B. Alex" value="${esc(cur)}"></label>
+      <p class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
+        <button type="submit" class="btn primary">Weiter</button>
+      </div>
+    </form>`;
+    const form = sheet.querySelector('form');
+    form.querySelector('[data-cancel]').addEventListener('click', () => { finish(false); sheet.close(); });
+    sheet.addEventListener('close', () => finish(false), { once: true });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = form.name.value.trim().slice(0, 30);
+      if (!name) { form.querySelector('.form-error').textContent = 'Trag bitte einen Namen ein, zum Beispiel deinen Vornamen.'; form.name.focus(); return; }
+      const p = await Progress.getProfile();
+      await db.put('meta', { ...p, id: 'profile', name });
+      finish(true);
+    });
+    if (!sheet.open) sheet.showModal();
+    setTimeout(() => form.name.focus(), 80);
+  });
+}
+
 export async function openInvite() {
+  if (!(await ensureName())) return;
   sheet.innerHTML = `<div class="sheet-form inv-form">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>Freunde einladen</h2>
@@ -1192,7 +1263,9 @@ async function confirmInvite(code) {
   sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
   sheet.querySelector('[data-close]')?.addEventListener('click', () => sheet.close());
   sheet.querySelector('#acc-yes')?.addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    if (!(await Share.profileName()) && !(await ensureName())) return;
     try {
       const r = await Social.acceptInvite(code);
       sheet.close();
@@ -1201,8 +1274,9 @@ async function confirmInvite(code) {
       frTab = 'list';
       go(`/friends/u/${r.friendId}`);
     } catch (ex) {
-      sheet.querySelector('#acc-err').textContent = ex.message;
-      e.currentTarget.disabled = false;
+      const err = sheet.querySelector('#acc-err');
+      if (err) err.textContent = ex.message; else toast(ex.message);
+      btn.disabled = false;
     }
   });
 }

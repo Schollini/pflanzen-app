@@ -2726,7 +2726,9 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .sh-hero-title { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.2; }
 .sh-hero-sub { margin: 3px 0 0; font-size: 14px; color: var(--ink-2); line-height: 1.35; }
 .sh-hero .sh-note { margin: 0; }
-.sh-hero .sh-preview { margin: 0; }
+.sh-hero-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-hero-links .btn { flex: 1 1 auto; margin: 0; }
+.sh-hero-links .btn[hidden] { display: none; }
 .sh-stack { display: flex; }
 .sh-stack > span { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; border: 2.5px solid var(--surface); background: var(--moss-soft); color: var(--moss); display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .sh-stack > span + span { margin-left: -16px; }
@@ -2812,3 +2814,23 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
   .sh-tile { padding: 11px 12px; }
   .sh-tile-k { font-size: 14px; }
 }
+
+/* „So funktioniert Teilen“ (2.9.12) */
+.sh-guide { margin-top: 14px; padding: 16px; border-radius: 20px; background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--moss) 40%, var(--line)); display: grid; gap: 14px; }
+.sh-guide[hidden] { display: none; }
+.sh-guide-title { margin: 0; font-size: 18px; }
+.sh-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.sh-steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; }
+.sh-steps li > span:last-child { display: grid; gap: 3px; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
+.sh-steps b { color: var(--ink); font-size: 15.5px; }
+.sh-step-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--moss-fill); color: #fff; font-weight: 700; font-size: 15px; }
+.sh-guide-note { margin: 0; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); padding: 10px 12px; border-radius: 14px; background: var(--moss-soft); }
+.sh-guide-note svg { width: 16px; height: 16px; margin-top: 2px; color: var(--moss); }
+/* Name fehlt */
+.fr-noname { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.name-form { justify-items: stretch; }
+.name-mark { justify-self: center; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--moss-soft); color: var(--moss); }
+.name-mark svg { width: 26px; height: 26px; }
+.name-form .sheet-title { text-align: center; }
+.name-form > .muted { text-align: center; margin-top: -8px; }
+.name-form .form-error:empty { display: none; }
