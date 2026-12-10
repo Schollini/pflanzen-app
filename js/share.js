@@ -2,6 +2,7 @@
 // Ein Server bekommt nur diesen Stand (JSON plus die freigegebenen Fotos), nie die ganze Datenbank.
 // Notizen, KI-Antworten, Haushalt, Raumklima, Wetter, Ort und der KI-Schlüssel kommen hier gar nicht erst vor.
 import { db, uid } from './db.js';
+import * as Focus from './focus.js';
 import * as D from './dates.js';
 import { loadAll, coverPhotoId, plantStatus, shortText } from './app.js';
 import * as Progress from './progress.js';
@@ -163,6 +164,7 @@ const CARE_TYPES = ['water', 'fertilize', 'repot'];
 
 // Liefert null, solange Teilen aus ist: dann geht nichts raus.
 export async function buildSnapshot({ force = false } = {}) {
+  await Focus.ready();
   const s = await getSocial();
   if (!s.share.enabled && !force) return null;
   const share = s.share;
@@ -211,6 +213,7 @@ export async function buildSnapshot({ force = false } = {}) {
       room: share.rooms ? (p.location || '').trim() : '',
       cover: ph.cover,
       photos: ph.photos.map((x) => ({ ref: x.id, date: x.date, label: x.label || '' })),
+      focus: Object.fromEntries([ph.cover, ...ph.photos.map((x) => x.id)].filter((x) => x && Focus.get(x)).map((x) => [x, Focus.get(x)])),
       care,
       status,
       archived: p.archived ? { date: p.archived.date, reason: p.archived.reason } : null,

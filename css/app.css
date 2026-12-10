@@ -2461,7 +2461,7 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-sub a { color: inherit; }
 .fr-when { font-size: 12.5px; color: var(--ink-2); }
 .fr-emoji { font-size: 17px; line-height: 1; }
-.fr-media { display: block; margin-top: 6px; width: min(100%, 210px); aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: var(--moss-soft); }
+.fr-media { display: block; margin-top: 6px; width: min(56%, 176px); aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: var(--moss-soft); }
 .fr-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fr-thumb { width: 46px; height: 46px; border-radius: 12px; overflow: hidden; background: var(--moss-soft); display: grid; place-items: center; flex: none; }
 .fr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2547,6 +2547,9 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 /* Pflanze eines Freundes */
 .fp-hero { margin: 4px 0 0; aspect-ratio: 4 / 3; border-radius: 22px; overflow: hidden; background: var(--moss-soft); display: grid; }
 .fp-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Pflanzenseite: das ganze Foto, nichts abgeschnitten */
+.fp-hero:has(> img) { aspect-ratio: auto; }
+.fp-hero > img { height: auto; max-height: 72vh; object-fit: contain; }
 .fp-hero .fr-fig { padding: 14%; }
 .fp-head { margin-top: 14px; }
 .fp-owner { margin: 6px 0 0; font-size: 14px; color: var(--ink-2); }

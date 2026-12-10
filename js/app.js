@@ -29,11 +29,12 @@ import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 import * as Settle from './settle.js';
 import * as Household from './household.js';
+import * as Focus from './focus.js';
 import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.9.4';
+export const APP_VERSION = '2.9.5';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -382,7 +383,7 @@ function tileStatus(st, p) {
 }
 
 async function viewHome(urls) {
-  const data = await loadAll();
+  const [data] = await Promise.all([loadAll(), Focus.ready()]);
   const today = D.todayISO();
   const winter = D.isWinter(today);
 
@@ -416,8 +417,9 @@ async function viewHome(urls) {
     const sp = data.speciesById.get(p.speciesId);
     const evs = data.eventsByPlant.get(p.id) || [];
     const st = plantStatus(p, sp, evs, today);
-    const img = await photoUrl(coverPhotoId(p, evs), 'thumb', urls);
-    return { p, sp, st, img };
+    const cid = coverPhotoId(p, evs);
+    const img = await photoUrl(cid, 'thumb', urls);
+    return { p, sp, st, img, pos: Focus.style(cid) };
   }));
 
   const prefs = homePrefs();
@@ -427,9 +429,9 @@ async function viewHome(urls) {
   const byDue = (a, b) => a.st.daysLeft - b.st.daysLeft || a.p.name.localeCompare(b.p.name, 'de');
   [due, soon, later].forEach((g) => g.sort(byDue));
 
-  const row = ({ p, sp, st, img }) => `<li class="row is-${st.state}">
+  const row = ({ p, sp, st, img, pos }) => `<li class="row is-${st.state}">
     <a class="row-link" href="#/plant/${esc(p.id)}">
-      <span class="thumb">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
+      <span class="thumb">${img ? `<img src="${img}" alt=""${pos}>` : `<span class="thumb-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
       <span class="row-text">
         <span class="row-name">${esc(p.name)}</span>
         <span class="row-meta">${esc(rowMeta(p, sp, prefs.group))}</span>
@@ -441,9 +443,9 @@ async function viewHome(urls) {
     </button>
   </li>`;
 
-  const tile = ({ p, sp, st, img }) => `<li class="tile is-${st.state}">
+  const tile = ({ p, sp, st, img, pos }) => `<li class="tile is-${st.state}">
     <a class="tile-link" href="#/plant/${esc(p.id)}">
-      <span class="tile-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
+      <span class="tile-img">${img ? `<img src="${img}" alt=""${pos}>` : `<span class="thumb-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
       <span class="tile-name">${esc(p.name)}</span>
       <span class="tile-due">${esc(tileStatus(st, p))}</span>
     </a>
@@ -641,6 +643,7 @@ async function quickWater(plantId, btn) {
 let plantTab = 'care';
 
 async function viewPlant(urls, id) {
+  await Focus.ready();
   const plant = await db.get('plants', id);
   if (!plant) return { redirect: '/' };
   Climate.sync(await cachedAll('meta'));
@@ -744,7 +747,7 @@ async function viewPlant(urls, id) {
       </div>`;
   const headHtml = full
     ? `<div class="hero-photo" id="hero">
-        <button type="button" class="hero-img" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${full}" alt=""></button>
+        <button type="button" class="hero-img" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${full}" alt=""${Focus.style(coverId)}></button>
         <div class="hero-bar">
           <a class="pill-btn" href="#/">${icon.back}<span>Pflanzen</span></a>
           <a class="pill-btn" href="#/plant/${esc(id)}/edit">Bearbeiten</a>
@@ -2841,6 +2844,7 @@ Climate.init();
 Friends.installLive();
 // Freunde im Hintergrund verbinden, ohne den Start aufzuhalten
 Social.init().catch((ex) => console.error(ex));
+Focus.install();
 Weather.init().catch(() => {}).then(() => render()).then(() => {
   if (!tourDone()) setTimeout(startTour, 500);
   refreshWeather();

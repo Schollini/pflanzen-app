@@ -11,6 +11,7 @@ import * as Social from './social.js';
 import { EMOJIS } from './social.js';
 import { cleanCode, prettyCode } from './crypto.js';
 import * as Share from './share.js';
+import * as Focus from './focus.js';
 import * as Household from './household.js';
 import { scrollLocked } from './keyboard.js';
 
@@ -82,10 +83,11 @@ async function pic(owner, ref, urls, plant = null, kind = 'thumb') {
     return figHtml(Number(lv) || 1, k || 'oval', seed || 'x', Number(tone) || 0);
   }
   const src = await photoSrc(owner, ref, urls, kind);
-  if (src) return `<img src="${src}" alt="" loading="lazy">`;
+  const pos = owner === 'me' ? Focus.css(Focus.get(ref)) : Focus.css(plant?.focus?.[ref]);
+  if (src) return `<img src="${src}" alt="" loading="lazy"${pos ? ` style="${pos}"` : ''}>`;
   const fig = figHtml(plant?.level || 1, plant?.kind || 'oval', plant?.id || 'x', 0);
   // Foto eines Freundes lädt noch: Figur zeigen, später austauschen (Social.onPhoto)
-  return ref && owner !== 'me' ? `<span class="fr-wait" data-frp="${esc(owner)}|${esc(ref)}">${fig}</span>` : fig;
+  return ref && owner !== 'me' ? `<span class="fr-wait" data-frp="${esc(owner)}|${esc(ref)}" data-pos="${esc(pos)}">${fig}</span>` : fig;
 }
 
 async function avatar(owner, profile, urls, size = '') {
@@ -1060,7 +1062,7 @@ export function installLive() {
   // Nachgeladene Fotos an Ort und Stelle einsetzen, ohne die Seite neu zu zeichnen
   Social.onPhoto((owner, ref, url) => {
     const key = `${owner}|${ref}`;
-    document.querySelectorAll('[data-frp]').forEach((el) => { if (el.dataset.frp === key) el.outerHTML = `<img src="${url}" alt="">`; });
+    document.querySelectorAll('[data-frp]').forEach((el) => { if (el.dataset.frp === key) el.outerHTML = `<img src="${url}" alt=""${el.dataset.pos ? ` style="${el.dataset.pos}"` : ''}>`; });
     document.querySelectorAll('[data-frp-av]').forEach((el) => {
       if (el.dataset.frpAv !== key) return;
       el.classList.remove('is-empty');
