@@ -16,6 +16,7 @@ export const DEFAULT_SHARE = {
   enabled: false, // Teilen ist aus, bis du es einschaltest
   autoShare: true, // neue Pflanzen automatisch teilen
   photos: 'all', // 'all' | 'cover' | 'marked' | 'none'
+  names: false, // eigene Pflanzennamen; sonst sehen Freunde Art und lateinischen Namen
   care: true, // Pflege-Verlauf: gegossen, gedüngt, umgetopft
   status: false, // Pflegezustand: ob gerade etwas überfällig ist
   rooms: false, // Raumnamen
@@ -196,7 +197,7 @@ export async function buildSnapshot({ force = false } = {}) {
     }
     plants.push({
       id: p.id,
-      name: p.name,
+      name: share.names ? (p.name || '').trim() : '',
       species: sp ? {
         name: sp.name || '',
         sci: sp.scientificName || '',

@@ -2532,6 +2532,7 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-tile-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fr-tile-name { font-weight: 650; font-size: 14px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-tile-sp { font-size: 12px; color: var(--ink-2); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-tile-sp.is-sci { font-style: italic; }
 .fr-tile.is-archived .fr-tile-img { opacity: .55; }
 .fr-st { position: absolute; top: 7px; right: 7px; width: 12px; height: 12px; border-radius: 50%; background: #3FB66B; box-shadow: 0 0 0 2px var(--surface); }
 .fr-st.is-soon { background: var(--water); }

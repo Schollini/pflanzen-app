@@ -99,6 +99,9 @@ async function avatar(owner, profile, urls, size = '') {
 }
 
 const nameOf = (f) => (f?.profile?.name || '').trim() || 'Ohne Namen';
+// Name einer geteilten Pflanze: den eigenen Namen nur, wenn der Besitzer ihn teilt, sonst die Art
+const ownName = (p) => (p?.name || '').trim();
+const plantTitle = (p) => ownName(p) || p?.species?.name || p?.species?.sci || 'Pflanze';
 // „Lenas“, aber „Jonas’“
 const genitive = (name) => (/[sßxz]$/i.test(name) ? `${name}’` : `${name}s`);
 
@@ -118,7 +121,7 @@ function itemSentence(it, owner, own) {
   const whose = `<a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(genitive(nameOf(f)))}</a>`;
   const has = isMe ? 'hast' : 'hat';
   const plants = plantNames(f, it.plantIds || []);
-  const link = (p) => `<a class="fr-what" href="#/friends/u/${esc(owner)}/${esc(p.id)}">${esc(p.name)}</a>`;
+  const link = (p) => `<a class="fr-what" href="#/friends/u/${esc(owner)}/${esc(p.id)}">${esc(plantTitle(p))}</a>`;
   const one = plants[0] ? link(plants[0]) : 'eine Pflanze';
   const many = plants.length > 1;
   const verb = { water: 'gegossen', fertilize: 'gedüngt', repot: 'umgetopft' }[it.type];
@@ -134,7 +137,7 @@ function itemSentence(it, owner, own) {
 // Kurzer Titel eines Eintrags, z. B. für „reagiert auf …“. snap: der Stand, zu dem der Eintrag gehört
 function shortTitle(a, snap) {
   const p = (snap?.plants || []).find((x) => x.id === a.plantId);
-  const n = p?.name || 'Pflanze';
+  const n = plantTitle(p);
   return {
     water: `${n} gegossen`, fertilize: `${n} gedüngt`, repot: `${n} umgetopft`, photo: `Foto von ${n}`, plant: `Neue Pflanze ${n}`,
     level: `Stufe ${a.level}`, cutting: `Ableger ${n}`, germ: `${a.name || 'Aussaat'} gekeimt`,
@@ -170,12 +173,12 @@ async function itemHtml(it, urls, { own, seen = Infinity, fmt = 'ago', showAvata
   const single = plants.length === 1 ? plants[0] : null;
   let media = '';
   if ((it.type === 'photo' || it.type === 'plant') && single && !compact) {
-    media = `<a class="fr-media" href="#/friends/u/${esc(owner)}/${esc(single.id)}" aria-label="${esc(single.name)} ansehen">${await pic(owner, it.photo || single.cover, urls, single)}</a>`;
+    media = `<a class="fr-media" href="#/friends/u/${esc(owner)}/${esc(single.id)}" aria-label="${esc(plantTitle(single))} ansehen">${await pic(owner, it.photo || single.cover, urls, single)}</a>`;
   }
   const thumb = !media && single ? `<a class="fr-thumb" href="#/friends/u/${esc(owner)}/${esc(single.id)}" aria-hidden="true" tabindex="-1">${await pic(owner, (compact && it.photo) || single.cover, urls, single)}</a>`
     : !media && it.type === 'level' ? `<span class="fr-thumb is-icon">${icon.spark}</span>`
       : !media && it.type === 'germ' ? `<span class="fr-thumb is-icon">${icon.sprout}</span>` : '';
-  const sub = plants.length > 1 ? `<p class="fr-sub">${plants.map((p) => `<a href="#/friends/u/${esc(owner)}/${esc(p.id)}">${esc(p.name)}</a>`).join(', ')}</p>` : '';
+  const sub = plants.length > 1 ? `<p class="fr-sub">${plants.map((p) => `<a href="#/friends/u/${esc(owner)}/${esc(p.id)}">${esc(plantTitle(p))}</a>`).join(', ')}</p>` : '';
   return `<li class="fr-item is-${esc(it.type)} ${it.ts > seen ? 'is-new' : ''}">
     ${showAvatar ? `<a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, it.friend.profile, urls)}<span class="fr-type">${TYPE_ICON[it.type] || icon.leaf}</span></a>` : `<span class="fr-av is-type">${TYPE_ICON[it.type] || icon.leaf}</span>`}
     <div class="fr-body">
@@ -416,13 +419,15 @@ export async function viewFriend(urls, fid) {
   }
   const owner = isMe ? 'me' : f.id;
   const p = f.profile;
-  const plants = [...(f.plants || [])].sort((a, b) => !!a.archived - !!b.archived || a.name.localeCompare(b.name, 'de'));
+  const plants = [...(f.plants || [])].sort((a, b) => !!a.archived - !!b.archived || plantTitle(a).localeCompare(plantTitle(b), 'de'));
   const tiles = [];
   for (const pl of plants) {
     tiles.push(`<li><a class="fr-tile ${pl.archived ? 'is-archived' : ''}" href="#/friends/u/${esc(owner)}/${esc(pl.id)}">
       <span class="fr-tile-img">${await pic(owner, pl.cover, urls, pl)}${pl.status ? `<span class="fr-st is-${esc(pl.status.state)}" aria-hidden="true"></span>` : ''}</span>
-      <span class="fr-tile-name">${esc(pl.name)}</span>
-      <span class="fr-tile-sp">${esc(pl.archived ? 'Im Archiv' : [pl.species?.name, pl.room].filter(Boolean).join(', '))}</span>
+      <span class="fr-tile-name">${esc(plantTitle(pl))}</span>
+      ${pl.archived ? '<span class="fr-tile-sp">Im Archiv</span>'
+    : ownName(pl) ? `<span class="fr-tile-sp">${esc([pl.species?.name, pl.room].filter(Boolean).join(', '))}</span>`
+      : `${pl.species?.sci ? `<span class="fr-tile-sp is-sci">${esc(pl.species.sci)}</span>` : ''}${pl.room ? `<span class="fr-tile-sp">${esc(pl.room)}</span>` : ''}`}
     </a></li>`);
   }
   const mine = isMe ? ownItems || [] : items.filter((x) => x.kind === 'activity' && x.owner === f.id);
@@ -513,13 +518,14 @@ export async function viewFriendPlant(urls, fid, pid) {
   const html = topBar({ backTo: `/friends/u/${owner}`, backLabel: isMe ? 'Du' : nameOf(f), title: '' })
     + `<div class="fp-hero">${hero}</div>
     <header class="fp-head">
-      <h1 class="p-name">${esc(pl.name)}</h1>
-      <p class="p-meta">${esc([sp.name, pl.room].filter(Boolean).join(', '))}</p>
+      <h1 class="p-name">${esc(plantTitle(pl))}</h1>
+      ${ownName(pl) && sp.name ? `<p class="p-meta">${esc(sp.name)}</p>` : ''}
       ${sp.sci ? `<p class="sci">${esc(sp.sci)}</p>` : ''}
+      ${pl.room ? `<p class="p-meta">${esc(pl.room)}</p>` : ''}
       <p class="fp-owner">${isMe ? 'Bei dir' : `Bei ${esc(nameOf(f))}`} ${esc(sinceText(pl.since || today))}, Stufe ${esc(pl.level || 1)}</p>
     </header>
     ${chips.length ? `<div class="chips">${chips.map(([c, t]) => `<span class="chip-info ${c}">${esc(t)}</span>`).join('')}</div>` : ''}
-    ${!isMe && hit.length && sp.toxShort ? `<p class="tox-warn" role="note">${icon.alert}<span>${esc(Household.warning(sp.tox, sp.toxShort, pl.name))}</span></p>` : ''}
+    ${!isMe && hit.length && sp.toxShort ? `<p class="tox-warn" role="note">${icon.alert}<span>${esc(Household.warning(sp.tox, sp.toxShort, plantTitle(pl)))}</span></p>` : ''}
     ${isMe ? '' : wishState === 'owned' ? `<p class="fp-wish muted">${icon.check}<span>Die Art hast du auch.</span></p>`
       : wishState === 'wish' ? `<p class="fp-wish muted">${icon.check}<span>Steht auf deiner Wunschliste.</span> <a class="text-link" href="#/discover">Ansehen</a></p>`
         : `<button type="button" class="btn ghost block fp-want" id="fp-want">${icon.plus}<span>Will ich auch</span></button>`}
@@ -528,14 +534,14 @@ export async function viewFriendPlant(urls, fid, pid) {
 
   return {
     html,
-    title: pl.name,
+    title: plantTitle(pl),
     bind() {
       app.querySelector('#fp-want')?.addEventListener('click', async (e) => {
         e.currentTarget.disabled = true;
         const wish = (await db.get('meta', 'wishlist'))?.items || [];
         const why = [`Gesehen bei ${nameOf(f)}`, sp.toxShort].filter(Boolean).join('. ');
-        await db.put('meta', { id: 'wishlist', items: [...wish, { id: uid(), name: sp.name || pl.name, scientificName: sp.sci || '', why, addedAt: today }] });
-        toast(`${sp.name || pl.name} steht auf deiner Wunschliste`, { label: 'Ansehen', run: () => go('/discover') });
+        await db.put('meta', { id: 'wishlist', items: [...wish, { id: uid(), name: sp.name || plantTitle(pl), scientificName: sp.sci || '', why, addedAt: today }] });
+        toast(`${sp.name || plantTitle(pl)} steht auf deiner Wunschliste`, { label: 'Ansehen', run: () => go('/discover') });
         render();
       });
       app.querySelectorAll('[data-ph]').forEach((b) => b.addEventListener('click', async () => {
@@ -573,6 +579,7 @@ export async function viewShare(urls, params) {
       <div class="look-line col"><span class="look-k">Fotos<small>${share.photos === 'marked' ? 'In der Fotogalerie einer Pflanze wählst du aus, welche Fotos sichtbar sind.' : share.photos === 'none' ? 'Freunde sehen statt Fotos die Pflanzenfigur.' : share.photos === 'cover' ? 'Pro Pflanze nur das Titelbild.' : 'Alle Fotos deiner geteilten Pflanzen.'}</small></span>
         <div class="mini-seg sh-seg" role="group" aria-label="Fotos">${[['all', 'Alle'], ['cover', 'Titelbild'], ['marked', 'Auswahl'], ['none', 'Keine']].map(([k, l]) => `<button type="button" data-photos="${k}" aria-pressed="${share.photos === k}">${esc(l)}</button>`).join('')}</div>
       </div>
+      ${line('sh-names', 'Eigene Pflanzennamen', 'Zum Beispiel „Omas Monstera“. Aus: Freunde sehen die Art und den lateinischen Namen', share.names)}
       ${line('sh-care', 'Pflege-Verlauf', 'Gegossen, gedüngt, umgetopft, mit Datum', share.care)}
       ${line('sh-status', 'Pflegezustand', 'Ob eine Pflanze gerade Durst hat', share.status)}
       ${line('sh-rooms', 'Raumnamen', 'Zum Beispiel „Wohnzimmer“', share.rooms)}
@@ -625,7 +632,7 @@ export async function viewShare(urls, params) {
         openEnableSheet(plants.length);
       });
       app.querySelectorAll('[data-photos]').forEach((b) => b.addEventListener('click', () => set({ photos: b.dataset.photos })));
-      [['sh-care', 'care'], ['sh-status', 'status'], ['sh-rooms', 'rooms'], ['sh-archive', 'archive'], ['sh-auto', 'autoShare']].forEach(([id, k]) => {
+      [['sh-names', 'names'], ['sh-care', 'care'], ['sh-status', 'status'], ['sh-rooms', 'rooms'], ['sh-archive', 'archive'], ['sh-auto', 'autoShare']].forEach(([id, k]) => {
         app.querySelector(`#${id}`)?.addEventListener('change', (e) => set({ [k]: e.target.checked }));
       });
       const bio = app.querySelector('#sh-bio');
