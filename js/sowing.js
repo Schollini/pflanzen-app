@@ -246,7 +246,7 @@ export async function homeCard(sowings, today, urls) {
   if (!active.length) return '';
   startTicker();
   return `<section class="block-sec sow-home">
-    <div class="sec-head"><h2 class="sec-title">${icon.sprout}<span>Aussaat</span></h2><a class="text-link" href="#/discover">Alle</a></div>
+    <div class="sec-head"><h2 class="sec-title">${icon.sprout}<span>Aussaat</span></h2><a class="text-link" href="#/discover?tab=sow">Alle</a></div>
     ${await sowListHtml(active, today, urls)}
   </section>`;
 }
@@ -270,7 +270,7 @@ export function bindSowButtons(root) {
 // ---------- Neue Aussaat
 
 export async function viewSowNew(urls, params) {
-  const back = params.get('back') || '/discover';
+  const back = params.get('back') || '/discover?tab=sow';
   const fromScan = back === '/';
   const head = topBar({ backTo: back, backLabel: fromScan ? 'Pflanzen' : 'Entdecken', title: 'Samen aussäen' });
   const modeSwitch = fromScan ? `<div class="mode-switch" role="group" aria-label="Was möchtest du hinzufügen?"><a href="#/plant/scan">${icon.leaf}<span>Pflanze</span></a><span aria-current="true">${icon.sprout}<span>Samen</span></span></div>` : '';
@@ -445,7 +445,7 @@ function phasesHtml(sw) {
 
 export async function viewSow(urls, id) {
   let sw = await getSowing(id);
-  if (!sw) return { redirect: '/discover' };
+  if (!sw) return { redirect: '/discover?tab=sow' };
   sw = await settle(sw);
   // Wer die Seite öffnet, hat den Hinweis „Zeit ist um“ gesehen
   if (timersOf(sw).some((t) => t.over && !t.seen)) {
@@ -459,7 +459,7 @@ export async function viewSow(urls, id) {
   const st = sowState(sw, today);
   const [levelText, levelCls] = LEVEL[p.difficulty] || LEVEL.mittel;
   const beforeSown = !sw.sownAt && sw.status === 'active';
-  const head = topBar({ backTo: '/discover', backLabel: 'Entdecken', title: 'Aussaat' });
+  const head = topBar({ backTo: '/discover?tab=sow', backLabel: 'Entdecken', title: 'Aussaat' });
 
   const plants = sw.plantIds?.length ? (await Promise.all(sw.plantIds.map((pid) => db.get('plants', pid)))).filter(Boolean) : [];
 
@@ -676,7 +676,7 @@ export async function viewSow(urls, id) {
           const keep = new Set(items.flatMap((x) => (x.photos || []).map((ph) => ph.id)));
           for (const ph of sw.photos || []) if (!keep.has(ph.id)) await db.del('photos', ph.id);
           toast('Aussaat gelöscht');
-          go('/discover');
+          go('/discover?tab=sow');
         }
       }));
     },

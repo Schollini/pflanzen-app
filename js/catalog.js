@@ -117,12 +117,14 @@ export function sectionHtml({ species, wish, pets }) {
       <span class="cat-tags"><span title="Licht">${icon.sun}${esc(LIGHT[c.light][0])}</span><span title="Gießen">${icon.drop}${esc(WATER[c.water][0])}</span></span>
     </button></li>`).join('');
   return `<section class="block-sec disc-cat" id="catalog">
-      <h2 class="sec-title">Katalog <span class="count">${list.length}</span></h2>
+      <h2 class="visually-hidden">Katalog</h2>
+      <div class="cat-head"><p class="cat-count">${list.length} ${list.length === 1 ? 'Pflanze' : 'Pflanzen'}</p>
+        <label class="cat-sort"><span class="visually-hidden">Sortieren</span><select id="cat-sort">${SORTS.map(([k, l]) => `<option value="${k}" ${sortBy === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      </div>
       <div class="cat-filters" role="group" aria-label="Katalog filtern">${FILTERS.map(([k, l]) => `<button type="button" class="chip-btn" data-catf="${k}" aria-pressed="${active.has(k)}">${esc(l)}</button>`).join('')}</div>
-      <div class="cat-sort"><span class="muted small">Sortieren</span><div class="mini-seg" role="group" aria-label="Katalog sortieren">${SORTS.map(([k, l]) => `<button type="button" data-cats="${k}" aria-pressed="${sortBy === k}">${esc(l)}</button>`).join('')}</div></div>
       ${list.length ? `<ul class="cat-grid">${cards}</ul>` : '<p class="muted">Keine Pflanze passt zu allen Filtern. Nimm einen weg.</p>'}
       ${fold ? `<button type="button" class="btn ghost block cat-more" id="cat-more">Alle ${list.length} Pflanzen zeigen</button>` : ''}
-      <p class="muted small cat-note">Fotos: Wikimedia Commons und iNaturalist, Urheber in der Ansicht einer Pflanze. Giftigkeit für Katzen und Hunde nach gängigen Listen. Im Zweifel beim Tierarzt nachfragen.</p>
+      <p class="muted small cat-note">Fotos von Wikimedia Commons und iNaturalist. Giftigkeit nach gängigen Listen, im Zweifel den Tierarzt fragen.</p>
     </section>`;
 }
 
@@ -132,11 +134,10 @@ export function bind(root, { onWish, rerender }) {
     if (active.has(k)) active.delete(k); else active.add(k);
     rerender();
   }));
-  root.querySelectorAll('[data-cats]').forEach((b) => b.addEventListener('click', () => {
-    if (sortBy === b.dataset.cats) return;
-    sortBy = b.dataset.cats;
+  root.querySelector('#cat-sort')?.addEventListener('change', (e) => {
+    sortBy = e.target.value;
     rerender();
-  }));
+  });
   root.querySelector('#cat-more')?.addEventListener('click', (e) => {
     expanded = true;
     root.querySelectorAll('.cat-grid li[hidden]').forEach((li) => { li.hidden = false; });

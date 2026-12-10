@@ -1,4 +1,5 @@
-// Reiter „Entdecken“: KI-Vorschläge, Wunschliste, Einkaufsliste.
+// Reiter „Entdecken“: Katalog, KI-Vorschläge, Aussaat, Wunsch- und Einkaufsliste.
+// Jeweils nur ein Bereich sichtbar, damit nicht alles auf einmal kommt.
 import { db, uid } from './db.js';
 import * as D from './dates.js';
 import { icon } from './icons.js';
@@ -15,6 +16,8 @@ const FLAGS = ['Pflegeleicht', 'Katzensicher', 'Hängend', 'Groß'];
 const SHOP_QUICK = ['Zimmerpflanzenerde', 'Lechuza PON', 'Grünpflanzendünger', 'Blähton', 'Neuer Topf'];
 
 let lastSuggestions = null;
+const DTABS = [['catalog', 'Katalog'], ['ideas', 'Ideen'], ['sow', 'Aussaat'], ['lists', 'Listen']];
+let discTab = 'catalog';
 const form = { room: '', dir: '', flags: [], wishes: '', init: false };
 
 async function getList(id) {
@@ -24,7 +27,9 @@ async function setList(id, items) {
   await db.put('meta', { id, items });
 }
 
-export async function viewDiscover(urls = []) {
+export async function viewDiscover(urls = [], params = null) {
+  const wanted = params?.get?.('tab');
+  if (wanted && DTABS.some(([k]) => k === wanted)) discTab = wanted;
   const { plants, species } = await loadAll();
   const wish = await getList('wishlist');
   const shop = await getList('shopping');
@@ -57,12 +62,12 @@ export async function viewDiscover(urls = []) {
           : `<button type="button" class="btn ghost block" data-wish="${i}">${icon.plus}<span>Auf die Wunschliste</span></button>`}
     </article>`).join('')}</div>` : '';
 
-  const html = `<header class="hero"><div><h1 class="display">Entdecken</h1><p class="hero-date">Aussaat, Ideen, Wunschliste und Einkauf</p></div></header>
-    ${await Sow.discoverSection(urls)}
-
-    ${Catalog.sectionHtml({ species, wish, pets: Household.hasPets() })}
-
-    <section class="block-sec disc-ideas">
+  const panel = (k, inner) => `<div class="ppanel disc-panel" data-dpanel="${k}" ${discTab === k ? '' : 'hidden'}>${inner}</div>`;
+  const html = `<header class="hero"><div><h1 class="display">Entdecken</h1></div></header>
+    <div class="ptabs disc-tabs" role="tablist">${DTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-dtab="${k}" aria-selected="${discTab === k}">${l}</button>`).join('')}</div>
+    ${panel('catalog', Catalog.sectionHtml({ species, wish, pets: Household.hasPets() }))}
+    ${panel('sow', await Sow.discoverSection(urls))}
+    ${panel('ideas', `<section class="block-sec disc-ideas">
       <h2 class="sec-title">Pflanzen-Ideen</h2>
       ${hasKey ? `<div class="form compact">
         ${rooms.length ? `<fieldset class="seg-group"><legend>Für welchen Raum?</legend><div class="seg">${rooms.map((r) => `<button type="button" class="seg-btn" data-room="${esc(r)}" aria-pressed="${form.room === r}">${esc(r)}</button>`).join('')}</div></fieldset>` : ''}
@@ -75,9 +80,9 @@ export async function viewDiscover(urls = []) {
       </div>
       <div id="disc-out">${sugHtml}</div>`
       : '<p class="muted">Für Vorschläge brauchst du den KI-Schlüssel. <a class="text-link" href="#/settings?open=ai">Jetzt einrichten</a></p>'}
-    </section>
+    </section>`)}
 
-    <section class="block-sec">
+    ${panel('lists', `<section class="block-sec">
       <h2 class="sec-title">Wunschliste <span class="count">${wish.length || ''}</span></h2>
       ${wish.length ? `<ul class="wish">${wish.map((w) => `<li>
         ${ppSlot('wish-img', w.scientificName, w.name, w.id)}
@@ -99,13 +104,20 @@ export async function viewDiscover(urls = []) {
       <div class="add-row"><input id="shop-new" placeholder="z. B. Kakteenerde" autocomplete="off"><button type="button" class="btn ghost" id="shop-add">${icon.plus}</button></div>
       <div class="seg shop-quick">${SHOP_QUICK.filter((q) => !shop.some((x) => x.text === q && !x.done)).map((q) => `<button type="button" class="seg-btn" data-quick="${esc(q)}">${icon.plus}${esc(q)}</button>`).join('')}</div>
       ${shop.some((x) => x.done) ? '<button type="button" class="link-btn small" id="shop-clear">Erledigte entfernen</button>' : ''}
-    </section>`;
+    </section>`)}`;
 
   return {
     html,
     title: 'Entdecken',
     bind() {
       const app = document.getElementById('app');
+      app.querySelectorAll('[data-dtab]').forEach((b) => b.addEventListener('click', () => {
+        discTab = b.dataset.dtab;
+        app.querySelectorAll('[data-dtab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+        app.querySelectorAll('[data-dpanel]').forEach((p) => { p.hidden = p.dataset.dpanel !== discTab; });
+        history.replaceState(null, '', `#/discover?tab=${discTab}`);
+        PP.hydrate(app);
+      }));
       Sow.bindSowButtons(app);
       Catalog.bind(app, {
         rerender: async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); },
@@ -115,6 +127,7 @@ export async function viewDiscover(urls = []) {
             const cur = await getList('wishlist');
             await setList('wishlist', [...cur, { id: uid(), name: c.name, scientificName: c.sci, why: 'Aus dem Katalog', addedAt: D.todayISO() }]);
             const y = window.scrollY; await render(); window.scrollTo(0, y);
+            toast(`${c.name} steht auf der Wunschliste`, { label: 'Ansehen', run: () => go('/discover?tab=lists') });
           },
         },
       });
@@ -155,7 +168,7 @@ export async function viewDiscover(urls = []) {
       app.querySelectorAll('[data-wish]').forEach((b) => b.addEventListener('click', async () => {
         const sg = lastSuggestions[Number(b.dataset.wish)];
         await setList('wishlist', [...wish, { id: uid(), name: sg.commonName || sg.scientificName, scientificName: sg.scientificName, why: sg.why, addedAt: D.todayISO() }]);
-        toast(`${sg.commonName} auf der Wunschliste`);
+        toast(`${sg.commonName} steht auf der Wunschliste`, { label: 'Ansehen', run: () => go('/discover?tab=lists') });
         render();
       }));
       const addWish = async () => {

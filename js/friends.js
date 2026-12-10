@@ -823,7 +823,7 @@ export async function viewFriendPlant(urls, fid, pid) {
     ${chips.length ? `<div class="chips">${chips.map(([c, t]) => `<span class="chip-info ${c}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${!isMe && hit.length && sp.toxShort ? `<p class="tox-warn" role="note">${icon.alert}<span>${esc(Household.warning(sp.tox, sp.toxShort, plantTitle(pl)))}</span></p>` : ''}
     ${isMe ? '' : wishState === 'owned' ? `<p class="fp-wish muted">${icon.check}<span>Die Art hast du auch.</span></p>`
-      : wishState === 'wish' ? `<p class="fp-wish muted">${icon.check}<span>Steht auf deiner Wunschliste.</span> <a class="text-link" href="#/discover">Ansehen</a></p>`
+      : wishState === 'wish' ? `<p class="fp-wish muted">${icon.check}<span>Steht auf deiner Wunschliste.</span> <a class="text-link" href="#/discover?tab=lists">Ansehen</a></p>`
         : `<button type="button" class="btn ghost block fp-want" id="fp-want">${icon.plus}<span>Will ich auch</span></button>`}
     ${strip.length ? `<h2 class="sub-title">Fotos <span class="count">${strip.length}</span></h2><ul class="fp-strip">${strip.join('')}</ul>` : ''}
     ${care.length ? `<h2 class="sub-title">Pflege</h2><ul class="fp-care">${care.map((c) => `<li><span class="fp-care-ic is-${esc(c.type)}">${TYPE_ICON[c.type] || icon.drop}</span><span>${esc(CARE_TEXT[c.type] || c.type)}</span><span class="muted">${esc(D.relativePast(D.diffDays(c.date, today)))}</span></li>`).join('')}</ul>` : ''}`;
@@ -839,7 +839,7 @@ export async function viewFriendPlant(urls, fid, pid) {
         const wish = (await db.get('meta', 'wishlist'))?.items || [];
         const why = [`Gesehen bei ${nameOf(f)}`, sp.toxShort].filter(Boolean).join('. ');
         await db.put('meta', { id: 'wishlist', items: [...wish, { id: uid(), name: sp.name || plantTitle(pl), scientificName: sp.sci || '', why, addedAt: today }] });
-        toast(`${sp.name || plantTitle(pl)} steht auf deiner Wunschliste`, { label: 'Ansehen', run: () => go('/discover') });
+        toast(`${sp.name || plantTitle(pl)} steht auf deiner Wunschliste`, { label: 'Ansehen', run: () => go('/discover?tab=lists') });
         render();
       });
       app.querySelectorAll('[data-ph]').forEach((b) => b.addEventListener('click', async () => {

@@ -108,7 +108,7 @@ async function ownedCard(o, data, urls) {
 function missingCard(w) {
   const fig = G.plantFigure({ level: 5, seed: w.id || w.name, kind: G.leafKind({ name: w.name, scientificName: w.scientificName }), label: `Silhouette ${w.name}` });
   return `<li class="acard is-missing">
-    <a href="#/discover">
+    <a href="#/discover?tab=lists">
       <span class="ac-top"><span class="ac-no">#??</span></span>
       <span class="ac-art is-silhouette">${fig}</span>
       <span class="ac-name">${esc(w.name)}</span>
@@ -117,7 +117,7 @@ function missingCard(w) {
   </li>`;
 }
 
-const emptySlot = `<li class="acard is-slot"><a href="#/discover"><span class="ac-art">${icon.plus}</span><span class="ac-name">Wunsch hinzufügen</span><span class="ac-sci">In „Entdecken“</span></a></li>`;
+const emptySlot = `<li class="acard is-slot"><a href="#/discover?tab=catalog"><span class="ac-art">${icon.plus}</span><span class="ac-name">Wunsch hinzufügen</span><span class="ac-sci">In „Entdecken“</span></a></li>`;
 
 // Kleine Karte im Profil
 export function albumTeaser(album, urlsFor = []) {
