@@ -201,6 +201,61 @@ async function itemHtml(it, urls, { own, seen = Infinity, fmt = 'ago', showAvata
   </li>`;
 }
 
+// ---------- Zurück dorthin, wo man herkam
+// Ein kleiner Verlauf der Adressen innerhalb der App. Der Zurück-Pfeil auf Freundesseiten geht damit
+// an die Stelle zurück, von der man kam (Aktivitäten, Startseite, Profil), samt Scrollstand.
+const navStack = [location.hash || '#/'];
+const scrollMemo = new Map();
+let cameBack = false;
+let replacing = false;
+export function markReplace() { replacing = true; }
+
+function trackNav() {
+  window.addEventListener('hashchange', (e) => {
+    const oldH = new URL(e.oldURL).hash || '#/';
+    const now = location.hash || '#/';
+    scrollMemo.set(oldH, window.scrollY);
+    if (replacing) { replacing = false; navStack[navStack.length - 1] = now; cameBack = false; return; }
+    cameBack = navStack.length > 1 && navStack[navStack.length - 2] === now;
+    if (cameBack) navStack.pop();
+    else if (navStack[navStack.length - 1] !== now) { navStack.push(now); if (navStack.length > 40) navStack.shift(); }
+  });
+}
+
+const BACK_LABEL = (path, names) => {
+  if (path === '/') return 'Pflanzen';
+  if (path === '/friends') return 'Freunde';
+  if (path === '/friends/u/me') return 'Du';
+  const m = path.match(/^\/friends\/u\/([^/]+)$/);
+  if (m) return names?.(m[1]) || 'Zurück';
+  return 'Zurück';
+};
+
+// Ziel für den Zurück-Pfeil: die vorige Seite, wenn sie im Freundesbereich oder die Startseite war
+function backTarget(fallback, fallbackLabel, names) {
+  const prev = navStack.length > 1 ? navStack[navStack.length - 2].slice(1) : '';
+  const path = prev.split('?')[0];
+  if (prev && (path === '/' || path.startsWith('/friends')) && path !== '/friends/share' && path !== '/friends/join') {
+    return { to: prev, label: BACK_LABEL(path, names), history: true };
+  }
+  return { to: fallback, label: fallbackLabel, history: false };
+}
+
+// Zurück-Pfeil über den Browserverlauf, damit Wischgeste und Pfeil dasselbe tun und der Scrollstand bleibt
+function bindBack(nav) {
+  const a = app.querySelector('.bar-back');
+  if (!a || !nav.history) return;
+  a.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
+}
+
+// Nach „Zurück“ wieder an die alte Stelle scrollen
+function restoreScroll() {
+  if (!cameBack) return;
+  cameBack = false; // nur einmal, spätere Aktualisierungen derselben Seite nicht
+  const y = scrollMemo.get(location.hash || '#/');
+  if (y) requestAnimationFrame(() => window.scrollTo(0, y));
+}
+
 // ---------- Aufgeräumte Aktivitäten
 // Pro Freund und Tag: Pflege (gießen, düngen, umtopfen) wird eine Zeile, mehrere Reaktionen auf dich eine Zeile,
 // höchstens PER_DAY Einträge sichtbar, der Rest hinter „+2 weitere von …“.
@@ -606,6 +661,7 @@ export async function viewFriends(urls, params) {
       app.querySelector('#fr-newpill').addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); render(); });
       bindReactions(app);
       bindFeed(app);
+      restoreScroll();
       if (frTab === 'feed') { Social.markSeen(); updateTabDot(); }
     },
   };
@@ -620,7 +676,9 @@ export async function viewFriend(urls, fid, asFid = null) {
   const { friends, items, own, ownItems } = await Social.feed();
   const asName = asFid ? (friends.find((x) => x.id === asFid)?.profile?.name || 'dein Freund') : '';
   const f = isMe ? (asFid ? await Social.snapshotForFriend(asFid) : own) : friends.find((x) => x.id === fid);
-  const back = asFid ? `/friends/u/${asFid}` : isMe ? '/friends?tab=me' : '/friends?tab=list';
+  const nameById = (id) => friends.find((x) => x.id === id)?.profile?.name || '';
+  const nav = backTarget(asFid ? `/friends/u/${asFid}` : isMe ? '/friends?tab=me' : '/friends?tab=list', asFid ? asName : 'Freunde', nameById);
+  const back = nav.to;
   const waiting = !isMe && !f ? Social.pending().find((w) => w.id === fid) : null;
   if (waiting) {
     return {
@@ -658,7 +716,7 @@ export async function viewFriend(urls, fid, asFid = null) {
 
   const social = await Share.getSocial();
   const tierHtml = isMe ? '' : tierSection(f, social);
-  const html = topBar({ backTo: back, backLabel: asFid ? asName : 'Freunde', title: asFid ? `So sieht ${asName} dich` : isMe ? 'So sehen dich Freunde' : '' })
+  const html = topBar({ backTo: back, backLabel: nav.label, title: asFid ? `So sieht ${asName} dich` : isMe ? 'So sehen dich Freunde' : '' })
     + (asFid ? `<p class="fr-note">${icon.eye}<span>Genau das sieht ${esc(asName)} von dir.</span><a class="text-link" href="#/friends/u/${esc(asFid)}">Ändern</a></p>` : isMe ? `<p class="fr-note">${icon.eye}<span>Genau das sehen deine Freunde von dir, wenn du für niemanden etwas anderes eingestellt hast. Ändern kannst du es unter „Teilen“.</span><a class="text-link" href="#/friends/share">Teilen</a></p>` : '')
     + `<section class="fr-head">
       ${await avatar(owner, p, urls, 'is-big')}
@@ -684,6 +742,8 @@ export async function viewFriend(urls, fid, asFid = null) {
     title: asFid ? `So sieht ${asName} dich` : isMe ? 'So sehen dich Freunde' : nameOf(f),
     bind() {
       bindReactions(app);
+      bindBack(nav);
+      restoreScroll();
       if (!isMe) bindTiers(f.id, social);
       app.querySelector('#fr-remove')?.addEventListener('click', async () => {
         const ok = await confirmBox(`${nameOf(f)} aus deinen Freunden entfernen? Ihr seht dann beide nichts mehr voneinander.`, 'Entfernen');
@@ -741,7 +801,8 @@ export async function viewFriendPlant(urls, fid, pid) {
   const hero = await pic(owner, pl.cover, urls, pl, 'full');
   const care = (pl.care || []).slice(0, 12);
 
-  const html = topBar({ backTo: `/friends/u/${owner}`, backLabel: isMe ? 'Du' : nameOf(f), title: '' })
+  const plantNav = backTarget(`/friends/u/${owner}`, isMe ? 'Du' : nameOf(f), (id) => (id === f.id ? nameOf(f) : ''));
+  const html = topBar({ backTo: plantNav.to, backLabel: plantNav.label, title: '' })
     + `<div class="fp-hero">${hero}</div>
     <header class="fp-head">
       <h1 class="p-name">${esc(plantTitle(pl))}</h1>
@@ -762,6 +823,8 @@ export async function viewFriendPlant(urls, fid, pid) {
     html,
     title: plantTitle(pl),
     bind() {
+      bindBack(plantNav);
+      restoreScroll();
       app.querySelector('#fp-want')?.addEventListener('click', async (e) => {
         e.currentTarget.disabled = true;
         const wish = (await db.get('meta', 'wishlist'))?.items || [];
@@ -1351,6 +1414,7 @@ async function onLive(info) {
 }
 
 export function installLive() {
+  trackNav();
   Social.onUpdate((info) => { onLive(info).catch((ex) => console.error(ex)); });
   // Nachgeladene Fotos an Ort und Stelle einsetzen, ohne die Seite neu zu zeichnen
   Social.onPhoto((owner, ref, url) => {

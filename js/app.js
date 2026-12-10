@@ -34,7 +34,7 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.9.9';
+export const APP_VERSION = '2.9.10';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2739,7 +2739,8 @@ async function render() {
     view = { html: `<div class="empty"><p>Die Ansicht konnte nicht geladen werden: ${esc(ex.message)}</p><a class="btn primary" href="#/">Zur Startseite</a></div>` };
   }
   if (token !== renderToken) { urls.forEach(URL.revokeObjectURL); return; }
-  if (view.redirect) { urls.forEach(URL.revokeObjectURL); go(view.redirect); return; }
+  // Umleitung ersetzt den Eintrag im Verlauf, sonst führte „Zurück“ immer wieder hierher
+  if (view.redirect) { urls.forEach(URL.revokeObjectURL); Friends.markReplace(); location.replace(`${location.pathname}${location.search}#${view.redirect}`); return; }
 
   setScrollHandler(null);
   app.innerHTML = view.html;
