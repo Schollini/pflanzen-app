@@ -161,7 +161,7 @@ export function plantProgress(plant, species, events, today) {
   let stressUntil = null;
   let stressWhy = 'nach Umtopfen oder Umzug';
   const ctxRepot = plant.context?.repotted;
-  if (ctxRepot && ctxRepot !== 'vor mehr als einem Monat') stressUntil = D.addDays(start, 28);
+  if (['heute', 'in den letzten 7 Tagen', 'vor 1 bis 4 Wochen'].includes(ctxRepot)) stressUntil = D.addDays(start, 28);
   // Frisch gekauft: Verschlechterungen in den ersten Wochen sind normale Umzugsreaktionen
   const settleUntil = Settle.stressUntil(plant);
   if (settleUntil && (!stressUntil || settleUntil > stressUntil)) { stressUntil = settleUntil; stressWhy = 'in der Eingewöhnung'; }

@@ -736,6 +736,21 @@ export async function openInvite() {
   });
 }
 
+// Neue Verbindung: Sie steckt erst nach der nächsten Sicherung in der Sicherungsdatei.
+// Beim ersten Freund einmal deutlich fragen, danach erinnert der Hinweis auf der Startseite.
+function friendsChanged() {
+  try { localStorage.setItem('pflanzen.friendsChangedAt', String(Date.now())); } catch { return; }
+  let asked = true;
+  try { asked = !!localStorage.getItem('pflanzen.friendsBackupAsked'); } catch { /* dann nicht fragen */ }
+  if (asked) return;
+  setTimeout(async () => {
+    if (document.querySelector('dialog[open]')) return; // später, beim nächsten Freund
+    try { localStorage.setItem('pflanzen.friendsBackupAsked', '1'); } catch { /* egal */ }
+    const ok = await confirmBox('Mach jetzt eine Datensicherung. Darin stecken deine Schlüssel und deine Freundesliste. Ohne Sicherung sind die Verbindungen weg, wenn du ein neues iPhone bekommst.', 'Jetzt sichern', 'primary', 'Später');
+    if (ok) go('/settings?open=backup');
+  }, 1500);
+}
+
 // ---------- Einladung annehmen
 
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -781,6 +796,7 @@ async function confirmInvite(code) {
     try {
       const r = await Social.acceptInvite(code);
       sheet.close();
+      friendsChanged();
       toast(`Einladung von ${r.name || who} angenommen`);
       frTab = 'list';
       go(`/friends/u/${r.friendId}`);
@@ -1015,7 +1031,7 @@ const busy = () => sheet.open || document.getElementById('confirm')?.open || doc
 
 let pendingLive = false;
 async function onLive(info) {
-  if (info?.joined) toast(`${info.joined} ist jetzt mit dir verbunden`);
+  if (info?.joined) { toast(`${info.joined} ist jetzt mit dir verbunden`); friendsChanged(); }
   const path = (location.hash.slice(1) || '/').split('?')[0];
   if (path.startsWith('/friends') && path !== '/friends/share' && path !== '/friends/join') {
     if (busy()) { pendingLive = true; return; }

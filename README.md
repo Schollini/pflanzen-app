@@ -63,6 +63,10 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 - QR-Codes: qrcode-generator von Kazuhiko Arase (MIT-Lizenz, `js/vendor/qrcode.mjs`)
 - QR-Codes lesen: jsQR 1.4.0 von Cosmo Wolfe (Apache License 2.0, `js/vendor/jsqr.mjs`, wird erst beim Scannen geladen)
 
+## Pflanze eintragen: Umtopfen (2.9.4)
+
+Bei „Kürzlich umgetopft?“ gibt es auch „Noch im Kauftopf“ und „Weiß ich nicht“. Dann trägt die App kein Datum ein und rechnet keine Schonzeit nach dem Umtopfen. Frisch gekaufte Pflanzen bekommen im Eingewöhnungsplan den Schritt „Wurzeln prüfen“, alle anderen den Hinweis „Umtopfen prüfen“ in den Umtopf-Monaten ihrer Art.
+
 ## Neue Version veröffentlichen
 
 Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhen:
@@ -247,6 +251,7 @@ Neuer Reiter „Freunde“. Er ist so gebaut, dass später ein Server dazukommen
 - **QR-Code scannen (2.9.2):** „Einladung annehmen“ → „QR-Code scannen“ nutzt die Kamera (Rückkamera, liest jsQR). Ohne Kamera-Erlaubnis geht ein Foto vom QR-Code.
 - **Erst prüfen, dann annehmen (2.9.2):** Vor dem Verbinden entschlüsselt die App die Einladung und zeigt den Namen. Der Name im Link (`&n=`) dient nur der Anzeige auf der Einladungsseite.
 - **Pflanzennamen (2.9.3):** Freunde sehen die Art und den lateinischen Namen, zum Beispiel „Marante, Maranta leuconeura“. Eigene Namen wie „Omas Monstera“ zeigt die App nur, wenn man unter „Teilen“ den Schalter „Eigene Pflanzennamen“ einschaltet (ab Werk aus).
+- **Sicherung nach neuen Freunden (2.9.4):** Beim ersten Freund fragt die App einmal, ob du jetzt sicherst. Danach zeigt die Startseite einen Hinweis, solange neue Freunde noch nicht in der Sicherung sind. In der Sicherung stecken Schlüssel und Freundesliste.
 - **Neues iPhone:** Mit eingespielter Datensicherung meldet sich die App mit ihrem Schlüssel bei allen Freunden zurück und bekommt neue Zugriffsrechte. Die Sicherungsdatei enthält dafür die eigenen Schlüssel, also gut aufbewahren.
 - **Entfernen und Löschen:** Entfernen beendet die Freundschaft auf beiden Seiten. „Geteilte Daten löschen“ löscht alles vom Server und beendet alle Freundschaften.
 - **Regeln:** `firestore.rules` in der Firebase-Konsole unter Firestore → Regeln einfügen. Jeder ändert nur seine eigenen Daten, lesen dürfen nur Freunde. Für Tests gibt es einen Nachbau von Firestore samt Regeln (`tools/fbmock.py`, nicht im Repository).

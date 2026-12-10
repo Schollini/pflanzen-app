@@ -33,7 +33,7 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.9.3';
+export const APP_VERSION = '2.9.4';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -504,8 +504,12 @@ async function viewHome(urls) {
 
   const lb = Backup.lastBackup();
   const backupDays = lb ? Math.floor((Date.now() - lb) / 86400000) : null;
-  const backupHint = backupDays === null || backupDays >= 14
-    ? `<a class="hint-bar" href="#/settings">${icon.download}<span>${backupDays === null ? 'Noch keine Datensicherung.' : `Letzte Sicherung vor ${backupDays} Tagen.`} Jetzt sichern</span></a>`
+  // Neue Freunde stecken erst nach der nächsten Sicherung in der Sicherungsdatei
+  let friendsAt = 0;
+  try { friendsAt = Number(localStorage.getItem('pflanzen.friendsChangedAt') || 0); } catch { /* egal */ }
+  const friendsUnsaved = !!friendsAt && (!lb || lb < friendsAt);
+  const backupHint = backupDays === null || backupDays >= 14 || friendsUnsaved
+    ? `<a class="hint-bar" href="#/settings?open=backup">${icon.download}<span>${friendsUnsaved ? 'Neue Freunde sind noch nicht in deiner Sicherung.' : backupDays === null ? 'Noch keine Datensicherung.' : `Letzte Sicherung vor ${backupDays} Tagen.`} Jetzt sichern</span></a>`
     : '';
 
   const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
@@ -2174,7 +2178,7 @@ const CONTEXT_QUESTIONS = [
   ['potSize', 'Topfgröße', [['Klein, bis 12 cm', 'klein, bis 12 cm Durchmesser'], ['Mittel, 12 bis 20 cm', 'mittel, 12 bis 20 cm Durchmesser'], ['Groß, 20 bis 30 cm', 'groß, 20 bis 30 cm Durchmesser'], ['Sehr groß', 'sehr groß, über 30 cm Durchmesser']]],
   ['potMaterial', 'Topf', [['Plastik', 'Plastik'], ['Ton', 'Ton oder Terrakotta, unglasiert'], ['Keramik', 'Keramik, glasiert'], ['Selbstbewässerung', 'Selbstbewässerungstopf mit Wasserreservoir']]],
   ['heating', 'Heizung', [['In der Nähe', 'steht nah an einer Heizung'], ['Nicht in der Nähe', 'steht nicht nah an einer Heizung']]],
-  ['repotted', 'Kürzlich umgetopft?', [['Heute', 'heute'], ['Diese Woche', 'in den letzten 7 Tagen'], ['Vor 1 bis 4 Wochen', 'vor 1 bis 4 Wochen'], ['Länger her', 'vor mehr als einem Monat']]],
+  ['repotted', 'Kürzlich umgetopft?', [['Heute', 'heute'], ['Diese Woche', 'in den letzten 7 Tagen'], ['Vor 1 bis 4 Wochen', 'vor 1 bis 4 Wochen'], ['Länger her', 'vor mehr als einem Monat'], ['Noch im Kauftopf', 'noch nicht, steht noch im Topf vom Händler'], ['Weiß ich nicht', 'unbekannt']]],
 ];
 
 function findSpeciesMatch(list, idn) {
