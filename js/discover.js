@@ -6,6 +6,9 @@ import * as AI from './ai.js';
 import { esc, loadAll, toast, render, go } from './app.js';
 import * as Sow from './sowing.js';
 import * as Household from './household.js';
+import * as Catalog from './catalog.js';
+import * as PP from './plantphotos.js';
+import * as G from './game.js';
 
 const DIRS = [['Nord', 'Norden'], ['Ost', 'Osten'], ['Süd', 'Süden'], ['West', 'Westen']];
 const FLAGS = ['Pflegeleicht', 'Katzensicher', 'Hängend', 'Groß'];
@@ -36,7 +39,11 @@ export async function viewDiscover(urls = []) {
     .some((n) => n.toLowerCase() === (sug.scientificName || '').toLowerCase() || n.toLowerCase() === (sug.commonName || '').toLowerCase()));
   const onWish = (sug) => wish.some((w) => (w.scientificName || w.name) === (sug.scientificName || sug.commonName));
 
+  // Beispielfoto der Art (wird nachgeladen), bis dahin die Pflanzenfigur
+  const ppSlot = (cls, name, alt, seed) => `<span class="${cls}" data-pp="${esc(name || alt || '')}" data-pp-alt="${esc(name && alt && name !== alt ? alt : '')}"><span class="pp-fig">${G.plantFigure({ level: 3, seed: seed || name || 'x' })}</span></span>`;
+
   const sugHtml = lastSuggestions ? `<div class="sug-list">${lastSuggestions.map((sg, i) => `<article class="sug">
+      ${ppSlot('sug-img', sg.scientificName, sg.commonName, sg.commonName)}
       <div class="sug-head"><p class="sug-name">${esc(sg.commonName)}</p>${sg.scientificName ? `<p class="sci">${esc(sg.scientificName)}</p>` : ''}</div>
       <p class="sug-why">${esc(sg.why)}</p>
       <div class="sug-tags">
@@ -52,6 +59,8 @@ export async function viewDiscover(urls = []) {
 
   const html = `<header class="hero"><div><h1 class="display">Entdecken</h1><p class="hero-date">Aussaat, Ideen, Wunschliste und Einkauf</p></div></header>
     ${await Sow.discoverSection(urls)}
+
+    ${Catalog.sectionHtml({ species, wish, pets: Household.hasPets() })}
 
     <section class="block-sec disc-ideas">
       <h2 class="sec-title">Pflanzen-Ideen</h2>
@@ -71,6 +80,7 @@ export async function viewDiscover(urls = []) {
     <section class="block-sec">
       <h2 class="sec-title">Wunschliste <span class="count">${wish.length || ''}</span></h2>
       ${wish.length ? `<ul class="wish">${wish.map((w) => `<li>
+        ${ppSlot('wish-img', w.scientificName, w.name, w.id)}
         <div class="wish-text"><span class="wish-name">${esc(w.name)}</span>${w.scientificName ? `<span class="sci">${esc(w.scientificName)}</span>` : ''}${w.why ? `<span class="muted small">${esc(w.why)}</span>` : ''}</div>
         <div class="wish-actions">
           <button type="button" class="link-btn small" data-bought="${esc(w.id)}">Gekauft</button>
@@ -97,6 +107,18 @@ export async function viewDiscover(urls = []) {
     bind() {
       const app = document.getElementById('app');
       Sow.bindSowButtons(app);
+      Catalog.bind(app, {
+        rerender: async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); },
+        onWish: {
+          state: async () => ({ species: (await loadAll()).species, wish: await getList('wishlist') }),
+          add: async (c) => {
+            const cur = await getList('wishlist');
+            await setList('wishlist', [...cur, { id: uid(), name: c.name, scientificName: c.sci, why: 'Aus dem Katalog', addedAt: D.todayISO() }]);
+            const y = window.scrollY; await render(); window.scrollTo(0, y);
+          },
+        },
+      });
+      PP.hydrate(app);
       const toggle = (attr, key, multi) => app.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
         const v = b.getAttribute(attr);
         if (multi) form[key] = form[key].includes(v) ? form[key].filter((x) => x !== v) : [...form[key], v];

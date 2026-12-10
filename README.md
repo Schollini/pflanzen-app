@@ -67,6 +67,12 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 
 Bei „Kürzlich umgetopft?“ gibt es auch „Noch im Kauftopf“ und „Weiß ich nicht“. Dann trägt die App kein Datum ein und rechnet keine Schonzeit nach dem Umtopfen. Frisch gekaufte Pflanzen bekommen im Eingewöhnungsplan den Schritt „Wurzeln prüfen“, alle anderen den Hinweis „Umtopfen prüfen“ in den Umtopf-Monaten ihrer Art.
 
+## Katalog und Beispielfotos (2.9.13)
+
+Unter „Entdecken“ gibt es einen Katalog mit 48 beliebten Zimmerpflanzen (`js/catalog.js`): Licht, Gießen, Pflegeaufwand, hängend oder aufrecht und Giftigkeit für Katzen und Hunde nach gängigen Listen wie der ASPCA. Filter: Pflegeleicht, Ungiftig für Tiere, Wenig Licht, Verzeiht Vergessen, Hängend. Mit Haustieren im Haushalt ist „Ungiftig für Tiere“ vorgewählt.
+
+Fotos für Katalog, KI-Ideen und Wunschliste lädt `js/plantphotos.js` direkt vom iPhone: zuerst das Titelbild des Wikipedia-Artikels (de, dann en) mit Urheber und Lizenz von Wikimedia Commons, sonst ein Foto von iNaturalist. Genommen werden nur freie Lizenzen (Creative Commons, gemeinfrei). Urheber und Lizenz stehen in der Ansicht einer Pflanze. Wikipedia bzw. iNaturalist erfahren dabei, nach welcher Art gesucht wird, sonst nichts. Die Fundstellen merkt sich die App im Browser-Speicher.
+
 ## Neue Version veröffentlichen
 
 Bei jeder Änderung an der App die Versionsnummer an drei Stellen gleich erhöhen:

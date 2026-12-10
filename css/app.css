@@ -2834,3 +2834,50 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .name-form .sheet-title { text-align: center; }
 .name-form > .muted { text-align: center; margin-top: -8px; }
 .name-form .form-error:empty { display: none; }
+
+/* ---------- Katalog und Beispielfotos (2.9.13) */
+[data-pp] { position: relative; overflow: hidden; background: var(--moss-soft); display: grid; place-items: center; }
+[data-pp] > .pp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: fr-in .3s ease-out both; }
+[data-pp].has-photo > .pp-fig { display: none; }
+.pp-fig { width: 70%; height: 70%; display: grid; place-items: center; }
+.pp-fig svg { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) { [data-pp] > .pp-img { animation: none; } }
+
+.cat-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.cat-filters .chip-btn[aria-pressed="true"] { background: var(--moss-fill); border-color: var(--moss-fill); color: #fff; }
+.cat-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 12px; }
+.cat-grid > li { min-width: 0; }
+.cat-grid li[hidden] { display: none; }
+.cat-card { all: unset; box-sizing: border-box; display: grid; gap: 6px; width: 100%; cursor: pointer; border-radius: 18px; }
+.cat-card:focus-visible { outline: 2px solid var(--moss); outline-offset: 3px; }
+.cat-img { aspect-ratio: 4 / 5; border-radius: 18px; border: 1px solid var(--line); }
+.cat-badge { position: absolute; left: 8px; bottom: 8px; z-index: 1; display: inline-flex; gap: 4px; align-items: center; padding: 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #24493A; font-size: 12px; font-weight: 650; }
+.cat-badge svg { width: 13px; height: 13px; }
+.cat-badge.is-wish { color: #A3374F; }
+.cat-name { font-weight: 650; font-size: 15px; line-height: 1.25; padding: 0 2px; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; min-width: 0; }
+.cat-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 0 2px; font-size: 12.5px; color: var(--ink-2); }
+.cat-tags span { display: inline-flex; gap: 3px; align-items: center; }
+.cat-tags svg { width: 13px; height: 13px; }
+.cat-more { margin-top: 12px; }
+.cat-note { margin: 12px 2px 0; }
+
+.cat-detail { gap: 12px; }
+.cat-hero { aspect-ratio: 4 / 3; border-radius: 20px; margin-top: 4px; }
+.cat-hero .pp-fig { width: 45%; height: 80%; }
+.cat-credit { margin: -6px 2px 0; font-size: 12px; min-height: 1em; }
+.cat-credit a { font-size: inherit; }
+.cat-detail .sheet-title { margin: 0; }
+.cat-detail .sci { margin: 2px 0 0; }
+.cat-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cat-facts li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; }
+.cat-facts li > svg { width: 20px; height: 20px; color: var(--moss); margin-top: 1px; }
+.cat-facts li.is-warn > svg { color: #B4432F; }
+.cat-facts span { display: grid; gap: 1px; font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+.cat-facts b { color: var(--ink); font-size: 15px; }
+.cat-extract { margin: 0; font-size: 14px; line-height: 1.45; }
+
+/* Fotos bei KI-Ideen und Wunschliste */
+.sug-img { aspect-ratio: 16 / 9; border-radius: 14px; margin: -2px 0 2px; }
+.sug-img .pp-fig { width: 30%; height: 80%; }
+.wish-img { width: 48px; height: 48px; flex: none; border-radius: 12px; }
+.wish-img .pp-fig { width: 80%; height: 80%; }
