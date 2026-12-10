@@ -201,21 +201,173 @@ async function itemHtml(it, urls, { own, seen = Infinity, fmt = 'ago', showAvata
   </li>`;
 }
 
-async function feedList(items, urls, opts = {}) {
-  const now = Date.now();
-  const groups = [];
+// ---------- Aufgeräumte Aktivitäten
+// Pro Freund und Tag: Pflege (gießen, düngen, umtopfen) wird eine Zeile, mehrere Reaktionen auf dich eine Zeile,
+// höchstens PER_DAY Einträge sichtbar, der Rest hinter „+2 weitere von …“.
+const CARE = ['water', 'fertilize', 'repot'];
+const PER_DAY = 3;
+let frFilter = 'all';
+
+const catOf = (e) => (e.kind === 'care' || (e.kind === 'item' && CARE.includes(e.it.type)) ? 'care' : 'new');
+
+function condense(items, own) {
+  const days = [];
   for (const it of items) {
     const k = dayKey(it.ts);
-    if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k, ts: it.ts, items: [] });
-    groups[groups.length - 1].items.push(it);
+    if (!days.length || days[days.length - 1].k !== k) days.push({ k, ts: it.ts, buckets: new Map() });
+    const owner = it.kind === 'reaction' ? it.owner : ownerKey(it.friend, own);
+    const b = days[days.length - 1].buckets;
+    if (!b.has(owner)) b.set(owner, []);
+    b.get(owner).push(it);
   }
+  return days.map((d) => {
+    const entries = [];
+    for (const [owner, list] of d.buckets) {
+      const care = list.filter((x) => x.kind === 'activity' && CARE.includes(x.type));
+      const rx = list.filter((x) => x.kind === 'reaction');
+      const photos = list.filter((x) => x.kind === 'activity' && x.type === 'photo');
+      const rest = list.filter((x) => !care.includes(x) && !rx.includes(x) && (photos.length < 2 || !photos.includes(x)));
+      const mine = [...rest.map((it) => ({ kind: 'item', it, ts: it.ts }))];
+      if (photos.length > 1) mine.push({ kind: 'photos', owner, friend: photos[0].friend, items: photos, ts: photos[0].ts });
+      if (care.length > 1) mine.push({ kind: 'care', owner, friend: care[0].friend, items: care, ts: care[0].ts });
+      else if (care.length) mine.push({ kind: 'item', it: care[0], ts: care[0].ts });
+      if (rx.length > 1) mine.push({ kind: 'rxsum', owner, friend: rx[0].friend, items: rx, ts: rx[0].ts });
+      else if (rx.length) mine.push({ kind: 'item', it: rx[0], ts: rx[0].ts });
+      mine.sort((a, b) => b.ts - a.ts);
+      entries.push(...mine.slice(0, PER_DAY));
+      if (mine.length > PER_DAY) entries.push({ kind: 'more', owner, friend: list[0].friend, hidden: mine.slice(PER_DAY), ts: mine[PER_DAY - 1].ts - 1 });
+    }
+    entries.sort((a, b) => b.ts - a.ts);
+    return { ts: d.ts, k: d.k, entries };
+  });
+}
+
+const VERB = { water: 'gegossen', fertilize: 'gedüngt', repot: 'umgetopft' };
+
+async function careHtml(e, urls, opts) {
+  const owner = e.owner;
+  const isMe = owner === 'me';
+  const f = e.friend;
+  const who = isMe ? 'Du' : `<a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(f))}</a>`;
   const parts = [];
-  for (const g of groups) {
-    const lis = [];
-    for (const it of g.items) lis.push(await itemHtml(it, urls, { ...opts, fmt: 'clock' }));
-    parts.push(`<h3 class="fr-day">${esc(dayLabel(g.ts, now))}</h3><ul class="fr-feed">${lis.join('')}</ul>`);
+  for (const t of CARE) {
+    const ids = [...new Set(e.items.filter((x) => x.type === t).flatMap((x) => x.plantIds || []))];
+    if (!ids.length) continue;
+    const pls = plantNames(f, ids);
+    const what = pls.length === 1
+      ? `<a class="fr-what" href="#/friends/u/${esc(owner)}/${esc(pls[0].id)}">${esc(plantTitle(pls[0]))}</a>`
+      : `<b>${ids.length}${parts.length ? '' : ' Pflanzen'}</b>`;
+    parts.push(`${what} ${VERB[t]}`);
   }
-  return parts.join('');
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0] || 'Pflanzen gepflegt';
+  const inner = [];
+  for (const it of e.items) inner.push(await itemHtml(it, urls, { ...opts, fmt: 'clock', showAvatar: false }));
+  const fresh = e.items.some((x) => x.ts > (opts.seen ?? Infinity));
+  return `<li class="fr-item is-care ${fresh ? 'is-new' : ''}" data-cat="care">
+    ${`<a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, f.profile, urls)}<span class="fr-type">${TYPE_ICON[e.items[0].type] || ''}</span></a>`}
+    <div class="fr-body">
+      <p class="fr-text">${who} ${isMe ? 'hast' : 'hat'} ${text}</p>
+      ${whenTag(e.ts, 'clock')}
+      <details class="fr-fold"><summary>Einzeln ansehen</summary><ul class="fr-feed is-nested">${inner.join('')}</ul></details>
+    </div>
+  </li>`;
+}
+
+async function rxSumHtml(e, urls, opts) {
+  const owner = e.owner;
+  const emojis = [...new Set(e.items.map((x) => x.emoji))].join(' ');
+  const inner = [];
+  for (const it of e.items) inner.push(await itemHtml(it, urls, { ...opts, fmt: 'clock', showAvatar: false }));
+  const fresh = e.items.some((x) => x.ts > (opts.seen ?? Infinity));
+  return `<li class="fr-item is-reaction ${fresh ? 'is-new' : ''}" data-cat="new">
+    <a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, e.friend.profile, urls)}</a>
+    <div class="fr-body">
+      <p class="fr-text"><a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(e.friend))}</a> hat auf ${e.items.length} Einträge von dir reagiert <span class="fr-emoji">${emojis}</span></p>
+      ${whenTag(e.ts, 'clock')}
+      <details class="fr-fold"><summary>Einzeln ansehen</summary><ul class="fr-feed is-nested">${inner.join('')}</ul></details>
+    </div>
+  </li>`;
+}
+
+// Mehrere Fotos eines Freundes an einem Tag: ein Eintrag mit kleinen Bildern statt vieler großer
+async function photosHtml(e, urls, opts) {
+  const owner = e.owner;
+  const isMe = owner === 'me';
+  const f = e.friend;
+  const who = isMe ? 'Du' : `<a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(f))}</a>`;
+  const thumbs = [];
+  for (const it of e.items.slice(0, 4)) {
+    const pl = plantNames(f, it.plantIds || [])[0];
+    if (!pl) continue;
+    thumbs.push(`<a class="fr-pthumb" href="#/friends/u/${esc(owner)}/${esc(pl.id)}" aria-label="${esc(plantTitle(pl))} ansehen">${await pic(owner, it.photo || pl.cover, urls, pl)}</a>`);
+  }
+  const extra = e.items.length - thumbs.length;
+  const inner = [];
+  for (const it of e.items) inner.push(await itemHtml(it, urls, { ...opts, fmt: 'clock', showAvatar: false, compact: true }));
+  const fresh = e.items.some((x) => x.ts > (opts.seen ?? Infinity));
+  return `<li class="fr-item is-photo ${fresh ? 'is-new' : ''}" data-cat="new">
+    <a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, f.profile, urls)}<span class="fr-type">${TYPE_ICON.photo}</span></a>
+    <div class="fr-body">
+      <p class="fr-text">${who} ${isMe ? 'hast' : 'hat'} <b>${e.items.length} neue Fotos</b></p>
+      ${whenTag(e.ts, 'clock')}
+      <div class="fr-pstrip">${thumbs.join('')}${extra > 0 ? `<span class="fr-pthumb is-more">+${extra}</span>` : ''}</div>
+      <details class="fr-fold"><summary>Einzeln ansehen</summary><ul class="fr-feed is-nested">${inner.join('')}</ul></details>
+    </div>
+  </li>`;
+}
+
+async function entryHtml(e, urls, opts) {
+  if (e.kind === 'care') return careHtml(e, urls, opts);
+  if (e.kind === 'photos') return photosHtml(e, urls, opts);
+  if (e.kind === 'rxsum') return rxSumHtml(e, urls, opts);
+  const html = await itemHtml(e.it, urls, { ...opts, fmt: 'clock' });
+  return html.replace('<li class="fr-item', `<li data-cat="${catOf(e)}" class="fr-item`);
+}
+
+let moreSeq = 0;
+async function feedList(items, urls, opts = {}) {
+  const now = Date.now();
+  const parts = [];
+  for (const d of condense(items, opts.own)) {
+    const lis = [];
+    for (const e of d.entries) {
+      if (e.kind !== 'more') { lis.push(await entryHtml(e, urls, opts)); continue; }
+      const id = `m${moreSeq += 1}`;
+      const isMe = e.owner === 'me';
+      lis.push(`<li class="fr-more-row" data-more-row="${id}"><button type="button" class="link-btn fr-more-btn" data-more="${id}">+${e.hidden.length} ${e.hidden.length === 1 ? 'weiterer' : 'weitere'} ${isMe ? 'von dir' : `von ${esc(nameOf(e.friend))}`}</button></li>`);
+      for (const h of e.hidden) lis.push((await entryHtml(h, urls, opts)).replace('<li ', `<li hidden data-more-of="${id}" `));
+    }
+    parts.push(`<h3 class="fr-day">${esc(dayLabel(d.ts, now))}</h3><ul class="fr-feed">${lis.join('')}</ul>`);
+  }
+  return `<div class="fr-filter mini-seg" role="group" aria-label="Aktivitäten filtern">${[['all', 'Alle'], ['new', 'Neues & Fotos'], ['care', 'Pflege']].map(([k, l]) => `<button type="button" data-ffilter="${k}" aria-pressed="${frFilter === k}">${esc(l)}</button>`).join('')}</div>
+    <div class="fr-days" data-filter="${frFilter}">${parts.join('')}</div>`;
+}
+
+// Filter und „+2 weitere“: nur ein- und ausblenden, nichts neu zeichnen
+function bindFeed(root) {
+  const days = root.querySelector('.fr-days');
+  if (!days) return;
+  const tidy = () => {
+    days.querySelectorAll('.fr-day').forEach((h) => {
+      const ul = h.nextElementSibling;
+      h.hidden = !ul || ![...ul.children].some((li) => !li.hidden && getComputedStyle(li).display !== 'none');
+    });
+  };
+  // Die Grenze pro Freund und Tag gilt nur unter „Alle“; mit Filter ist die Liste ohnehin kürzer
+  const opened = new Set();
+  const apply = () => {
+    days.dataset.filter = frFilter;
+    days.querySelectorAll('[data-more-of]').forEach((li) => { li.hidden = frFilter === 'all' && !opened.has(li.dataset.moreOf); });
+    days.querySelectorAll('[data-more-row]').forEach((li) => { li.hidden = frFilter !== 'all' || opened.has(li.dataset.moreRow); });
+    tidy();
+  };
+  root.querySelectorAll('[data-ffilter]').forEach((b) => b.addEventListener('click', () => {
+    frFilter = b.dataset.ffilter;
+    root.querySelectorAll('[data-ffilter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    apply();
+  }));
+  root.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { opened.add(b.dataset.more); apply(); }));
+  apply();
 }
 
 // Klicks auf Reaktionen, überall wo Einträge stehen. Geändert wird nur die Reaktionszeile, nicht die Seite.
@@ -453,6 +605,7 @@ export async function viewFriends(urls, params) {
       app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 30; render(); });
       app.querySelector('#fr-newpill').addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); render(); });
       bindReactions(app);
+      bindFeed(app);
       if (frTab === 'feed') { Social.markSeen(); updateTabDot(); }
     },
   };

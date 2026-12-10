@@ -2682,3 +2682,22 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-in { animation: fr-in .28s ease-out both; }
 @keyframes fr-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fr-in { animation: none; } }
+
+/* Aufgeräumte Aktivitäten (2.9.8) */
+.fr-filter { margin: 0 0 6px; }
+.fr-days[data-filter="new"] [data-cat="care"],
+.fr-days[data-filter="care"] [data-cat="new"] { display: none; }
+.fr-more-row[hidden] { display: none; }
+.fr-more-row { list-style: none; padding: 2px 0 6px 52px; }
+.fr-more-btn { font-size: 14px; }
+.fr-fold { margin-top: 6px; }
+.fr-fold > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--moss); list-style: none; }
+.fr-fold > summary::-webkit-details-marker { display: none; }
+.fr-fold[open] > summary { margin-bottom: 4px; }
+.fr-feed.is-nested { margin: 0; padding: 0; }
+.fr-feed.is-nested .fr-item { padding-left: 0; }
+.fr-pstrip { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.fr-pthumb { position: relative; width: 64px; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--moss-soft); display: grid; place-items: center; }
+.fr-pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fr-pthumb .fr-fig { padding: 6px; }
+.fr-pthumb.is-more { font-weight: 650; color: var(--moss); font-size: 15px; }
