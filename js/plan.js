@@ -1,4 +1,5 @@
 // Reiter „Plan“: was in den nächsten 14 Tagen ansteht.
+// Oben die 14 Tage als Leiste, darunter nur der gewählte Tag (anfangs heute).
 import * as D from './dates.js';
 import * as Twin from './twin.js';
 import { icon } from './icons.js';
@@ -14,13 +15,18 @@ import { computeProgress, figureFor } from './progress.js';
 
 const DAYS = 14;
 const fmtDow = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
+const fmtLong = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+let selDay = null;
 
 function dayLabel(iso, today) {
   const diff = D.diffDays(today, iso);
   if (diff === 0) return 'Heute';
   if (diff === 1) return 'Morgen';
-  return D.formatShort(iso);
+  return fmtLong.format(D.parseISO(iso));
 }
+// Gießen zuerst, dann Eingewöhnung, Aussaat, Aufgaben, Saison
+const KIND_ORDER = { water: 0, change: 0, settle: 1, sow: 2, task: 3, season: 4 };
+const isWater = (it) => it.kind === 'water' || it.kind === 'change';
 
 export async function viewPlan(urls) {
   const data = await loadAll();
@@ -68,13 +74,22 @@ export async function viewPlan(urls) {
   const aftercare = data.plants.filter((p) => p.aftercare && p.aftercare.until >= today);
 
   const days = [...Array(DAYS)].map((_, i) => D.addDays(today, i));
-  const strip = `<div class="plan-strip" role="list">${days.map((iso) => {
-    const n = (byDay.get(iso) || []).length;
-    return `<a role="listitem" class="ps-day ${iso === today ? 'is-today' : ''} ${n ? 'has' : ''}" href="#day-${iso}" data-day="${iso}">
+  if (!selDay || selDay < today || selDay > end) selDay = today;
+  for (const list of byDay.values()) list.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+  // Punkte unter dem Tag: blau für Gießen, grün für alles andere
+  const dots = (list) => {
+    const w = list.filter(isWater).length;
+    const o = list.length - w;
+    const blue = Math.min(w, o ? 2 : 3);
+    return '<i class="is-water"></i>'.repeat(blue) + '<i class="is-other"></i>'.repeat(Math.min(o, 3 - blue));
+  };
+  const strip = `<div class="plan-strip" role="tablist" aria-label="Tag wählen">${days.map((iso) => {
+    const list = byDay.get(iso) || [];
+    return `<button type="button" role="tab" class="ps-day ${iso === today ? 'is-today' : ''} ${list.length ? 'has' : ''}" data-day="${iso}" aria-selected="${iso === selDay}" aria-label="${esc(dayLabel(iso, today))}${list.length ? `, ${list.length} ${list.length === 1 ? 'Eintrag' : 'Einträge'}` : ', nichts geplant'}">
       <span class="ps-dow">${esc(fmtDow.format(D.parseISO(iso)).replace('.', ''))}</span>
       <span class="ps-num">${D.parseISO(iso).getDate()}</span>
-      <span class="ps-dots">${n ? '<i></i>'.repeat(Math.min(n, 3)) : ''}</span>
-    </a>`;
+      <span class="ps-dots">${dots(list)}</span>
+    </button>`;
   }).join('')}</div>`;
 
   const itemHtml = (it) => {
@@ -114,32 +129,44 @@ export async function viewPlan(urls) {
     </li>`;
   };
 
-  const sections = days.filter((iso) => byDay.has(iso)).map((iso) => `<section class="plan-day" id="day-${iso}">
-      <h2 class="group-title">${esc(dayLabel(iso, today))}${iso !== today && D.diffDays(today, iso) > 1 ? '' : ` <span class="count">${esc(D.formatShort(iso))}</span>`}</h2>
-      <ul class="plan-items">${byDay.get(iso).map(itemHtml).join('')}</ul>
-    </section>`).join('');
+  // Jeder Tag als eigener Abschnitt, sichtbar ist nur der gewählte
+  const nextBusy = (iso) => days.find((d) => d > iso && byDay.has(d));
+  const sections = days.map((iso) => {
+    const list = byDay.get(iso);
+    const nb = list ? null : nextBusy(iso);
+    const diff = D.diffDays(today, iso);
+    return `<section class="plan-day" id="day-${iso}" data-dpanel="${iso}" ${iso === selDay ? '' : 'hidden'}>
+      <h2 class="group-title">${esc(dayLabel(iso, today))}${diff <= 1 ? ` <span class="count">${esc(D.formatShort(iso))}</span>` : ''}</h2>
+      ${list ? `<ul class="plan-items">${list.map(itemHtml).join('')}</ul>`
+        : `<p class="plan-empty">${diff === 0 ? 'Heute steht nichts an.' : 'An diesem Tag steht nichts an.'}</p>
+          ${nb ? `<button type="button" class="btn ghost block" data-goday="${nb}">Nächster Termin: ${esc(dayLabel(nb, today))}</button>` : ''}`}
+      ${diff > 0 && list?.some(isWater) ? '<p class="hint-small">Gießtermine sind hochgerechnet, als würdest du immer pünktlich gießen.</p>' : ''}
+    </section>`;
+  }).join('');
 
   const html = `<header class="hero"><div><h1 class="display">Plan</h1><p class="hero-date">Die nächsten 14 Tage</p></div></header>
     ${strip}
+    ${sections}
     ${aftercare.length ? `<section class="plan-after">
       <h2 class="group-title">Laufende Nachsorge</h2>
       <ul class="plan-items">${aftercare.map((p) => `<li class="pi"><a class="pi-link" href="#/plant/${esc(p.id)}">
         <span class="pi-ic">${icon.pot}</span>
         <span class="pi-text"><span class="pi-name">${esc(p.name)}</span><span class="pi-sub">${esc(p.aftercare.title || 'Nachsorge')}, bis ${esc(D.formatDayMonth(p.aftercare.until))}</span></span>
       </a></li>`).join('')}</ul>
-    </section>` : ''}
-    ${sections || '<p class="calm">In den nächsten 14 Tagen steht nichts an.</p>'}
-    <p class="hint-small">Gießtermine sind hochgerechnet, als würdest du immer pünktlich gießen.</p>`;
+    </section>` : ''}`;
 
   return {
     html,
     title: 'Plan',
     bind() {
-      document.querySelectorAll('.ps-day').forEach((a) => a.addEventListener('click', (e) => {
-        e.preventDefault();
-        const target = document.getElementById(`day-${a.dataset.day}`);
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }));
+      const show = (iso) => {
+        selDay = iso;
+        document.querySelectorAll('.ps-day').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.day === iso)));
+        document.querySelectorAll('.plan-day').forEach((sec) => { sec.hidden = sec.dataset.dpanel !== iso; });
+        document.querySelector(`.ps-day[data-day="${iso}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      };
+      document.querySelectorAll('.ps-day').forEach((b) => b.addEventListener('click', () => show(b.dataset.day)));
+      document.querySelectorAll('[data-goday]').forEach((b) => b.addEventListener('click', () => show(b.dataset.goday)));
     },
   };
 }

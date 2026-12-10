@@ -77,6 +77,7 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Punkte, Stufen und Abzeichen: Automatisch erscheinen sie für neue Nutzer erst nach 7 Tagen oder 10 Mal Gießen, mit einem kurzen Hinweis. Wer sie schon kennt, behält sie. Lassen sich ganz an- oder abschalten; aus heißt auch: keine Meldungen, kein Konfetti, Profil nur mit Sammlung.
 - Pflanzenseite: Oben nur Gießen und höchstens 3 Merkmale (Warnungen zuerst). Erdfeuchte-Vorhersage und Stufe stehen im Reiter „Pflege“, Raumklima ohne Messung ist eine schmale Zeile.
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
+- Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
 ## Katalog und Beispielfotos (2.9.13)
 

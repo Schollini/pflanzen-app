@@ -2934,3 +2934,18 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .disc-panel > .block-sec:first-child { margin-top: 18px; }
 .cat-sort { min-width: 0; flex: 0 1 auto; }
 .cat-sort select { max-width: 100%; text-overflow: ellipsis; }
+
+/* ---------- 2.10.2: Plan zeigt einen Tag auf einmal */
+.plan-strip .ps-day { appearance: none; font: inherit; cursor: pointer; }
+.ps-day[aria-selected="true"] { background: var(--moss-fill); border-color: var(--moss-fill); color: var(--on-moss); }
+.ps-day[aria-selected="true"] .ps-num { color: var(--on-moss); }
+.ps-day.is-today:not([aria-selected="true"]) { background: var(--surface); color: var(--moss); border: 2px solid var(--moss); }
+.ps-day.is-today:not([aria-selected="true"]) .ps-num { color: var(--ink); }
+.ps-dots i.is-other { background: var(--moss); }
+.ps-day[aria-selected="true"] .ps-dots i { background: var(--on-moss); }
+.ps-day[aria-selected="true"] .ps-dots i.is-other { opacity: .6; }
+.plan-day[hidden] { display: none; }
+.plan-empty { margin: 4px 0 14px; color: var(--ink-2); font-size: 16px; }
+.plan-day .hint-small { margin-top: 12px; }
+.ps-day.is-today:not([aria-selected="true"]) .ps-dots i.is-water { background: var(--water); }
+.ps-day.is-today:not([aria-selected="true"]) .ps-dots i.is-other { background: var(--moss); }
