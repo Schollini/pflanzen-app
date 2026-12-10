@@ -9,6 +9,7 @@ import {
 } from './app.js';
 import * as Social from './social.js';
 import { EMOJIS } from './social.js';
+import { cleanCode, prettyCode } from './crypto.js';
 import * as Share from './share.js';
 import * as Household from './household.js';
 import { scrollLocked } from './keyboard.js';
@@ -82,15 +83,18 @@ async function pic(owner, ref, urls, plant = null, kind = 'thumb') {
   }
   const src = await photoSrc(owner, ref, urls, kind);
   if (src) return `<img src="${src}" alt="" loading="lazy">`;
-  return figHtml(plant?.level || 1, plant?.kind || 'oval', plant?.id || 'x', 0);
+  const fig = figHtml(plant?.level || 1, plant?.kind || 'oval', plant?.id || 'x', 0);
+  // Foto eines Freundes lädt noch: Figur zeigen, später austauschen (Social.onPhoto)
+  return ref && owner !== 'me' ? `<span class="fr-wait" data-frp="${esc(owner)}|${esc(ref)}">${fig}</span>` : fig;
 }
 
 async function avatar(owner, profile, urls, size = '') {
   const src = profile?.avatar ? await photoSrc(owner, profile.avatar, urls) : null;
   const name = (profile?.name || '').trim();
+  const wait = !src && profile?.avatar && owner !== 'me' ? ` data-frp-av="${esc(owner)}|${esc(profile.avatar)}"` : '';
   const inner = src
     ? `<span class="avatar"><img src="${src}" alt=""></span>`
-    : `<span class="avatar is-empty tone-${profile?.tone || 0}">${name ? esc(name.slice(0, 1).toUpperCase()) : icon.leaf}</span>`;
+    : `<span class="avatar is-empty tone-${profile?.tone || 0}"${wait}>${name ? esc(name.slice(0, 1).toUpperCase()) : icon.leaf}</span>`;
   return G.framed(inner, profile?.frame || 'schlicht', size);
 }
 
@@ -224,6 +228,24 @@ function bindReactions(root) {
 
 // ---------- Reiter „Freunde“
 
+function serverIntro(sharing) {
+  const st = Social.getStatus();
+  return `<section class="fr-intro">
+    <div class="fr-intro-art" aria-hidden="true">${[['heart', 3, 'a'], ['long', 5, 'b'], ['round', 2, 'c']].map(([k, lv, sd], i) => `<span class="fr-intro-fig tone-${i + 1}">${G.plantFigure({ level: lv, kind: k, seed: sd })}</span>`).join('')}</div>
+    <h2 class="fr-intro-title">Schau, was bei deinen Freunden wächst</h2>
+    <ul class="fr-points">
+      <li>${icon.eye}<span>Live dabei: neue Pflanzen, Fotos und Gießen erscheinen sofort.</span></li>
+      <li>${icon.lock}<span>Du bestimmst, was du teilst. Alles ist verschlüsselt, nur deine Freunde können es lesen.</span></li>
+      <li>${icon.user}<span>Kein Konto, kein Passwort. Ihr verbindet euch mit einem Code.</span></li>
+    </ul>
+    ${st === 'connecting' ? '<p class="fr-status" role="status"><span class="spinner" aria-hidden="true"></span>Verbinde …</p>' : ''}
+    ${st === 'error' ? `<p class="fr-status is-error" role="alert">${icon.alert}<span>${esc(Social.getError())}</span></p>` : ''}
+    <button type="button" class="btn primary block" data-invite>${icon.userPlus}<span>Freunde einladen</span></button>
+    <button type="button" class="btn ghost block" data-accept>${icon.link}<span>Einladung annehmen</span></button>
+    <a class="text-link fr-intro-share" href="#/friends/share">${sharing ? 'Was du teilst, ändern' : 'Erst festlegen, was du teilst'}</a>
+  </section>`;
+}
+
 function introHtml(sharing) {
   const figs = [['heart', 3, 'a'], ['long', 5, 'b'], ['round', 2, 'c']].map(([k, lv, s], i) => `<span class="fr-intro-fig tone-${i + 1}">${G.plantFigure({ level: lv, kind: k, seed: s })}</span>`).join('');
   return `<section class="fr-intro">
@@ -279,7 +301,15 @@ export async function viewFriends(urls, params) {
 
   if (mode === 'off') {
     const { share } = await Share.getSocial();
-    return { html: head + introHtml(share.enabled), title: 'Freunde' };
+    const withServer = Social.available();
+    return {
+      html: head + (withServer ? serverIntro(share.enabled) : introHtml(share.enabled)),
+      title: 'Freunde',
+      bind() {
+        app.querySelector('[data-invite]')?.addEventListener('click', openInvite);
+        app.querySelector('[data-accept]')?.addEventListener('click', () => openAccept());
+      },
+    };
   }
 
   const wanted = params?.get('tab');
@@ -297,8 +327,16 @@ export async function viewFriends(urls, params) {
 
   const rows = [];
   for (const f of friends) rows.push(await friendRow(f, urls));
-  const listInner = `${rows.length ? `<ul class="fr-list">${rows.join('')}</ul>` : '<div class="empty compact"><p>Noch keine Freunde.</p></div>'}
-    <button type="button" class="btn ghost block fr-invite-btn" data-invite>${icon.userPlus}<span>Freunde einladen</span></button>`;
+  const waiting = Social.pending();
+  const pendRows = waiting.map((w) => `<li><div class="fr-row is-pending">
+    <span class="fr-row-av"><span class="av-frame is-mid"><span class="avatar is-empty">${w.name ? esc(w.name.slice(0, 1).toUpperCase()) : icon.user}</span></span></span>
+    <span class="fr-row-text"><span class="fr-row-name">${esc(w.name || 'Neuer Freund')}</span><span class="fr-row-last">Wartet auf Bestätigung. Das klappt, sobald ${esc(w.name || 'er oder sie')} die App öffnet.</span></span>
+  </div></li>`).join('');
+  const listInner = `${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : '<div class="empty compact"><p>Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p></div>'}
+    <div class="btn-row fr-list-actions">
+      <button type="button" class="btn ghost" data-invite>${icon.userPlus}<span>Einladen</span></button>
+      <button type="button" class="btn ghost" data-accept>${icon.link}<span>Annehmen</span></button>
+    </div>`;
 
   const myReactions = items.filter((x) => x.kind === 'reaction').slice(0, 5);
   const rxLis = [];
@@ -342,7 +380,8 @@ export async function viewFriends(urls, params) {
       };
       app.querySelectorAll('[data-frtab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.frtab)));
       app.querySelector('#fr-invite')?.addEventListener('click', openInvite);
-      app.querySelector('[data-invite]')?.addEventListener('click', openInvite);
+      app.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', openInvite));
+      app.querySelectorAll('[data-accept]').forEach((b) => b.addEventListener('click', () => openAccept()));
       app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 30; render(); });
       app.querySelector('#fr-newpill').addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); render(); });
       bindReactions(app);
@@ -358,6 +397,16 @@ export async function viewFriend(urls, fid) {
   const { friends, items, own, ownItems } = await Social.feed();
   const f = isMe ? own : friends.find((x) => x.id === fid);
   const back = isMe ? '/friends?tab=me' : '/friends?tab=list';
+  const waiting = !isMe && !f ? Social.pending().find((w) => w.id === fid) : null;
+  if (waiting) {
+    return {
+      html: topBar({ backTo: back, backLabel: 'Freunde', title: '' }) + `<div class="empty">
+        <span class="empty-mark">${icon.clock}</span>
+        <p>Du hast die Einladung${waiting.name ? ` von ${esc(waiting.name)}` : ''} angenommen. Sobald ${esc(waiting.name || 'die andere Person')} Pflanzpate öffnet, seid ihr verbunden und seht gegenseitig, was ihr teilt.</p>
+        <a class="btn primary" href="#/friends?tab=list">Zu den Freunden</a></div>`,
+      title: 'Freunde',
+    };
+  }
   if (!f) {
     return {
       html: topBar({ backTo: back, backLabel: 'Freunde', title: '' }) + `<div class="empty"><p>${isMe ? 'Du teilst gerade nichts. Schalte das Teilen ein, dann siehst du hier, was deine Freunde von dir sehen.' : 'Diese Person ist nicht mehr in deiner Freundesliste.'}</p>
@@ -396,7 +445,7 @@ export async function viewFriend(urls, fid) {
     </div>
     <p class="muted small fr-since">Pflanzenfreund seit ${esc(fmtMonthYear.format(D.parseISO(p.since || D.todayISO())))}</p>
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
-    ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : '<p class="muted">Noch keine Pflanzen sichtbar.</p>'}
+    ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : `<p class="muted">${f.sharing === false ? `${esc(nameOf(f))} teilt gerade nichts.` : 'Noch keine Pflanzen sichtbar.'}</p>`}
     ${plants.some((x) => x.status) ? '<p class="fr-legend"><span><i class="fr-st is-ok"></i>Gut versorgt</span><span><i class="fr-st is-soon"></i>Bald gießen</span><span><i class="fr-st is-overdue"></i>Hat Durst</span></p>' : ''}
     ${lis.length ? `<h2 class="sub-title">Zuletzt</h2><ul class="fr-feed is-plain">${lis.join('')}</ul>` : ''}
     ${isMe ? '' : `<button type="button" class="link-btn danger-link fr-remove" id="fr-remove">${esc(nameOf(f))} entfernen</button>`}`;
@@ -552,10 +601,10 @@ export async function viewShare(urls, params) {
 
     <h2 class="sub-title" id="server">Server</h2>
     <div class="set-group sh-group"><div class="sh-body">
-      <p class="sh-server">${icon.server}<span><b>${mode === 'server' ? esc(Social.getAdapter()?.label || 'Verbunden') : 'Noch keiner eingerichtet'}</b>${mode === 'server' ? '' : '<small>Ohne Server bleibt alles auf diesem iPhone. Sobald einer eingerichtet ist, verbinden sich echte Freunde über Einladungen. Alles hier bleibt dabei gleich.</small>'}</span></p>
-      <details class="why" ${openServer ? 'open' : ''}><summary>Wie geht es weiter?</summary>
-        <p class="muted small">Zur Wahl stehen Firebase von Google (kostenlos mit deinem Google-Konto) oder ein eigener kleiner Rechner wie ein Raspberry Pi bei dir zu Hause. Die App ist für beide vorbereitet: Es kommt nur ein Baustein dazu, der mit dem Server spricht.</p>
-      </details>
+      <p class="sh-server">${icon.server}<span><b>${mode === 'server' ? `${esc(Social.getAdapter()?.label || 'Verbunden')}, verbunden` : Social.available() ? (Social.getStatus() === 'error' ? 'Gerade nicht erreichbar' : 'Firebase, noch nicht verbunden') : 'Noch keiner eingerichtet'}</b>
+        <small>${mode === 'server' || Social.available()
+    ? `Dein Stand, deine Fotos und Reaktionen werden auf diesem iPhone verschlüsselt, bevor sie hochgehen. Nur deine Freunde haben den Schlüssel.${mode === 'server' ? '' : ' Verbunden wird erst, wenn du einlädst oder eine Einladung annimmst.'}`
+    : 'Ohne Server bleibt alles auf diesem iPhone. Sobald einer eingerichtet ist, verbinden sich Freunde über Einladungen. Alles hier bleibt dabei gleich.'}</small></span></p>
     </div></div>
 
     <h2 class="sub-title">Wiederherstellen${mode === 'server' ? ' und löschen' : ''}</h2>
@@ -592,7 +641,7 @@ export async function viewShare(urls, params) {
         await render();
       }));
       app.querySelector('#sh-delete')?.addEventListener('click', async () => {
-        const ok = await confirmBox('Alles, was du geteilt hast, vom Server löschen? Deine Freunde sehen danach nichts mehr von dir. Deine Pflanzen auf diesem iPhone bleiben.', 'Löschen');
+        const ok = await confirmBox('Alles, was du geteilt hast, vom Server löschen? Dabei enden auch alle Freundschaften, für neue braucht es neue Einladungen. Deine Pflanzen auf diesem iPhone bleiben.', 'Löschen');
         if (!ok) return;
         await Social.deleteAll();
         await Share.saveSocial({ share: { enabled: false } });
@@ -637,72 +686,127 @@ async function qrSvg(text) {
 }
 
 export async function openInvite() {
-  const inv = await Social.createInvite();
-  const pretty = inv.code.replace(/(.{3})(?=.)/g, '$1 ');
   sheet.innerHTML = `<div class="sheet-form inv-form">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>Freunde einladen</h2>
-    ${inv.live ? '<p class="muted">Schick den Link oder lass den QR-Code scannen. Sobald dein Freund annimmt, seht ihr, was der andere teilt.</p>'
-      : '<p class="sh-note">Einladungen funktionieren, sobald ein Server eingerichtet ist. So wird es aussehen:</p>'}
-    <div class="qr-box ${inv.live ? '' : 'is-preview'}">${await qrSvg(inv.url)}</div>
+    <div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>Einladung wird erstellt …</p></div>
+  </div>`;
+  if (!sheet.open) sheet.showModal();
+  let inv;
+  try {
+    inv = await Social.createInvite();
+  } catch (ex) {
+    sheet.querySelector('.advice-loading').outerHTML = `<p class="form-error" role="alert">${esc(ex.message)}</p><button type="button" class="btn ghost block" data-cancel>Schließen</button>`;
+    sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+    return;
+  }
+  const { share } = await Share.getSocial();
+  const pretty = prettyCode(inv.code);
+  const text = `Lass uns unsere Pflanzen in Pflanzpate teilen! Öffne Pflanzpate, tippe unter „Freunde“ auf „Einladung annehmen“ und gib den Code ${pretty} ein. Oder öffne diesen Link:`;
+  sheet.innerHTML = `<div class="sheet-form inv-form">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>Freunde einladen</h2>
+    <p class="muted">Schick den Link per WhatsApp, lass den QR-Code scannen oder sag den Code. Er gilt ${esc(inv.days || 7)} Tage und für mehrere Freunde.</p>
+    ${share.enabled ? '' : `<p class="sh-note">${icon.lock}<span>Du teilst gerade nichts. Deine Freunde sehen erst etwas, wenn du es unter <a class="text-link" href="#/friends/share">Teilen</a> einschaltest.</span></p>`}
+    <div class="qr-box">${await qrSvg(inv.url)}</div>
     <p class="inv-code">Code <b>${esc(pretty)}</b></p>
     <div class="btn-row">
-      <button type="button" class="btn primary" id="inv-share" ${inv.live ? '' : 'disabled'}>${icon.share}<span>Link teilen</span></button>
-      <button type="button" class="btn ghost" id="inv-copy" ${inv.live ? '' : 'disabled'}>${icon.link}<span>Kopieren</span></button>
+      <button type="button" class="btn primary" id="inv-share">${icon.share}<span>Teilen</span></button>
+      <button type="button" class="btn ghost" id="inv-copy">${icon.link}<span>Kopieren</span></button>
     </div>
-    <details class="why"><summary>Code von einem Freund eingeben</summary>
-      <div class="own-row"><input id="inv-in" placeholder="z. B. ABC DEF" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="btn ghost" id="inv-go">Verbinden</button></div>
-      <p class="form-status" id="inv-status" role="status"></p>
-    </details>
     <button type="button" class="link-btn" data-cancel>Schließen</button>
   </div>`;
   sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
   sheet.querySelector('#inv-share').addEventListener('click', async () => {
-    try { await navigator.share({ title: 'Pflanzpate', text: 'Lass uns unsere Pflanzen teilen:', url: inv.url }); } catch { /* abgebrochen */ }
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Pflanzpate', text, url: inv.url }); } catch { /* abgebrochen */ }
+    } else {
+      try { await navigator.clipboard.writeText(`${text} ${inv.url}`); toast('Einladung kopiert'); } catch { toast('Kopieren hat nicht geklappt'); }
+    }
   });
   sheet.querySelector('#inv-copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(inv.url); toast('Link kopiert'); } catch { toast('Kopieren hat nicht geklappt'); }
+    try { await navigator.clipboard.writeText(`${text} ${inv.url}`); toast('Einladung kopiert'); } catch { toast('Kopieren hat nicht geklappt'); }
   });
-  sheet.querySelector('#inv-go').addEventListener('click', async () => {
-    const st = sheet.querySelector('#inv-status');
-    const code = sheet.querySelector('#inv-in').value.replace(/\s+/g, '').toUpperCase();
-    if (!code) { st.textContent = 'Gib den Code ein.'; return; }
+}
+
+// Einladung annehmen: Code eintippen oder Link einfügen
+export function openAccept(prefill = '') {
+  sheet.innerHTML = `<form class="sheet-form" novalidate>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>Einladung annehmen</h2>
+    <p class="muted">Gib den Code aus der Einladung ein oder füg den ganzen Link ein.</p>
+    <label class="field"><span>Code oder Link</span><input name="code" value="${esc(prefill)}" placeholder="z. B. ABCD EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    ${navigator.clipboard?.readText ? `<button type="button" class="btn ghost block" id="acc-paste">${icon.link}<span>Aus der Zwischenablage einfügen</span></button>` : ''}
+    <p class="form-error" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
+      <button type="submit" class="btn primary">Verbinden</button>
+    </div>
+  </form>`;
+  const form = sheet.querySelector('form');
+  const err = form.querySelector('.form-error');
+  form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.querySelector('#acc-paste')?.addEventListener('click', async () => {
+    try { form.code.value = await navigator.clipboard.readText(); } catch { err.textContent = 'Einfügen hat nicht geklappt. Halt den Finger ins Feld und wähle „Einsetzen“.'; }
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = cleanCode(form.code.value);
+    if (!code) { err.textContent = 'Das sieht nicht nach einem Einladungscode aus. Er hat 8 Zeichen, zum Beispiel ABCD EFGH.'; return; }
+    const btn = form.querySelector('[type="submit"]');
+    btn.disabled = true;
+    err.textContent = '';
     try {
       const r = await Social.acceptInvite(code);
       sheet.close();
-      toast(`Verbunden mit ${r.name}`);
+      toast(r.already ? `Mit ${r.name || 'diesem Freund'} bist du schon verbunden` : `Einladung${r.name ? ` von ${r.name}` : ''} angenommen`);
+      frTab = 'list';
       go(`/friends/u/${r.friendId}`);
     } catch (ex) {
-      st.textContent = ex.message;
+      err.textContent = ex.message;
+      btn.disabled = false;
     }
   });
   sheet.showModal();
 }
 
-// Einladungslink geöffnet
+// Einladungslink geöffnet. Auf dem iPhone landet ein Link aus WhatsApp in Safari, nicht in der App vom Home-Bildschirm.
+// Darum: Code zeigen und erklären, wie man ihn in der App eingibt. Wer Pflanzpate direkt hier nutzt, nimmt gleich an.
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
 export async function viewJoin(urls, params) {
-  const code = (params?.get('c') || '').toUpperCase();
-  const live = Social.hasServer();
+  const code = cleanCode(params?.get('c') || '');
+  const head = topBar({ backTo: '/friends', backLabel: 'Freunde', title: 'Einladung' });
+  if (!code) {
+    return { html: head + '<div class="empty"><p>Dieser Einladungslink ist unvollständig. Bitte um einen neuen.</p><a class="btn primary" href="#/friends">Zu den Freunden</a></div>', title: 'Einladung' };
+  }
+  if (!Social.available()) {
+    return { html: head + `<div class="empty"><span class="empty-mark">${icon.userPlus}</span><p>Du hast eine Einladung bekommen. Damit ihr euch verbinden könnt, braucht diese Version der App noch ihren Server. Lade die App neu, wenn ein Hinweis auf eine neue Version erscheint.</p><a class="btn primary" href="#/friends">Zu den Freunden</a></div>`, title: 'Einladung' };
+  }
+  const inApp = standalone();
+  const html = head + `<section class="join">
+    <span class="empty-mark">${icon.userPlus}</span>
+    <h1 class="join-title">Jemand möchte seine Pflanzen mit dir teilen</h1>
+    <p class="join-code">Code <b>${esc(prettyCode(code))}</b></p>
+    ${inApp ? `<button type="button" class="btn primary block" id="join-go">Einladung annehmen</button>` : `
+      <ol class="steps join-steps">
+        <li>Tipp auf „Code kopieren“.</li>
+        <li>Öffne <b>Pflanzpate</b> von deinem Home-Bildschirm.</li>
+        <li>Unter „Freunde“ auf „Einladung annehmen“ tippen und einfügen.</li>
+      </ol>
+      <button type="button" class="btn primary block" id="join-copy">${icon.link}<span>Code kopieren</span></button>
+      <p class="muted small">Noch kein Pflanzpate? Tippe in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Oder nutze die App gleich hier im Browser:</p>
+      <button type="button" class="btn ghost block" id="join-go">Hier im Browser annehmen</button>`}
+    <p class="form-status" id="join-status" role="status"></p>
+  </section>`;
   return {
-    html: topBar({ backTo: '/friends', backLabel: 'Freunde', title: 'Einladung' }) + `<div class="empty">
-      <span class="empty-mark">${icon.userPlus}</span>
-      <p>${live ? 'Jemand möchte seine Pflanzen mit dir teilen.' : 'Du hast eine Einladung bekommen. Damit ihr euch verbinden könnt, braucht die App einen Server, und der ist noch nicht eingerichtet.'}</p>
-      ${live ? `<button type="button" class="btn primary" id="join-go">Einladung annehmen</button><p class="form-status" id="join-status" role="status"></p>` : '<a class="btn primary" href="#/friends">Zu den Freunden</a>'}
-      ${code ? `<p class="muted small">Code ${esc(code)}</p>` : ''}
-    </div>`,
+    html,
     title: 'Einladung',
     bind() {
-      app.querySelector('#join-go')?.addEventListener('click', async (e) => {
-        e.currentTarget.disabled = true;
-        try {
-          const r = await Social.acceptInvite(code);
-          toast(`Verbunden mit ${r.name}`);
-          go(`/friends/u/${r.friendId}`);
-        } catch (ex) {
-          app.querySelector('#join-status').textContent = ex.message;
-          e.currentTarget.disabled = false;
-        }
+      app.querySelector('#join-copy')?.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(code); toast('Code kopiert. Jetzt Pflanzpate öffnen.'); } catch { toast(`Code: ${prettyCode(code)}`); }
       });
+      app.querySelector('#join-go').addEventListener('click', () => openAccept(prettyCode(code)));
     },
   };
 }
@@ -746,7 +850,8 @@ const busy = () => sheet.open || document.getElementById('confirm')?.open || doc
   || scrollLocked() || !!document.querySelector('.fr-pick:not([hidden])') || document.activeElement?.matches?.('input, textarea, select');
 
 let pendingLive = false;
-async function onLive() {
+async function onLive(info) {
+  if (info?.joined) toast(`${info.joined} ist jetzt mit dir verbunden`);
   const path = (location.hash.slice(1) || '/').split('?')[0];
   if (path.startsWith('/friends') && path !== '/friends/share' && path !== '/friends/join') {
     if (busy()) { pendingLive = true; return; }
@@ -771,7 +876,18 @@ async function onLive() {
 }
 
 export function installLive() {
-  Social.onUpdate(() => { onLive().catch((ex) => console.error(ex)); });
+  Social.onUpdate((info) => { onLive(info).catch((ex) => console.error(ex)); });
+  // Nachgeladene Fotos an Ort und Stelle einsetzen, ohne die Seite neu zu zeichnen
+  Social.onPhoto((owner, ref, url) => {
+    const key = `${owner}|${ref}`;
+    document.querySelectorAll('[data-frp]').forEach((el) => { if (el.dataset.frp === key) el.outerHTML = `<img src="${url}" alt="">`; });
+    document.querySelectorAll('[data-frp-av]').forEach((el) => {
+      if (el.dataset.frpAv !== key) return;
+      el.classList.remove('is-empty');
+      el.removeAttribute('data-frp-av');
+      el.innerHTML = `<img src="${url}" alt="">`;
+    });
+  });
   // Liegengebliebene Aktualisierung nachholen, sobald nichts mehr offen ist
   document.addEventListener('close', () => { if (pendingLive) setTimeout(() => onLive(), 300); }, true);
   setInterval(() => {

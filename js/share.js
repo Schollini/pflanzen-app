@@ -54,16 +54,46 @@ export async function saveSocial(patch) {
   return next;
 }
 
-// Zufällige Kennung statt Konto. Kommt mit in die Datensicherung, damit ein neues iPhone dieselbe Kennung bekommt.
+// Zufällige Kennung statt Konto, dazu die Schlüssel fürs verschlüsselte Teilen (crypto.js).
+// Kommt mit in die Datensicherung: Auf einem neuen iPhone meldet sich die App damit bei den Freunden zurück.
 export async function identity() {
   const s = await getSocial();
-  if (s.identity) return s.identity;
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  const secret = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const id = { id: uid(), secret, createdAt: Date.now() };
-  await saveSocial({ identity: id });
-  return id;
+  const cur = s.identity || {};
+  if (cur.id && cur.key && cur.pub && cur.priv) return cur;
+  const C = await import('./crypto.js');
+  const next = { ...cur };
+  if (!next.id) next.id = uid();
+  if (!next.secret) next.secret = C.b64(C.randomBytes(24));
+  if (!next.createdAt) next.createdAt = Date.now();
+  if (!next.key) next.key = C.newContentKey();
+  if (!next.pub || !next.priv) Object.assign(next, await C.newKeyPair());
+  await saveSocial({ identity: next });
+  return next;
+}
+
+// ---------- Freunde (mit ihren Schlüsseln), unabhängig vom Server
+
+const FRIENDS_ID = 'social-friends';
+export async function getFriends() {
+  return ((await db.get('meta', FRIENDS_ID))?.items || []).filter((f) => f && f.id);
+}
+export async function saveFriend(rec) {
+  const items = await getFriends();
+  const i = items.findIndex((f) => f.id === rec.id);
+  if (i >= 0) items[i] = { ...items[i], ...rec }; else items.push(rec);
+  await db.put('meta', { id: FRIENDS_ID, items });
+  return rec;
+}
+export async function dropFriend(id) {
+  const items = await getFriends();
+  await db.put('meta', { id: FRIENDS_ID, items: items.filter((f) => f.id !== id) });
+}
+export async function clearFriends() {
+  await db.put('meta', { id: FRIENDS_ID, items: [] });
+}
+
+export async function profileName() {
+  return ((await Progress.getProfile()).name || '').trim();
 }
 
 export const isShared = (plant, share) => (typeof plant?.shared === 'boolean' ? plant.shared : !!share.autoShare);

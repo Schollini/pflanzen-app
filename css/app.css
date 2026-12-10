@@ -2632,3 +2632,22 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .pg-item.is-marked { outline: 3px solid var(--water); outline-offset: -3px; }
 .pg-vis { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--water); color: #fff; }
 .pg-vis svg { width: 13px; height: 13px; stroke-width: 2.4; }
+
+/* ---------- Freunde über Firebase (2.9) */
+.fr-wait { display: contents; }
+.fr-status { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--ink-2); }
+.fr-status .spinner { width: 18px; height: 18px; }
+.fr-status.is-error { color: var(--alarm); font-weight: 550; }
+.fr-status svg { width: 18px; height: 18px; flex: none; }
+.fr-intro-share { justify-self: center; margin-top: 0; }
+.fr-list-actions { margin-top: 14px; }
+.fr-row.is-pending { cursor: default; grid-template-columns: auto minmax(0, 1fr); }
+.fr-row.is-pending .avatar { color: var(--ink-2); background: var(--line); }
+.join { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 18px 0 8px; }
+.join .empty-mark { margin: 0; }
+.join-title { margin: 0; font-family: var(--display); font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; max-width: 18ch; }
+.join-code { margin: 0; font-size: 15px; color: var(--ink-2); }
+.join-code b { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: .08em; color: var(--ink); font-size: 20px; }
+.join-steps { text-align: left; justify-self: stretch; margin: 0; }
+.join .btn { justify-self: stretch; }
+.join .muted { margin: 4px 0 0; }

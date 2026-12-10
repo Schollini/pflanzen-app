@@ -1,0 +1,77 @@
+rules_version = '2';
+
+// Sicherheitsregeln für den Freunde-Bereich von Pflanzpate.
+// In der Firebase-Konsole unter Firestore Database → Regeln einfügen und veröffentlichen.
+// Alle Inhalte sind auf dem iPhone verschlüsselt. Die Regeln sorgen zusätzlich dafür,
+// dass jeder nur seine eigenen Daten ändert und nur die Daten seiner Freunde lesen kann.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function friendOf(uid) {
+      return me() in get(/databases/$(database)/documents/users/$(uid)).data.friends;
+    }
+    // Ein Dokument höchstens etwa 900 KB groß (Firestore erlaubt 1 MiB)
+    function small(field) {
+      return !(field in request.resource.data) || request.resource.data[field] == null
+        || request.resource.data[field].size() < 950000;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (me() == uid || me() in resource.data.friends);
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['pub', 'friends', 'data', 'updatedAt'])
+        && request.resource.data.friends is list
+        && request.resource.data.friends.size() <= 300
+        && small('data');
+      allow delete: if signedIn() && me() == uid;
+
+      // Fotos: nur der Besitzer schreibt, Freunde lesen
+      match /photos/{ref} {
+        allow get: if signedIn() && (me() == uid || friendOf(uid));
+        allow list: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && request.resource.data.keys().hasOnly(['data']) && small('data');
+        allow delete: if signedIn() && me() == uid;
+      }
+
+      // Posteingang: jeder Angemeldete darf genau eine Nachricht unter seiner eigenen Kennung ablegen,
+      // nur der Empfänger liest und löscht
+      match /inbox/{from} {
+        allow create, update: if signedIn() && me() == from
+          && request.resource.data.from == from
+          && request.resource.data.keys().hasOnly(['from', 'pub', 'type', 'data', 'at'])
+          && request.resource.data.type in ['hello', 'welcome', 'move', 'bye']
+          && small('data');
+        allow read, delete: if signedIn() && me() == uid;
+      }
+
+      // Reaktionen auf die Einträge von uid: Freunde (und uid selbst) lesen,
+      // jeder schreibt und löscht nur seine eigenen
+      match /reactions/{rid} {
+        allow read: if signedIn() && (me() == uid || friendOf(uid));
+        allow create, update: if signedIn()
+          && rid.matches(me() + '_[0-9a-f]+')
+          && request.resource.data.from == me()
+          && request.resource.data.keys().hasOnly(['from', 'data', 'at'])
+          && (me() == uid || friendOf(uid))
+          && small('data');
+        allow delete: if signedIn() && (me() == uid || rid.matches(me() + '_[0-9a-f]+'));
+      }
+    }
+
+    // Einladungen: verschlüsselt mit dem Code, abrufbar nur mit der genauen Kennung und solange sie gilt
+    match /invites/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.expires > request.time);
+      allow list: if signedIn() && resource.data.owner == me();
+      allow create: if signedIn()
+        && request.resource.data.owner == me()
+        && request.resource.data.keys().hasOnly(['owner', 'data', 'expires'])
+        && request.resource.data.expires is timestamp
+        && request.resource.data.expires < request.time + duration.value(8, 'd')
+        && small('data');
+      allow delete: if signedIn() && resource.data.owner == me();
+    }
+  }
+}

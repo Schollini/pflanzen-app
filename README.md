@@ -236,3 +236,14 @@ Neuer Reiter „Freunde“. Er ist so gebaut, dass später ein Server dazukommen
 
 - `js/share.js` baut aus den eigenen Daten den geteilten Stand (Format-Version 1): Profil, freigegebene Pflanzen, Aktivitäten der letzten 30 Tage und Verweise auf die freigegebenen Fotos.
 - `js/social.js` ist die einzige Stelle, die mit einem Server spricht. Ein Server wird mit `registerServer(typ, …)` angemeldet und über `meta 'social' → server` gewählt. Die nötigen Methoden stehen oben in der Datei: verbinden, eigenen Stand hochladen, Stände der Freunde, Reaktionen, Einladungen, Freund entfernen, alles löschen, Foto-Adressen.
+
+## Freunde über Firebase (2.9.0)
+
+- **Server:** Firebase (Firestore in Frankfurt, anonyme Anmeldung) im kostenlosen Spark-Tarif. Die Zugangsdaten stehen in `js/firebase-config.js`. Sie sind bei Firebase öffentlich gedacht. Solange dort `null` steht, gibt es keinen Server.
+- **Verschlüsselt:** Geteilter Stand, Fotos (auf höchstens 900 Pixel verkleinert) und Reaktionen werden auf dem iPhone mit AES-GCM verschlüsselt (`js/crypto.js`). Den Schlüssel bekommen Freunde über die Einladung. Firebase sieht nur Zeichensalat, zufällige Kennungen und wer mit wem verbunden ist.
+- **Einladen:** Code mit 8 Zeichen, als Link (WhatsApp), QR-Code oder zum Ansagen, 7 Tage gültig, für mehrere Freunde. Die Einladung liegt mit dem Code verschlüsselt auf dem Server. Wer annimmt, schickt seinen eigenen Schlüssel verschlüsselt zurück (ECDH). Ist die App des Einladenden offen, sind beide sofort verbunden, sonst beim nächsten Öffnen.
+- **iPhone:** Links aus WhatsApp öffnen Safari, nicht die App vom Home-Bildschirm. Die Einladungsseite zeigt deshalb den Code zum Kopieren und erklärt, wo man ihn in der App einfügt.
+- **Neues iPhone:** Mit eingespielter Datensicherung meldet sich die App mit ihrem Schlüssel bei allen Freunden zurück und bekommt neue Zugriffsrechte. Die Sicherungsdatei enthält dafür die eigenen Schlüssel, also gut aufbewahren.
+- **Entfernen und Löschen:** Entfernen beendet die Freundschaft auf beiden Seiten. „Geteilte Daten löschen“ löscht alles vom Server und beendet alle Freundschaften.
+- **Regeln:** `firestore.rules` in der Firebase-Konsole unter Firestore → Regeln einfügen. Jeder ändert nur seine eigenen Daten, lesen dürfen nur Freunde. Für Tests gibt es einen Nachbau von Firestore samt Regeln (`tools/fbmock.py`, nicht im Repository).
+

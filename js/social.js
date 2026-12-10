@@ -1,48 +1,58 @@
 // Freunde: eine Schicht zwischen den Ansichten und einem Server.
-// Solange kein Server eingerichtet ist, gibt es keine Freunde, nur den eigenen geteilten Stand zur Vorschau.
-// Ein Server (Firebase, PocketBase auf einem Raspberry Pi …) kommt als Adapter dazu (registerServer).
-// An den Ansichten ändert sich dabei nichts.
+// Eingebaut ist Firebase (fb-adapter.js), sobald js/firebase-config.js ausgefüllt ist. Ein anderer Server
+// (zum Beispiel PocketBase auf einem Raspberry Pi) kommt als weiterer Adapter dazu. An den Ansichten ändert sich nichts.
+// Verbunden wird erst, wenn jemand den Freunde-Bereich wirklich nutzt (einlädt oder eine Einladung annimmt).
 //
 // Ein Adapter ist ein Objekt mit:
 //   id, label                          Kennung und Anzeigename
-//   connect({ identity, onUpdate })    verbinden, Live-Änderungen abonnieren und bei jeder Änderung onUpdate() aufrufen
+//   connect({ onUpdate, onPhoto })     verbinden, Live-Änderungen abonnieren und bei jeder Änderung onUpdate(info?) aufrufen;
+//                                      onPhoto(owner, ref, url), wenn ein Foto eines Freundes nachgeladen ist
 //   disconnect()                       trennen
 //   publish(snapshot, { photo })       eigenen geteilten Stand hochladen (Format: share.js, buildSnapshot);
 //                                      null heißt: nichts mehr teilen. photo(ref, 'thumb' | 'full') liefert ein Foto als Blob.
 //   friends()                          Stände aller Freunde im selben Format, offline der zuletzt bekannte
+//   pending()                          Freunde, die noch bestätigen müssen: [{ id, name, since }]
 //   reactions()                        [{ owner, itemId, from, emoji, ts }]; owner 'me' sind deine Einträge, from 'me' deine Reaktionen
 //   react(owner, itemId, emoji|null)   eigene Reaktion setzen oder entfernen
-//   createInvite()                     { code }  (den Link baut social.js)
+//   createInvite()                     { code, days }  (den Link baut social.js)
 //   acceptInvite(code)                 { friendId, name }
 //   removeFriend(friendId)
 //   deleteAll()                        alles von dir auf dem Server löschen
-//   photoUrl(owner, ref)               Adresse eines Fotos eines Freundes (ohne await), null wenn keins
-import { onChange, versions } from './db.js';
-import { db } from './db.js';
+//   photoUrl(owner, ref)               Adresse eines Fotos eines Freundes (ohne await), null solange es noch lädt
+import { onChange, versions, db } from './db.js';
 import * as Share from './share.js';
+import { FIREBASE } from './firebase-config.js';
 
 export const EMOJIS = ['💚', '🌱', '😍', '💧', '👏'];
 
-// Hier kommen echte Server dazu, z. B. registerServer('pocketbase', (config) => createPocketBaseAdapter(config)).
-// Gewählt wird der Server über meta 'social' → server: { type, … }.
+// Gewählt wird der Server über meta 'social' → server: { type }.
 const SERVERS = {};
 export function registerServer(type, factory) { SERVERS[type] = factory; }
+if (FIREBASE) registerServer('firebase', async () => (await import('./fb-adapter.js')).createFirebaseAdapter(FIREBASE));
+const DEFAULT_SERVER = FIREBASE ? 'firebase' : null;
 
 const SEEN_KEY = 'pflanzen.friendsSeen';
 const listeners = new Set();
+const photoListeners = new Set();
 let adapter = null;
 let mode = 'off'; // 'off' | 'server'
+let status = 'off'; // 'off' | 'connecting' | 'online' | 'error'
+let lastError = '';
 let started = false;
 
 export const getMode = () => mode;
+export const getStatus = () => status;
+export const getError = () => lastError;
 export const getAdapter = () => adapter;
 export const hasServer = () => mode === 'server';
-export const serverNames = () => Object.keys(SERVERS);
+// Ist ein Server eingebaut, den man einschalten kann?
+export const available = () => !!(DEFAULT_SERVER && SERVERS[DEFAULT_SERVER]) || Object.keys(SERVERS).length > 0;
 
 export function onUpdate(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-function notify() {
+export function onPhoto(fn) { photoListeners.add(fn); return () => photoListeners.delete(fn); }
+function notify(info) {
   feedMemo = null;
-  listeners.forEach((fn) => { try { fn(); } catch (ex) { console.error(ex); } });
+  listeners.forEach((fn) => { try { fn(info); } catch (ex) { console.error(ex); } });
 }
 
 // ---------- Start und Umschalten
@@ -54,6 +64,7 @@ function apply(force = false) {
   return applying;
 }
 
+let retryTimer = null;
 async function applyNow(force) {
   const s = await Share.getSocial();
   const want = s.server && SERVERS[s.server.type] ? 'server' : 'off';
@@ -61,12 +72,27 @@ async function applyNow(force) {
   if (adapter) adapter.disconnect();
   adapter = null;
   mode = 'off';
+  status = 'off';
   lastHash = '';
-  if (want === 'server') adapter = SERVERS[s.server.type](s.server);
-  if (adapter) {
-    mode = want;
-    await adapter.connect({ identity: s.identity || await Share.identity(), onUpdate: notify });
-    publishSoon(0);
+  clearTimeout(retryTimer);
+  if (want === 'server') {
+    status = 'connecting';
+    notify();
+    try {
+      const a = await SERVERS[s.server.type](s.server);
+      await a.connect({ onUpdate: notify, onPhoto: (owner, ref, url) => photoListeners.forEach((fn) => fn(owner, ref, url)) });
+      adapter = a;
+      mode = 'server';
+      status = 'online';
+      lastError = '';
+      publishSoon(0);
+    } catch (ex) {
+      console.warn('Server nicht erreichbar', ex);
+      status = 'error';
+      lastError = navigator.onLine === false ? 'Keine Internetverbindung.' : 'Der Server ist gerade nicht erreichbar.';
+      // Später erneut versuchen
+      retryTimer = setTimeout(() => apply(true), 60000);
+    }
   }
   notify();
 }
@@ -78,12 +104,24 @@ export async function init() {
   const rec = await db.get('meta', 'social');
   if (rec && 'demo' in rec) { const { demo, ...rest } = rec; await db.put('meta', rest); }
   if (await db.get('meta', 'social-cache')) await db.del('meta', 'social-cache');
-  // Eigene Änderungen nach kurzer Pause hochladen. Der Vorschau-Speicher selbst zählt nicht.
+  // Eigene Änderungen nach kurzer Pause hochladen. Freundesliste und Foto-Merkliste zählen nicht.
   onChange((store, id) => {
+    if (store === 'meta' && ['social-friends', 'social-uploads'].includes(id)) return;
     if (store === 'meta' && id === 'social') apply();
     if (mode !== 'off') publishSoon();
   });
+  window.addEventListener('online', () => { if (status === 'error') apply(true); });
   await apply();
+}
+
+// Server einschalten (beim ersten Einladen oder Annehmen)
+export async function enableServer() {
+  if (mode === 'server') return true;
+  if (!DEFAULT_SERVER) return false;
+  const s = await Share.getSocial();
+  if (!s.server) await Share.saveSocial({ server: { type: DEFAULT_SERVER } });
+  await apply(true);
+  return mode === 'server';
 }
 
 // Nach dem Einspielen einer Sicherung: Einstellungen neu lesen
@@ -108,12 +146,13 @@ export async function ownSnapshot({ force = false } = {}) {
 function publishSoon(ms = 1500) {
   clearTimeout(publishTimer);
   publishTimer = setTimeout(async () => {
-    if (!adapter) return;
+    const a = adapter;
+    if (!a) return;
     try {
       const snap = await ownSnapshot();
       const hash = snap ? JSON.stringify({ ...snap, updatedAt: 0 }) : 'null';
-      if (hash === lastHash) return;
-      await adapter.publish(snap, { photo: Share.photoBlob });
+      if (hash === lastHash || a !== adapter) return;
+      await a.publish(snap, { photo: Share.photoBlob });
       lastHash = hash;
       feedMemo = null;
     } catch (ex) {
@@ -129,6 +168,10 @@ export async function friends() {
   if (!adapter) return [];
   const list = await adapter.friends();
   return [...list].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+export function pending() {
+  return adapter?.pending ? adapter.pending() : [];
 }
 
 export async function friend(id) {
@@ -240,12 +283,13 @@ export function inviteLink(code) {
 }
 
 export async function createInvite() {
-  const code = adapter ? (await adapter.createInvite()).code : 'XXXXXX';
-  return { code, url: inviteLink(code), live: mode === 'server' };
+  if (!await enableServer()) throw new Error(lastError || 'Für Einladungen braucht die App einen Server. Der ist noch nicht eingerichtet.');
+  const res = await adapter.createInvite();
+  return { ...res, url: inviteLink(res.code), live: true };
 }
 
 export async function acceptInvite(code) {
-  if (mode !== 'server') throw new Error('Für Einladungen braucht die App einen Server. Der ist noch nicht eingerichtet.');
+  if (!await enableServer()) throw new Error(lastError || 'Für Einladungen braucht die App einen Server. Der ist noch nicht eingerichtet.');
   const res = await adapter.acceptInvite(code);
   notify();
   return res;

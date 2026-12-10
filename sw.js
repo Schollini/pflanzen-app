@@ -2,7 +2,7 @@
 // Normal gilt: erst das Netz, damit neue Versionen sofort ankommen. Antwortet das Netz beim Start
 // nicht schnell genug (Funkloch, schwaches Netz im Laden), startet die App aus dem Zwischenspeicher,
 // und zwar komplett aus einem Stand, damit keine alten und neuen Dateien gemischt werden.
-const CACHE = 'pflanzen-2.8.1';
+const CACHE = 'pflanzen-2.9.0';
 const ASSETS = [
   './',
   './index.html',
@@ -44,6 +44,8 @@ const ASSETS = [
   './js/share.js',
   './js/social.js',
   './js/friends.js',
+  './js/crypto.js',
+  './js/firebase-config.js',
   './js/vendor/qrcode.mjs',
   './fonts/bricolage.woff2',
   './icons/icon-192.png',
@@ -66,7 +68,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Nur alte App-Stände löschen, nicht die Fotos der Freunde
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('pflanzen-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

@@ -33,7 +33,7 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.8.1';
+export const APP_VERSION = '2.9.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2835,7 +2835,9 @@ if (location.search.includes('update=')) history.replaceState(null, '', `${locat
 initKeyboard();
 Climate.init();
 Friends.installLive();
-Weather.init().catch(() => {}).then(() => Social.init().catch((ex) => console.error(ex))).then(() => render()).then(() => {
+// Freunde im Hintergrund verbinden, ohne den Start aufzuhalten
+Social.init().catch((ex) => console.error(ex));
+Weather.init().catch(() => {}).then(() => render()).then(() => {
   if (!tourDone()) setTimeout(startTour, 500);
   refreshWeather();
   Friends.updateTabDot();
