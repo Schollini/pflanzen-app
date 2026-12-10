@@ -66,10 +66,17 @@ function sinceText(iso) {
 
 const ownerKey = (f, own) => (own && f === own ? 'me' : f.id);
 
+const ownUrls = new Map();
 async function photoSrc(owner, ref, urls, kind = 'thumb') {
   if (!ref || ref.startsWith('fig:')) return null;
-  if (owner === 'me') return photoUrl(ref, kind, urls);
-  return Social.getAdapter()?.photoUrl?.(owner, ref, kind) || null;
+  if (owner === 'me') {
+    // Gleiche Adresse bei jedem Neuzeichnen: dann lädt das Bild nicht neu und flackert nicht
+    const k = `${ref}|${kind}`;
+    if (!ownUrls.has(k)) { const u = await photoUrl(ref, kind, []); if (!u) return null; ownUrls.set(k, u); }
+    return ownUrls.get(k);
+  }
+  const a = Social.getAdapter();
+  return a?.photoUrl?.(owner, ref, kind) || (await a?.photoLocal?.(owner, ref)) || a?.photoUrl?.(owner, ref, kind) || null;
 }
 
 function figHtml(level, kind, seed, tone = 0, label = '') {
@@ -211,25 +218,79 @@ async function feedList(items, urls, opts = {}) {
   return parts.join('');
 }
 
-// Klicks auf Reaktionen, überall wo Einträge stehen
+// Klicks auf Reaktionen, überall wo Einträge stehen. Geändert wird nur die Reaktionszeile, nicht die Seite.
 function bindReactions(root) {
-  root.querySelectorAll('[data-rx-open]').forEach((b) => b.addEventListener('click', () => {
-    const pick = b.parentElement.querySelector('.fr-pick');
+  root.querySelectorAll('.fr-react[data-item]').forEach(bindRow);
+}
+
+function swapRow(row, it, owner) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = reactRow(it, owner).trim();
+  const el = tpl.content.firstElementChild;
+  if (!el) return;
+  row.replaceWith(el);
+  bindRow(el);
+}
+
+const rowState = (row) => {
+  const counts = {};
+  row.querySelectorAll('.fr-rx[data-rx]').forEach((x) => { counts[x.dataset.rx] = Number(x.querySelector('span')?.textContent || 0); });
+  return { counts, mine: row.dataset.mine || null };
+};
+
+function bindRow(row) {
+  const add = row.querySelector('[data-rx-open]');
+  add?.addEventListener('click', () => {
+    const pick = row.querySelector('.fr-pick');
     const open = pick.hidden;
-    root.querySelectorAll('.fr-pick').forEach((x) => { x.hidden = true; });
-    root.querySelectorAll('[data-rx-open]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+    document.querySelectorAll('.fr-pick').forEach((x) => { x.hidden = true; });
+    document.querySelectorAll('[data-rx-open]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
     pick.hidden = !open;
-    b.setAttribute('aria-expanded', String(open));
-  }));
-  root.querySelectorAll('.fr-react [data-rx]').forEach((b) => b.addEventListener('click', async () => {
-    const row = b.closest('.fr-react');
-    const e = b.dataset.rx;
-    const next = row.dataset.mine === e ? null : e;
-    row.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-    await Social.react(row.dataset.owner, row.dataset.item, next);
-    await render();
+    add.setAttribute('aria-expanded', String(open));
+  });
+  row.querySelectorAll('[data-rx]').forEach((b) => b.addEventListener('click', async () => {
+    const { owner, item } = row.dataset;
+    const { counts, mine } = rowState(row);
+    const next = mine === b.dataset.rx ? null : b.dataset.rx;
+    if (mine) counts[mine] = Math.max(0, (counts[mine] || 0) - 1);
+    if (next) counts[next] = (counts[next] || 0) + 1;
+    swapRow(row, { id: item, counts, mine: next }, owner);
+    try {
+      await Social.react(owner, item, next);
+    } catch {
+      toast('Reagieren hat nicht geklappt');
+      await patchReactions();
+    }
   }));
 }
+
+// Nur Reaktionen haben sich geändert: Zeilen anpassen, Bilder und Scrollstand bleiben
+async function patchReactions() {
+  const { items, own } = await Social.feed();
+  const byKey = new Map(items.filter((x) => x.kind === 'activity').map((x) => [`${ownerKey(x.friend, own)}|${x.id}`, x]));
+  document.querySelectorAll('#app .fr-react[data-item]').forEach((row) => {
+    const it = byKey.get(`${row.dataset.owner}|${row.dataset.item}`);
+    if (!it) return;
+    const now = rowState(row);
+    const want = Object.entries(it.counts || {}).filter(([, n]) => n > 0);
+    const same = (it.mine || null) === now.mine && want.length === Object.values(now.counts).filter((n) => n > 0).length && want.every(([e, n]) => now.counts[e] === n);
+    if (!same) swapRow(row, it, row.dataset.owner);
+  });
+}
+
+// Fingerabdruck dessen, was die Freundesseiten zeigen, ohne die Reaktionen auf Einträge von Freunden
+let renderedSig = '';
+async function contentSig() {
+  const { friends, items, own } = await Social.feed();
+  return JSON.stringify([
+    friends.map((f) => [f.id, f.updatedAt, f.status, f.sharing]),
+    Social.pending().map((w) => w.id),
+    own ? [own.updatedAt, own.sharing] : null,
+    items.filter((x) => x.kind !== 'activity').map((x) => x.id),
+    items.filter((x) => x.kind === 'activity' && ownerKey(x.friend, own) === 'me').map((x) => [x.id, JSON.stringify(x.counts || {})]),
+  ]);
+}
+const noteRendered = () => { contentSig().then((s) => { renderedSig = s; }).catch(() => {}); };
 
 // ---------- Reiter „Freunde“
 
@@ -296,6 +357,7 @@ function sharedSummary(share) {
 }
 
 export async function viewFriends(urls, params) {
+  noteRendered();
   const mode = Social.getMode();
   const head = `<header class="hero fr-hero"><div><h1 class="display">Freunde</h1><p class="hero-date">${mode === 'off' ? 'Pflanzen teilen und anschauen' : 'Was bei deinen Freunden wächst'}</p></div>
     <div class="hero-actions">
@@ -399,6 +461,7 @@ export async function viewFriends(urls, params) {
 // ---------- Ein Freund
 
 export async function viewFriend(urls, fid) {
+  noteRendered();
   const isMe = fid === 'me';
   const { friends, items, own, ownItems } = await Social.feed();
   const f = isMe ? own : friends.find((x) => x.id === fid);
@@ -480,6 +543,7 @@ const STATUS_TEXT = { overdue: ['is-pest', 'Hat Durst'], today: ['is-mittel', 'H
 const CARE_TEXT = { water: 'Gegossen', fertilize: 'Gedüngt', repot: 'Umgetopft' };
 
 export async function viewFriendPlant(urls, fid, pid) {
+  noteRendered();
   const isMe = fid === 'me';
   const f = await Social.friend(fid);
   const pl = f?.plants?.find((x) => x.id === pid);
@@ -997,7 +1061,13 @@ export async function viewJoin(urls, params) {
 
 // ---------- Startseite
 
+let lastHome = '';
 export async function homeCard(urls) {
+  lastHome = await homeCardHtml(urls);
+  return lastHome;
+}
+
+async function homeCardHtml(urls) {
   if (Social.getMode() === 'off') return '';
   const { items, own } = await Social.feed();
   const recent = items.filter((x) => x.ts <= Date.now() && Date.now() - x.ts < 7 * DAY).slice(0, 3);
@@ -1044,12 +1114,17 @@ async function onLive(info) {
       if (pill) { pill.hidden = false; updateTabDot(); return; }
     }
     pendingLive = false;
+    const sig = await contentSig();
+    if (sig === renderedSig) { await patchReactions(); return; }
+    renderedSig = sig;
     await render();
   } else if (path === '/') {
     const slot = document.getElementById('fr-home');
     if (slot && !busy()) {
       const urls = [];
+      const prev = lastHome;
       const html = await homeCard(urls);
+      if (html === prev) return; // nichts Neues: nicht neu zeichnen, sonst flackern die Bilder
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
       const fresh = tmp.firstElementChild;
@@ -1064,7 +1139,7 @@ export function installLive() {
   // Nachgeladene Fotos an Ort und Stelle einsetzen, ohne die Seite neu zu zeichnen
   Social.onPhoto((owner, ref, url) => {
     const key = `${owner}|${ref}`;
-    document.querySelectorAll('[data-frp]').forEach((el) => { if (el.dataset.frp === key) el.outerHTML = `<img src="${url}" alt=""${el.dataset.pos ? ` style="${el.dataset.pos}"` : ''}>`; });
+    document.querySelectorAll('[data-frp]').forEach((el) => { if (el.dataset.frp === key) el.outerHTML = `<img class="fr-in" src="${url}" alt=""${el.dataset.pos ? ` style="${el.dataset.pos}"` : ''}>`; });
     document.querySelectorAll('[data-frp-av]').forEach((el) => {
       if (el.dataset.frpAv !== key) return;
       el.classList.remove('is-empty');

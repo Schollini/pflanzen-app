@@ -412,6 +412,22 @@ export async function createFirebaseAdapter(config) {
       changed();
     },
 
+    // Liegt das Foto schon auf dem iPhone? Dann gleich die Adresse, ohne erst die Figur zu zeigen
+    async photoLocal(owner, ref) {
+      const rec = friends.get(owner);
+      if (!rec || !ref) return null;
+      const key = `${rec.uid}/${ref}`;
+      if (urlCache.has(key)) return urlCache.get(key);
+      try {
+        const cache = 'caches' in window ? await caches.open(PHOTO_CACHE) : null;
+        const hit = cache ? await cache.match(`/__freunde/${encodeURIComponent(rec.uid)}/${encodeURIComponent(ref)}`) : null;
+        if (!hit) return null;
+        const blob = await hit.blob();
+        if (!urlCache.has(key)) urlCache.set(key, URL.createObjectURL(blob));
+        return urlCache.get(key);
+      } catch { return null; }
+    },
+
     photoUrl(owner, ref) {
       const rec = friends.get(owner);
       if (!rec || !ref) return null;
