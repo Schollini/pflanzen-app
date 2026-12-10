@@ -42,7 +42,6 @@ export async function getSocial() {
     share: { ...DEFAULT_SHARE, ...(rec.share || {}) },
     bio: rec.bio || '',
     marked: Array.isArray(rec.marked) ? rec.marked : [],
-    demo: !!rec.demo,
     server: rec.server || null,
     seen: rec.seen || 0,
   };

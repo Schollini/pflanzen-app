@@ -60,7 +60,7 @@ function cards() {
     {
       art: `<div class="tour-icon">${icon.friends}</div>`,
       title: 'Freunde',
-      text: 'Unter „Freunde“ siehst du live, was bei anderen wächst, und reagierst mit einem Herz. Du bestimmst pro Pflanze, was du zeigst, am Anfang ist alles privat. Bis ein Server eingerichtet ist, probierst du es mit Beispiel-Freunden aus.',
+      text: 'Unter „Freunde“ legst du fest, was andere von deinen Pflanzen sehen dürfen, am Anfang ist alles privat. „So sehen dich Freunde“ zeigt, wie es für andere aussieht.',
     },
     {
       art: `<div class="tour-icon">${icon.spark}</div>`,

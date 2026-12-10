@@ -8,9 +8,9 @@ import {
   app, esc, go, toast, render, confirmBox, topBar, photoUrl, sheet, loadAll, plural, coverPhotoId,
 } from './app.js';
 import * as Social from './social.js';
+import { EMOJIS } from './social.js';
 import * as Share from './share.js';
 import * as Household from './household.js';
-import { EMOJIS } from './demo-friends.js';
 import { scrollLocked } from './keyboard.js';
 
 const DAY = 86400000;
@@ -224,7 +224,7 @@ function bindReactions(root) {
 
 // ---------- Reiter „Freunde“
 
-function introHtml() {
+function introHtml(sharing) {
   const figs = [['heart', 3, 'a'], ['long', 5, 'b'], ['round', 2, 'c']].map(([k, lv, s], i) => `<span class="fr-intro-fig tone-${i + 1}">${G.plantFigure({ level: lv, kind: k, seed: s })}</span>`).join('');
   return `<section class="fr-intro">
     <div class="fr-intro-art" aria-hidden="true">${figs}</div>
@@ -234,15 +234,10 @@ function introHtml() {
       <li>${icon.lock}<span>Du bestimmst, was du teilst. Am Anfang ist alles privat.</span></li>
       <li>${icon.user}<span>Kein Konto, kein Passwort.</span></li>
     </ul>
-    <p class="muted small">Damit echte Freunde sich verbinden können, braucht die App einen Server. Der ist noch nicht eingerichtet. Bis dahin probierst du alles mit ausgedachten Beispiel-Freunden aus.</p>
-    <button type="button" class="btn primary block" id="fr-demo-on">${icon.friends}<span>Vorschau mit Beispiel-Freunden</span></button>
-    <a class="btn ghost block" href="#/friends/share">${icon.lock}<span>Teilen einrichten</span></a>
+    <p class="muted small">Damit Freunde sich verbinden können, braucht die App einen Server. Der ist noch nicht eingerichtet. Schon jetzt kannst du festlegen, was du teilen möchtest, und dir ansehen, wie es für andere aussieht.</p>
+    <a class="btn primary block" href="#/friends/share">${icon.lock}<span>${sharing ? 'Teilen ändern' : 'Teilen einrichten'}</span></a>
+    ${sharing ? `<a class="btn ghost block" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>` : ''}
   </section>`;
-}
-
-function demoNote() {
-  if (Social.getMode() !== 'demo') return '';
-  return `<p class="fr-demo-note">${icon.spark}<span>Vorschau: Diese Freunde sind ausgedacht. Echte Freunde verbindest du, sobald ein Server eingerichtet ist.</span><a class="text-link" href="#/friends/share?open=server">Mehr</a></p>`;
 }
 
 function lastLine(f) {
@@ -283,19 +278,8 @@ export async function viewFriends(urls, params) {
   </header>`;
 
   if (mode === 'off') {
-    return {
-      html: head + introHtml(),
-      title: 'Freunde',
-      bind() {
-        app.querySelector('#fr-demo-on').addEventListener('click', async (e) => {
-          e.currentTarget.disabled = true;
-          await Social.setDemo(true);
-          frTab = 'feed';
-          await render();
-          toast('Vorschau an: Lena, Tom, Mira und Jonas sind ausgedacht');
-        });
-      },
-    };
+    const { share } = await Share.getSocial();
+    return { html: head + introHtml(share.enabled), title: 'Freunde' };
   }
 
   const wanted = params?.get('tab');
@@ -314,8 +298,7 @@ export async function viewFriends(urls, params) {
   const rows = [];
   for (const f of friends) rows.push(await friendRow(f, urls));
   const listInner = `${rows.length ? `<ul class="fr-list">${rows.join('')}</ul>` : '<div class="empty compact"><p>Noch keine Freunde.</p></div>'}
-    <button type="button" class="btn ghost block fr-invite-btn" data-invite>${icon.userPlus}<span>Freunde einladen</span></button>
-    ${Social.getAdapter()?.hasRemoved?.() ? '<button type="button" class="link-btn small" id="fr-restore">Entfernte Beispiel-Freunde zurückholen</button>' : ''}`;
+    <button type="button" class="btn ghost block fr-invite-btn" data-invite>${icon.userPlus}<span>Freunde einladen</span></button>`;
 
   const myReactions = items.filter((x) => x.kind === 'reaction').slice(0, 5);
   const rxLis = [];
@@ -332,7 +315,7 @@ export async function viewFriends(urls, params) {
         </div>
         ${!own.profile.name ? '<p class="muted small">Du hast noch keinen Namen. <a class="text-link" href="#/profile?edit=1">Im Profil eintragen</a></p>' : ''}
       </section>
-      ${rxLis.length ? `<h2 class="sub-title">Reaktionen auf dich</h2><ul class="fr-feed">${rxLis.join('')}</ul>` : `<p class="muted small fr-me-hint">${Social.getMode() === 'demo' ? 'Trag etwas ein, zum Beispiel Gießen. Kurz darauf reagiert einer der Beispiel-Freunde.' : 'Reaktionen deiner Freunde erscheinen hier.'}</p>`}
+      ${rxLis.length ? `<h2 class="sub-title">Reaktionen auf dich</h2><ul class="fr-feed">${rxLis.join('')}</ul>` : '<p class="muted small fr-me-hint">Reaktionen deiner Freunde erscheinen hier.</p>'}
       ${ownItems?.length ? `<h2 class="sub-title">Deine letzten Einträge</h2><ul class="fr-feed">${(await Promise.all(ownItems.slice(0, 5).map((it) => itemHtml(it, urls, { own })))).join('')}</ul>` : ''}`
     : `<section class="fr-me is-off">
         <p class="fr-me-name">Du teilst gerade nichts</p>
@@ -340,7 +323,7 @@ export async function viewFriends(urls, params) {
         <a class="btn primary block" href="#/friends/share">${icon.lock}<span>Teilen einrichten</span></a>
       </section>`;
 
-  const html = head + demoNote()
+  const html = head
     + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neue Aktivität</span></button>
     <div class="ptabs fr-tabs" role="tablist">
       ${[['feed', 'Aktivitäten'], ['list', `Freunde${friends.length ? ` (${friends.length})` : ''}`], ['me', 'Du']].map(([k, l]) => `<button type="button" role="tab" class="ptab" data-frtab="${k}" aria-selected="${frTab === k}">${esc(l)}</button>`).join('')}
@@ -360,7 +343,6 @@ export async function viewFriends(urls, params) {
       app.querySelectorAll('[data-frtab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.frtab)));
       app.querySelector('#fr-invite')?.addEventListener('click', openInvite);
       app.querySelector('[data-invite]')?.addEventListener('click', openInvite);
-      app.querySelector('#fr-restore')?.addEventListener('click', async () => { await Social.restoreDemo(); await render(); });
       app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 30; render(); });
       app.querySelector('#fr-newpill').addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); render(); });
       bindReactions(app);
@@ -400,7 +382,7 @@ export async function viewFriend(urls, fid) {
   for (const it of recent) lis.push(await itemHtml(it, urls, { own, showAvatar: false }));
 
   const html = topBar({ backTo: back, backLabel: 'Freunde', title: isMe ? 'So sehen dich Freunde' : '' })
-    + (isMe ? `<p class="fr-demo-note">${icon.eye}<span>Genau das sehen deine Freunde von dir. Ändern kannst du es unter „Teilen“.</span><a class="text-link" href="#/friends/share">Teilen</a></p>` : '')
+    + (isMe ? `<p class="fr-note">${icon.eye}<span>Genau das sehen deine Freunde von dir. Ändern kannst du es unter „Teilen“.</span><a class="text-link" href="#/friends/share">Teilen</a></p>` : '')
     + `<section class="fr-head">
       ${await avatar(owner, p, urls, 'is-big')}
       <h1 class="fr-name">${esc(nameOf(f))}</h1>
@@ -571,16 +553,15 @@ export async function viewShare(urls, params) {
     <h2 class="sub-title" id="server">Server</h2>
     <div class="set-group sh-group"><div class="sh-body">
       <p class="sh-server">${icon.server}<span><b>${mode === 'server' ? esc(Social.getAdapter()?.label || 'Verbunden') : 'Noch keiner eingerichtet'}</b>${mode === 'server' ? '' : '<small>Ohne Server bleibt alles auf diesem iPhone. Sobald einer eingerichtet ist, verbinden sich echte Freunde über Einladungen. Alles hier bleibt dabei gleich.</small>'}</span></p>
-      ${mode !== 'server' ? line('sh-demo', 'Vorschau mit Beispiel-Freunden', 'Lena, Tom, Mira und Jonas sind ausgedacht', mode === 'demo') : ''}
       <details class="why" ${openServer ? 'open' : ''}><summary>Wie geht es weiter?</summary>
         <p class="muted small">Zur Wahl stehen Firebase von Google (kostenlos mit deinem Google-Konto) oder ein eigener kleiner Rechner wie ein Raspberry Pi bei dir zu Hause. Die App ist für beide vorbereitet: Es kommt nur ein Baustein dazu, der mit dem Server spricht.</p>
       </details>
     </div></div>
 
-    <h2 class="sub-title">Wiederherstellen und löschen</h2>
+    <h2 class="sub-title">Wiederherstellen${mode === 'server' ? ' und löschen' : ''}</h2>
     <div class="set-group sh-group"><div class="sh-body">
       <p class="muted small">Deine Freundes-Kennung steckt in der Datensicherung. Spielst du sie auf einem neuen iPhone ein, bist du wieder mit deinen Freunden verbunden. Ein Konto oder Passwort gibt es nicht.</p>
-      <button type="button" class="btn danger block" id="sh-delete">${icon.trash}<span>Geteilte Daten löschen</span></button>
+      ${mode === 'server' ? `<button type="button" class="btn danger block" id="sh-delete">${icon.trash}<span>Geteilte Daten löschen</span></button>` : ''}
     </div></div>`;
 
   return {
@@ -610,26 +591,12 @@ export async function viewShare(urls, params) {
         await db.putMany('plants', all.map((p) => ({ ...p, shared: on })));
         await render();
       }));
-      app.querySelector('#sh-demo')?.addEventListener('change', async (e) => {
-        await Social.setDemo(e.target.checked);
-        toast(e.target.checked ? 'Vorschau an' : 'Vorschau aus');
-        await render();
-        updateTabDot();
-      });
-      app.querySelector('#sh-delete').addEventListener('click', async () => {
-        if (Social.getMode() !== 'server') {
-          const ok = await confirmBox('Ohne Server liegt nichts online. Teilen ausschalten und die Vorschau zurücksetzen? Deine Pflanzen bleiben, wie sie sind.', 'Zurücksetzen');
-          if (!ok) return;
-          await Social.deleteAll();
-          await Share.saveSocial({ share: { enabled: false }, demo: false });
-          toast('Zurückgesetzt');
-        } else {
-          const ok = await confirmBox('Alles, was du geteilt hast, vom Server löschen? Deine Freunde sehen danach nichts mehr von dir. Deine Pflanzen auf diesem iPhone bleiben.', 'Löschen');
-          if (!ok) return;
-          await Social.deleteAll();
-          await Share.saveSocial({ share: { enabled: false } });
-          toast('Geteilte Daten gelöscht');
-        }
+      app.querySelector('#sh-delete')?.addEventListener('click', async () => {
+        const ok = await confirmBox('Alles, was du geteilt hast, vom Server löschen? Deine Freunde sehen danach nichts mehr von dir. Deine Pflanzen auf diesem iPhone bleiben.', 'Löschen');
+        if (!ok) return;
+        await Social.deleteAll();
+        await Share.saveSocial({ share: { enabled: false } });
+        toast('Geteilte Daten gelöscht');
         await render();
         updateTabDot();
       });
@@ -671,7 +638,6 @@ async function qrSvg(text) {
 
 export async function openInvite() {
   const inv = await Social.createInvite();
-  const demo = Social.getMode() === 'demo';
   const pretty = inv.code.replace(/(.{3})(?=.)/g, '$1 ');
   sheet.innerHTML = `<div class="sheet-form inv-form">
     <div class="sheet-grip" aria-hidden="true"></div>
@@ -684,7 +650,6 @@ export async function openInvite() {
       <button type="button" class="btn primary" id="inv-share" ${inv.live ? '' : 'disabled'}>${icon.share}<span>Link teilen</span></button>
       <button type="button" class="btn ghost" id="inv-copy" ${inv.live ? '' : 'disabled'}>${icon.link}<span>Kopieren</span></button>
     </div>
-    ${demo ? `<button type="button" class="btn ghost block" id="inv-sim">${icon.userPlus}<span>Beispiel: Sam nimmt an</span></button>` : ''}
     <details class="why"><summary>Code von einem Freund eingeben</summary>
       <div class="own-row"><input id="inv-in" placeholder="z. B. ABC DEF" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="btn ghost" id="inv-go">Verbinden</button></div>
       <p class="form-status" id="inv-status" role="status"></p>
@@ -697,14 +662,6 @@ export async function openInvite() {
   });
   sheet.querySelector('#inv-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(inv.url); toast('Link kopiert'); } catch { toast('Kopieren hat nicht geklappt'); }
-  });
-  sheet.querySelector('#inv-sim')?.addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true;
-    const r = await Social.simulateAccept();
-    sheet.close();
-    toast(`${r?.name || 'Sam'} hat deine Einladung angenommen`);
-    frTab = 'list';
-    if ((location.hash.slice(1) || '/').split('?')[0] === '/friends') render(); else go('/friends?tab=list');
   });
   sheet.querySelector('#inv-go').addEventListener('click', async () => {
     const st = sheet.querySelector('#inv-status');
@@ -761,7 +718,7 @@ export async function homeCard(urls) {
   for (const it of recent) lis.push(await itemHtml(it, urls, { own, compact: true }));
   const live = Date.now() - recent[0].ts < 15 * 60000;
   return `<section class="fr-home" id="fr-home">
-    <h2 class="fr-home-title"><a href="#/friends?tab=feed">${icon.friends}<span>Freunde</span></a>${live ? '<span class="fr-live" aria-label="Gerade aktiv"></span>' : ''}${Social.getMode() === 'demo' ? '<span class="fr-home-demo">Vorschau</span>' : ''}</h2>
+    <h2 class="fr-home-title"><a href="#/friends?tab=feed">${icon.friends}<span>Freunde</span></a>${live ? '<span class="fr-live" aria-label="Gerade aktiv"></span>' : ''}</h2>
     <ul class="fr-feed is-compact">${lis.join('')}</ul>
     <a class="text-link fr-home-more" href="#/friends?tab=feed">Alle Aktivitäten</a>
   </section>`;

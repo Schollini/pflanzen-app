@@ -1,6 +1,6 @@
 // Freunde: eine Schicht zwischen den Ansichten und einem Server.
-// Solange kein Server eingerichtet ist, läuft hier die Vorschau mit Beispiel-Freunden (demo-friends.js).
-// Ein echter Server (Firebase, PocketBase auf einem Raspberry Pi …) kommt als weiterer Adapter in SERVERS dazu.
+// Solange kein Server eingerichtet ist, gibt es keine Freunde, nur den eigenen geteilten Stand zur Vorschau.
+// Ein Server (Firebase, PocketBase auf einem Raspberry Pi …) kommt als Adapter dazu (registerServer).
 // An den Ansichten ändert sich dabei nichts.
 //
 // Ein Adapter ist ein Objekt mit:
@@ -18,16 +18,20 @@
 //   deleteAll()                        alles von dir auf dem Server löschen
 //   photoUrl(owner, ref)               Adresse eines Fotos eines Freundes (ohne await), null wenn keins
 import { onChange, versions } from './db.js';
+import { db } from './db.js';
 import * as Share from './share.js';
-import { createDemoAdapter } from './demo-friends.js';
 
-// Hier kommen echte Server dazu, z. B. pocketbase: (config) => createPocketBaseAdapter(config)
+export const EMOJIS = ['💚', '🌱', '😍', '💧', '👏'];
+
+// Hier kommen echte Server dazu, z. B. registerServer('pocketbase', (config) => createPocketBaseAdapter(config)).
+// Gewählt wird der Server über meta 'social' → server: { type, … }.
 const SERVERS = {};
+export function registerServer(type, factory) { SERVERS[type] = factory; }
 
 const SEEN_KEY = 'pflanzen.friendsSeen';
 const listeners = new Set();
 let adapter = null;
-let mode = 'off'; // 'off' | 'demo' | 'server'
+let mode = 'off'; // 'off' | 'server'
 let started = false;
 
 export const getMode = () => mode;
@@ -52,17 +56,16 @@ function apply(force = false) {
 
 async function applyNow(force) {
   const s = await Share.getSocial();
-  const want = s.server && SERVERS[s.server.type] ? 'server' : s.demo ? 'demo' : 'off';
+  const want = s.server && SERVERS[s.server.type] ? 'server' : 'off';
   if (!force && want === mode && (adapter || want === 'off')) return;
   if (adapter) adapter.disconnect();
   adapter = null;
   mode = 'off';
   lastHash = '';
-  if (want === 'demo') adapter = createDemoAdapter();
   if (want === 'server') adapter = SERVERS[s.server.type](s.server);
   if (adapter) {
     mode = want;
-    await adapter.connect({ identity: s.identity || (want === 'server' ? await Share.identity() : null), onUpdate: notify });
+    await adapter.connect({ identity: s.identity || await Share.identity(), onUpdate: notify });
     publishSoon(0);
   }
   notify();
@@ -71,9 +74,12 @@ async function applyNow(force) {
 export async function init() {
   if (started) return;
   started = true;
+  // Reste der früheren Vorschau mit Beispiel-Freunden (2.8.0) entfernen
+  const rec = await db.get('meta', 'social');
+  if (rec && 'demo' in rec) { const { demo, ...rest } = rec; await db.put('meta', rest); }
+  if (await db.get('meta', 'social-cache')) await db.del('meta', 'social-cache');
   // Eigene Änderungen nach kurzer Pause hochladen. Der Vorschau-Speicher selbst zählt nicht.
   onChange((store, id) => {
-    if (store === 'meta' && id === 'social-cache') return;
     if (store === 'meta' && id === 'social') apply();
     if (mode !== 'off') publishSoon();
   });
@@ -83,14 +89,6 @@ export async function init() {
 // Nach dem Einspielen einer Sicherung: Einstellungen neu lesen
 export async function reload() {
   await apply(true);
-}
-
-export async function setDemo(on) {
-  if (!on && adapter?.isDemo) await adapter.deleteAll();
-  // Was die Beispiel-Freunde früher getan haben, zählt nicht als neu
-  if (on) markSeen();
-  await Share.saveSocial({ demo: !!on });
-  await apply();
 }
 
 // ---------- Eigenen Stand hochladen
@@ -257,16 +255,6 @@ export async function removeFriend(id) {
   if (!adapter) return;
   await adapter.removeFriend(id);
   notify();
-}
-
-// Vorschau: Sam nimmt eine Einladung an
-export async function simulateAccept() {
-  if (!adapter?.simulateAccept) return null;
-  return adapter.simulateAccept();
-}
-
-export async function restoreDemo() {
-  if (adapter?.restore) await adapter.restore();
 }
 
 export async function deleteAll() {

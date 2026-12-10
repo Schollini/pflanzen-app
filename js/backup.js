@@ -60,9 +60,8 @@ export async function createBackup(appVersion) {
       thumb: p.thumb ? await blobToDataUrl(p.thumb) : null,
     });
   }
-  // Der Zwischenspeicher der Freunde-Vorschau gehört nicht in die Sicherung, die Freundes-Kennung (meta 'social') schon
-  const metaOut = meta.filter((m) => m.id !== 'social-cache');
-  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData, meta: metaOut, settings: readSettings() };
+  // Die Freundes-Kennung (meta 'social') kommt mit, damit ein neues iPhone sie übernimmt
+  const data = { format: FORMAT, formatVersion: 1, appVersion, exportedAt: new Date().toISOString(), species, plants, events, photos: photoData, meta, settings: readSettings() };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const name = `Pflanzen-Sicherung ${todayISO()}.json`;
   return { blob, name, counts: { plants: plants.length, events: events.length, photos: photos.length } };
