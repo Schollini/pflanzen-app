@@ -10,6 +10,7 @@
 //   disconnect()                       trennen
 //   publish(snapshot, { photo })       eigenen geteilten Stand hochladen (Format: share.js, buildSnapshot);
 //                                      null heißt: nichts mehr teilen. photo(ref, 'thumb' | 'full') liefert ein Foto als Blob.
+//   publishFor([{ friend, snap }], …)  wahlweise: je Freund ein eigener Stand (Teilen pro Freund); dann statt publish
 //   friends()                          Stände aller Freunde im selben Format, offline der zuletzt bekannte
 //   pending()                          Freunde, die noch bestätigen müssen: [{ id, name, since }]
 //   reactions()                        [{ owner, itemId, from, emoji, ts }]; owner 'me' sind deine Einträge, from 'me' deine Reaktionen
@@ -80,7 +81,7 @@ async function applyNow(force) {
     notify();
     try {
       const a = await SERVERS[s.server.type](s.server);
-      await a.connect({ onUpdate: notify, onPhoto: (owner, ref, url) => photoListeners.forEach((fn) => fn(owner, ref, url)) });
+      await a.connect({ onUpdate: (info) => { notify(info); friendsMaybeChanged(); }, onPhoto: (owner, ref, url) => photoListeners.forEach((fn) => fn(owner, ref, url)) });
       adapter = a;
       mode = 'server';
       status = 'online';
@@ -143,12 +144,51 @@ export async function ownSnapshot({ force = false } = {}) {
   return snap;
 }
 
+// Stand mit abweichenden Einstellungen (Teilen pro Freund); gleiche Einstellungen werden nur einmal gebaut
+const forMemo = new Map();
+export async function ownSnapshotFor(share) {
+  const key = `${versions.species}.${versions.plants}.${versions.events}.${versions.photos}.${versions.meta}|${JSON.stringify(share)}`;
+  if (forMemo.has(key)) return forMemo.get(key);
+  const snap = await Share.buildSnapshot({ share });
+  if (forMemo.size > 20) forMemo.clear();
+  forMemo.set(key, snap);
+  return snap;
+}
+
+// Was ein bestimmter Freund von dir sieht
+export async function snapshotForFriend(fid) {
+  const s = await Share.getSocial();
+  return ownSnapshotFor(Share.effectiveShare(s.share, s.perFriend[fid]));
+}
+
+// Neuer Freund, Umzug oder Abschied: dann braucht es einen eigenen Stand für ihn
+let friendsSig = '';
+function friendsMaybeChanged() {
+  Share.getFriends().then((list) => {
+    const sig = list.map((f) => `${f.id}:${f.uid}:${f.pub}`).sort().join('|');
+    if (sig !== friendsSig) { friendsSig = sig; publishSoon(400); }
+  }).catch(() => {});
+}
+
 function publishSoon(ms = 1500) {
   clearTimeout(publishTimer);
   publishTimer = setTimeout(async () => {
     const a = adapter;
     if (!a) return;
     try {
+      if (a.publishFor) {
+        // Je Freund ein eigener Stand, so wie es für ihn eingestellt ist
+        const s = await Share.getSocial();
+        const list = (await Share.getFriends()).filter((f) => f.uid && f.pub);
+        const per = [];
+        for (const f of list) per.push({ friend: f, snap: await ownSnapshotFor(Share.effectiveShare(s.share, s.perFriend[f.id])) });
+        const hash = JSON.stringify(per.map((x) => [x.friend.uid, x.friend.pub, { ...x.snap, updatedAt: 0 }]));
+        if (hash === lastHash || a !== adapter) return;
+        await a.publishFor(per, { photo: Share.photoBlob });
+        lastHash = hash;
+        feedMemo = null;
+        return;
+      }
       let snap = await ownSnapshot();
       if (snap?.sharing === false && !(await Share.getFriends()).length) snap = null;
       const hash = snap ? JSON.stringify({ ...snap, updatedAt: 0 }) : 'null';
@@ -184,7 +224,7 @@ const GROUPABLE = ['water', 'fertilize'];
 const GROUP_GAP = 90 * 60000;
 
 // Mehrere Gießeinträge kurz hintereinander werden ein Eintrag. Kennung ist der älteste, damit Reaktionen dranbleiben.
-function groupActivity(owner, activity) {
+export function groupActivity(owner, activity) {
   const out = [];
   for (const a of activity) {
     const g = out[out.length - 1];

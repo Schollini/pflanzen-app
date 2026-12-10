@@ -36,6 +36,16 @@ service cloud.firestore {
         allow delete: if signedIn() && me() == uid;
       }
 
+      // Stand für genau einen Freund (Teilen pro Freund, ab 2.9.9): nur der Besitzer schreibt,
+      // nur dieser eine Freund liest, und auch nur, solange er in der Freundesliste steht
+      match /for/{fid} {
+        allow get: if signedIn() && (me() == uid || (me() == fid && friendOf(uid)));
+        allow list: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && request.resource.data.keys().hasOnly(['data', 'at']) && small('data');
+        allow delete: if signedIn() && me() == uid;
+      }
+
       // Posteingang: jeder Angemeldete darf genau eine Nachricht unter seiner eigenen Kennung ablegen,
       // nur der Empfänger liest und löscht
       match /inbox/{from} {

@@ -2701,3 +2701,20 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fr-pthumb .fr-fig { padding: 6px; }
 .fr-pthumb.is-more { font-weight: 650; color: var(--moss); font-size: 15px; }
+
+/* Teilen pro Freund (2.9.9) */
+.fr-tiers { display: grid; padding: 4px 0; }
+.fr-tier { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; cursor: pointer; }
+.fr-tier + .fr-tier { border-top: 1px solid var(--line); }
+.fr-tier input { -webkit-appearance: none; appearance: none; margin: 2px 0 0; width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--line-strong, var(--ink-2)); background: var(--surface); position: relative; }
+.fr-tier input::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--moss); transform: scale(0); transition: transform .15s; }
+.fr-tier input:checked { border-color: var(--moss); }
+.fr-tier input:checked::after { transform: scale(1); }
+.fr-tier input:focus-visible { outline: 3px solid color-mix(in srgb, var(--moss) 40%, transparent); outline-offset: 2px; }
+.fr-tier:has(input:checked) { background: color-mix(in srgb, var(--moss) 7%, transparent); }
+.fr-tier span { display: grid; gap: 2px; min-width: 0; }
+.fr-tier b { font-size: 16px; font-weight: 650; }
+.fr-tier small { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
+.fr-custom { margin-top: 10px; }
+.fr-asme { margin-top: 14px; }
+.sh-exc { margin: 14px 2px 0; }

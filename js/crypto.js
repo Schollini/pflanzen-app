@@ -93,6 +93,13 @@ export async function openJson(key, sealed) {
   return JSON.parse(td.decode(await unpack(await open(key, sealed))));
 }
 
+// Eigener Schlüssel je Foto, abgeleitet aus einem Geheimnis, das nie das iPhone verlässt.
+// Freunde bekommen nur die Schlüssel der Fotos, die sie sehen dürfen.
+export async function deriveKey(secretB64, label) {
+  const k = await subtle().importKey('raw', unb64(secretB64), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64(new Uint8Array(await subtle().sign('HMAC', k, te.encode(label))));
+}
+
 // ---------- Schlüsselpaar zum Annehmen von Einladungen
 
 export async function newKeyPair() {

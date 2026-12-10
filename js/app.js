@@ -34,7 +34,7 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.9.8';
+export const APP_VERSION = '2.9.9';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2698,6 +2698,7 @@ const routes = [
   [/^\/friends\/join$/, (u, p) => Friends.viewJoin(u, p), null],
   [/^\/friends\/u\/([^/]+)\/([^/]+)$/, (u, fid, pid) => Friends.viewFriendPlant(u, fid, pid), null],
   [/^\/friends\/u\/([^/]+)$/, (u, fid) => Friends.viewFriend(u, fid), null],
+  [/^\/friends\/as\/([^/]+)$/, (u, fid) => Friends.viewFriend(u, 'me', fid), null],
 ];
 
 let renderToken = 0;

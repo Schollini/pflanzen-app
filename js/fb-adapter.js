@@ -50,7 +50,12 @@ export async function createFirebaseAdapter(config) {
   let onPhoto = () => {};
   let connected = false;
   const friends = new Map(); // id → Freund (mit uid, key, pub, name, status)
-  const snaps = new Map(); // id → entschlüsselter Stand
+  const snaps = new Map(); // id → entschlüsselter Stand (der für dich bestimmte, sonst der alte gemeinsame)
+  const mainSnaps = new Map(); // id → Stand aus dem Hauptdokument (ältere App-Versionen) oder leer
+  const forSnaps = new Map(); // id → Stand, den der Freund nur für dich abgelegt hat (ab 2.9.9)
+  const lastFor = new Map(); // uid des Freundes → Fingerabdruck des zuletzt für ihn abgelegten Stands
+  const photoKeys = new Map();
+  let sharedCleared = false;
   const reactionsBy = new Map(); // owner ('me' oder Freundes-id) → Map(docId → Reaktion)
   const listeners = new Map(); // id → [unsubscribe]
   const ownUnsubs = [];
@@ -141,15 +146,11 @@ export async function createFirebaseAdapter(config) {
     const subs = [];
     subs.push(F.onSnapshot(F.doc(fs, 'users', rec.uid), async (snap) => {
       try {
-        if (!snap.exists()) { snaps.set(rec.id, emptySnap(rec)); changed(); return; }
+        if (!snap.exists()) { mainSnaps.set(rec.id, emptySnap(rec)); await refresh(rec); return; }
         const d = snap.data();
-        const s = d.data ? await C.openJson(rec.key, bytesOf(d.data)) : emptySnap(rec);
-        s.id = rec.id;
-        if (s.profile && !s.profile.name) s.profile.name = rec.name || '';
-        snaps.set(rec.id, s);
+        mainSnaps.set(rec.id, d.data ? await C.openJson(rec.key, bytesOf(d.data)) : emptySnap(rec));
         if (rec.status !== 'ok') { rec.status = 'ok'; await Share.saveFriend(rec); }
-        if (s.profile?.name && s.profile.name !== rec.name) { rec.name = s.profile.name; await Share.saveFriend(rec); }
-        changed();
+        await refresh(rec);
       } catch (ex) { console.warn('Stand eines Freundes nicht lesbar', ex); }
     }, (err) => {
       // Noch nicht freigeschaltet: Einladung frisch angenommen, oder einer von beiden ist gerade auf ein neues iPhone umgezogen.
@@ -162,10 +163,35 @@ export async function createFirebaseAdapter(config) {
       if (rec.status === 'ok') { rec.status = 'pending'; Share.saveFriend(rec); changed(); }
       retryTimers.set(rec.id, setTimeout(() => { if (connected && friends.has(rec.id)) listenFriend(rec); }, 30000));
     }));
+    // Der Stand, den dieser Freund nur für dich ablegt (Teilen pro Freund)
+    subs.push(F.onSnapshot(F.doc(fs, 'users', rec.uid, 'for', uid), async (snap) => {
+      try {
+        if (snap.exists() && snap.data().data) forSnaps.set(rec.id, await C.openFrom(ident.priv, rec.pub, bytesOf(snap.data().data)));
+        else forSnaps.delete(rec.id);
+        await refresh(rec);
+      } catch (ex) { console.warn('Stand eines Freundes nicht lesbar', ex); }
+    }, () => {}));
     subs.push(F.onSnapshot(F.collection(fs, 'users', rec.uid, 'reactions'), (snap) => {
       readReactions(rec.id, rec.key, snap.docs);
     }, () => {}));
     listeners.set(rec.id, subs);
+  }
+
+  // Neuerer Stand nur für dich vor dem alten gemeinsamen
+  async function refresh(rec) {
+    const base = forSnaps.get(rec.id) || mainSnaps.get(rec.id);
+    if (!base) return;
+    const s = { ...base, id: rec.id };
+    if (s.profile && !s.profile.name) s.profile = { ...s.profile, name: rec.name || '' };
+    snaps.set(rec.id, s);
+    if (s.profile?.name && s.profile.name !== rec.name) { rec.name = s.profile.name; await Share.saveFriend(rec); }
+    changed();
+  }
+
+  // Schlüssel je Foto: aus deinem Geheimnis abgeleitet, also immer gleich, aber für Freunde nicht berechenbar
+  async function photoKey(ref) {
+    if (!photoKeys.has(ref)) photoKeys.set(ref, await C.deriveKey(ident.secret, `pflanzpate-foto:${ref}`));
+    return photoKeys.get(ref);
   }
 
   async function readReactions(owner, key, docs) {
@@ -187,9 +213,15 @@ export async function createFirebaseAdapter(config) {
     stopFriend(rec.id);
     friends.delete(rec.id);
     snaps.delete(rec.id);
+    mainSnaps.delete(rec.id);
+    forSnaps.delete(rec.id);
     reactionsBy.delete(rec.id);
     await Share.dropFriend(rec.id);
-    if (remote && uid) await F.updateDoc(meRef(), { friends: F.arrayRemove(rec.uid) }).catch(() => {});
+    if (remote && uid) {
+      await F.updateDoc(meRef(), { friends: F.arrayRemove(rec.uid) }).catch(() => {});
+      await F.deleteDoc(F.doc(fs, 'users', uid, 'for', rec.uid)).catch(() => {});
+      lastFor.delete(rec.uid);
+    }
   }
 
   // ---------- Fotos
@@ -228,7 +260,12 @@ export async function createFirebaseAdapter(config) {
       if (!blob) {
         const d = await F.getDoc(F.doc(fs, 'users', rec.uid, 'photos', ref));
         if (!d.exists()) return null;
-        blob = new Blob([await C.open(rec.key, bytesOf(d.data().data))], { type: 'image/jpeg' });
+        const raw = bytesOf(d.data().data);
+        const k = forSnaps.get(rec.id)?.photoKeys?.[ref];
+        let bytes = null;
+        if (k) bytes = await C.open(k, raw).catch(() => null);
+        if (!bytes) bytes = await C.open(rec.key, raw); // ältere App-Version des Freundes
+        blob = new Blob([bytes], { type: 'image/jpeg' });
         if (cache) await cache.put(cacheUrl, new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } }));
       }
     } catch { return null; }
@@ -243,23 +280,27 @@ export async function createFirebaseAdapter(config) {
   function syncPhotos(refs, getPhoto) {
     uploading = uploading.then(async () => {
       const rec = (await db.get('meta', UPLOADS_ID)) || {};
-      const done = new Set(rec.uid === uid ? rec.refs || [] : []);
+      // v 2: jedes Foto mit eigenem Schlüssel; ältere Uploads (gemeinsamer Schlüssel) werden einmal ersetzt
+      const done = new Set(rec.uid === uid && rec.v === 2 ? rec.refs || [] : []);
+      const stale = rec.uid === uid && rec.v !== 2 ? new Set(rec.refs || []) : new Set();
       const want = new Set(refs);
       for (const ref of want) {
         if (done.has(ref) || !connected) continue;
         const blob = await getPhoto(ref, 'full');
         if (!blob) continue;
         const bytes = await shrink(blob);
-        await F.setDoc(F.doc(fs, 'users', uid, 'photos', ref), { data: Bytes(await C.seal(ident.key, bytes)) });
+        await F.setDoc(F.doc(fs, 'users', uid, 'photos', ref), { data: Bytes(await C.seal(await photoKey(ref), bytes)) });
         done.add(ref);
-        await db.put('meta', { id: UPLOADS_ID, uid, refs: [...done] });
+        stale.delete(ref);
+        await db.put('meta', { id: UPLOADS_ID, uid, v: 2, refs: [...done, ...stale] });
       }
-      for (const ref of [...done]) {
-        if (want.has(ref)) continue;
+      for (const ref of [...done, ...stale]) {
+        if (want.has(ref) && done.has(ref)) continue;
         await F.deleteDoc(F.doc(fs, 'users', uid, 'photos', ref)).catch(() => {});
         done.delete(ref);
+        stale.delete(ref);
       }
-      await db.put('meta', { id: UPLOADS_ID, uid, refs: [...done] });
+      await db.put('meta', { id: UPLOADS_ID, uid, v: 2, refs: [...done] });
     }).catch((ex) => console.warn('Fotos hochladen', ex));
     return uploading;
   }
@@ -333,6 +374,34 @@ export async function createFirebaseAdapter(config) {
       if (photo) syncPhotos(photoRefs, photo);
     },
 
+    // Teilen pro Freund: für jeden Freund ein eigener, nur für ihn lesbarer Stand (ECDH).
+    // Er enthält die Schlüssel genau der Fotos, die dieser Freund sehen darf.
+    async publishFor(list, { photo } = {}) {
+      if (!connected) return;
+      if (!sharedCleared) {
+        // Den alten gemeinsamen Stand abschalten, sonst sähen alle Freunde mehr als für sie eingestellt
+        await F.setDoc(meRef(), { data: null, updatedAt: F.serverTimestamp() }, { merge: true });
+        sharedCleared = true;
+      }
+      const refs = new Set();
+      for (const { friend, snap } of list) {
+        const { photoRefs = [], ...rest } = snap;
+        photoRefs.forEach((r) => refs.add(r));
+        rest.photoKeys = {};
+        for (const r of photoRefs) rest.photoKeys[r] = await photoKey(r);
+        const print = JSON.stringify([friend.pub, { ...rest, updatedAt: 0 }]);
+        if (lastFor.get(friend.uid) === print) continue;
+        await F.setDoc(F.doc(fs, 'users', uid, 'for', friend.uid), { data: Bytes(await C.sealFor(ident.priv, friend.pub, rest)), at: F.serverTimestamp() });
+        lastFor.set(friend.uid, print);
+      }
+      for (const u of [...lastFor.keys()]) {
+        if (list.some((x) => x.friend.uid === u)) continue;
+        await F.deleteDoc(F.doc(fs, 'users', uid, 'for', u)).catch(() => {});
+        lastFor.delete(u);
+      }
+      if (photo) syncPhotos([...refs], photo);
+    },
+
     async friends() {
       return [...friends.values()].filter((f) => f.status === 'ok' && snaps.has(f.id)).map((f) => snaps.get(f.id));
     },
@@ -399,7 +468,8 @@ export async function createFirebaseAdapter(config) {
         await dropLocal(f, false);
       }
       await Share.clearFriends();
-      for (const sub of ['photos', 'reactions', 'inbox']) {
+      lastFor.clear();
+      for (const sub of ['photos', 'reactions', 'inbox', 'for']) {
         const all = await F.getDocs(F.collection(fs, 'users', uid, sub)).catch(() => null);
         for (const d of all?.docs || []) await F.deleteDoc(d.ref).catch(() => {});
       }

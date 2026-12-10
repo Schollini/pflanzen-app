@@ -46,7 +46,44 @@ export async function getSocial() {
     marked: Array.isArray(rec.marked) ? rec.marked : [],
     server: rec.server || null,
     seen: rec.seen || 0,
+    perFriend: rec.perFriend && typeof rec.perFriend === 'object' ? rec.perFriend : {},
   };
+}
+
+// ---------- Teilen pro Freund (2.9.9)
+// Die Einstellungen unter „Teilen“ sind die Grundeinstellung. Pro Freund lässt sie sich überschreiben.
+export const TIERS = [
+  ['default', 'Wie Grundeinstellung', 'Was du unter „Teilen“ eingestellt hast'],
+  ['all', 'Alles', 'Alle Pflanzen mit allen Fotos, Pflege-Verlauf, Zustand, Räumen, Archiv und deinen Namen für die Pflanzen'],
+  ['basic', 'Nur das Wichtigste', 'Deine geteilten Pflanzen mit Titelbild, Art und lateinischem Namen'],
+  ['custom', 'Eigene Auswahl', 'Die Schalter unten gelten nur für diesen Freund'],
+  ['none', 'Nichts', 'Nur dein Name und dein Profilbild'],
+];
+export const CUSTOM_KEYS = ['photos', 'names', 'care', 'status', 'rooms', 'archive'];
+
+export function effectiveShare(share, pf) {
+  const tier = pf?.tier || 'default';
+  if (tier === 'none') return { ...share, enabled: false };
+  if (tier === 'all') return { ...share, enabled: true, allPlants: true, photos: 'all', names: true, care: true, status: true, rooms: true, archive: true };
+  if (tier === 'basic') return { ...share, enabled: true, photos: 'cover', names: false, care: false, status: false, rooms: false, archive: false };
+  if (tier === 'custom') {
+    const c = pf.custom || {};
+    const pick = Object.fromEntries(CUSTOM_KEYS.filter((k) => k in c).map((k) => [k, c[k]]));
+    return { ...share, enabled: true, ...pick };
+  }
+  return share;
+}
+
+export async function setFriendShare(fid, pf) {
+  const s = await getSocial();
+  const next = { ...s.perFriend };
+  if (!pf || pf.tier === 'default') delete next[fid]; else next[fid] = pf;
+  await saveSocial({ perFriend: next });
+}
+
+// Teilt irgendwer überhaupt Pflanzen mit dir? (Grundeinstellung oder eine Ausnahme)
+export function sharesAnything(s) {
+  return !!s.share.enabled || Object.values(s.perFriend || {}).some((pf) => ['all', 'basic', 'custom'].includes(pf?.tier));
 }
 
 export async function saveSocial(patch) {
@@ -98,7 +135,7 @@ export async function profileName() {
   return ((await Progress.getProfile()).name || '').trim();
 }
 
-export const isShared = (plant, share) => (typeof plant?.shared === 'boolean' ? plant.shared : !!share.autoShare);
+export const isShared = (plant, share) => (share.allPlants ? true : typeof plant?.shared === 'boolean' ? plant.shared : !!share.autoShare);
 
 export async function setPlantShared(plantId, on) {
   const p = await db.get('plants', plantId);
@@ -184,12 +221,13 @@ async function profileOnly(s) {
   };
 }
 
-export async function buildSnapshot({ force = false } = {}) {
+// share: abweichende Einstellungen für einen bestimmten Freund (effectiveShare), sonst die Grundeinstellung
+export async function buildSnapshot({ force = false, share: forShare = null } = {}) {
   await Focus.ready();
   const s = await getSocial();
+  const share = forShare || s.share;
   // Teilen aus: Freunde sehen trotzdem Name, Profilbild und Rahmen, damit sie wissen, wer du bist
-  if (!s.share.enabled && !force) return profileOnly(s);
-  const share = s.share;
+  if (!share.enabled && !force) return profileOnly(s);
   const marked = new Set(s.marked);
   const data = await loadAll();
   const today = D.todayISO();

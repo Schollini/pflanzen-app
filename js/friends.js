@@ -535,7 +535,7 @@ export async function viewFriends(urls, params) {
   if (['feed', 'list', 'me'].includes(wanted)) frTab = wanted;
   const social = await Share.getSocial();
   const { friends, items, own, ownItems } = await Social.feed();
-  const offNote = social.share.enabled ? '' : `<a class="fr-off" href="#/friends/share?enable=1">${icon.lock}<span><b>Deine Freunde sehen noch keine Pflanzen von dir</b><small>Sichtbar sind nur dein Name und dein Profilbild. Tipp hier, um deine Pflanzen zu teilen.</small></span></a>`;
+  const offNote = Share.sharesAnything(social) ? '' : `<a class="fr-off" href="#/friends/share?enable=1">${icon.lock}<span><b>Deine Freunde sehen noch keine Pflanzen von dir</b><small>Sichtbar sind nur dein Name und dein Profilbild. Tipp hier, um deine Pflanzen zu teilen.</small></span></a>`;
   const prevSeen = Social.seenAt();
   const window14 = items.filter((x) => Date.now() - x.ts < 14 * DAY && x.ts <= Date.now());
   const recent = window14.slice(0, frLimit);
@@ -613,12 +613,14 @@ export async function viewFriends(urls, params) {
 
 // ---------- Ein Freund
 
-export async function viewFriend(urls, fid) {
+// asFid: Vorschau „So sieht Lena dich“ mit den Einstellungen für diesen Freund
+export async function viewFriend(urls, fid, asFid = null) {
   noteRendered();
   const isMe = fid === 'me';
   const { friends, items, own, ownItems } = await Social.feed();
-  const f = isMe ? own : friends.find((x) => x.id === fid);
-  const back = isMe ? '/friends?tab=me' : '/friends?tab=list';
+  const asName = asFid ? (friends.find((x) => x.id === asFid)?.profile?.name || 'dein Freund') : '';
+  const f = isMe ? (asFid ? await Social.snapshotForFriend(asFid) : own) : friends.find((x) => x.id === fid);
+  const back = asFid ? `/friends/u/${asFid}` : isMe ? '/friends?tab=me' : '/friends?tab=list';
   const waiting = !isMe && !f ? Social.pending().find((w) => w.id === fid) : null;
   if (waiting) {
     return {
@@ -649,13 +651,15 @@ export async function viewFriend(urls, fid) {
       : `${pl.species?.sci ? `<span class="fr-tile-sp is-sci">${esc(pl.species.sci)}</span>` : ''}${pl.room ? `<span class="fr-tile-sp">${esc(pl.room)}</span>` : ''}`}
     </a></li>`);
   }
-  const mine = isMe ? ownItems || [] : items.filter((x) => x.kind === 'activity' && x.owner === f.id);
+  const mine = asFid ? Social.groupActivity('me', f.activity || []).map((g) => ({ ...g, kind: 'activity', friend: f })) : isMe ? ownItems || [] : items.filter((x) => x.kind === 'activity' && x.owner === f.id);
   const recent = mine.filter((x) => Date.now() - x.ts < 30 * DAY).slice(0, 10);
   const lis = [];
-  for (const it of recent) lis.push(await itemHtml(it, urls, { own, showAvatar: false }));
+  for (const it of recent) lis.push(await itemHtml(it, urls, { own: asFid ? f : own, showAvatar: false }));
 
-  const html = topBar({ backTo: back, backLabel: 'Freunde', title: isMe ? 'So sehen dich Freunde' : '' })
-    + (isMe ? `<p class="fr-note">${icon.eye}<span>Genau das sehen deine Freunde von dir. Ändern kannst du es unter „Teilen“.</span><a class="text-link" href="#/friends/share">Teilen</a></p>` : '')
+  const social = await Share.getSocial();
+  const tierHtml = isMe ? '' : tierSection(f, social);
+  const html = topBar({ backTo: back, backLabel: asFid ? asName : 'Freunde', title: asFid ? `So sieht ${asName} dich` : isMe ? 'So sehen dich Freunde' : '' })
+    + (asFid ? `<p class="fr-note">${icon.eye}<span>Genau das sieht ${esc(asName)} von dir.</span><a class="text-link" href="#/friends/u/${esc(asFid)}">Ändern</a></p>` : isMe ? `<p class="fr-note">${icon.eye}<span>Genau das sehen deine Freunde von dir, wenn du für niemanden etwas anderes eingestellt hast. Ändern kannst du es unter „Teilen“.</span><a class="text-link" href="#/friends/share">Teilen</a></p>` : '')
     + `<section class="fr-head">
       ${await avatar(owner, p, urls, 'is-big')}
       <h1 class="fr-name">${esc(nameOf(f))}</h1>
@@ -671,14 +675,16 @@ export async function viewFriend(urls, fid) {
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
     ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : (f.sharing === false ? (isMe ? '<p class="muted">Du teilst gerade keine Pflanzen. <a class="text-link" href="#/friends/share?enable=1">Teilen einschalten</a></p>' : `<p class="muted">${esc(nameOf(f))} teilt noch keine Pflanzen. Das lässt sich in Pflanzpate unter Freunde → Teilen einschalten.</p>`) : '<p class="muted">Noch keine Pflanzen sichtbar.</p>')}
     ${plants.some((x) => x.status) ? '<p class="fr-legend"><span><i class="fr-st is-ok"></i>Gut versorgt</span><span><i class="fr-st is-soon"></i>Bald gießen</span><span><i class="fr-st is-overdue"></i>Hat Durst</span></p>' : ''}
+    ${tierHtml}
     ${lis.length ? `<h2 class="sub-title">Zuletzt</h2><ul class="fr-feed is-plain">${lis.join('')}</ul>` : ''}
     ${isMe ? '' : `<button type="button" class="link-btn danger-link fr-remove" id="fr-remove">${esc(nameOf(f))} entfernen</button>`}`;
 
   return {
     html,
-    title: isMe ? 'So sehen dich Freunde' : nameOf(f),
+    title: asFid ? `So sieht ${asName} dich` : isMe ? 'So sehen dich Freunde' : nameOf(f),
     bind() {
       bindReactions(app);
+      if (!isMe) bindTiers(f.id, social);
       app.querySelector('#fr-remove')?.addEventListener('click', async () => {
         const ok = await confirmBox(`${nameOf(f)} aus deinen Freunden entfernen? Ihr seht dann beide nichts mehr voneinander.`, 'Entfernen');
         if (!ok) return;
@@ -788,12 +794,16 @@ export async function viewShare(urls, params) {
   const thumbs = await Promise.all(plants.map((p) => photoUrl(coverPhotoId(p, data.eventsByPlant.get(p.id) || []), 'thumb', urls)));
   const line = (id, label, hint, on, attr = '') => `<label class="look-line check-line"><span class="look-k">${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span><input type="checkbox" class="switch" id="${id}" ${attr} ${on ? 'checked' : ''}></label>`;
 
+  const tierName = Object.fromEntries(Share.TIERS.map(([k, l]) => [k, l]));
+  const exc = (await Share.getFriends()).filter((x) => social.perFriend[x.id]).map((x) => `${x.name || 'Ohne Namen'} (${tierName[social.perFriend[x.id].tier] || ''})`);
+  const exceptions = `<p class="muted small sh-exc">Das ist die Grundeinstellung für alle Freunde. Für einzelne Freunde änderst du sie auf deren Seite.${exc.length ? ` Abweichend: ${esc(exc.join(', '))}.` : ''}</p>`;
   const html = topBar({ backTo: '/friends', backLabel: 'Freunde', title: 'Teilen' })
     + `<div class="set-group sh-group"><div class="sh-body">
       ${line('sh-enabled', 'Mit Freunden teilen', share.enabled ? `${sharedCount} von ${plants.length} Pflanzen sind sichtbar` : 'Aus: Niemand sieht etwas von dir', share.enabled)}
       ${share.enabled && mode !== 'server' ? `<p class="muted small sh-note">${icon.lock}<span>Noch ist kein Server eingerichtet. Darum verlässt gerade nichts dein iPhone. Unter „So sehen dich Freunde“ siehst du, was später sichtbar wäre.</span></p>` : ''}
     </div></div>
 
+    ${exceptions}
     ${share.enabled ? `<h2 class="sub-title">Was Freunde sehen</h2>
     <div class="set-group sh-group"><div class="sh-body">
       <div class="look-line col"><span class="look-k">Fotos<small>${share.photos === 'marked' ? 'In der Fotogalerie einer Pflanze wählst du aus, welche Fotos sichtbar sind.' : share.photos === 'none' ? 'Freunde sehen statt Fotos die Pflanzenfigur.' : share.photos === 'cover' ? 'Pro Pflanze nur das Titelbild.' : 'Alle Fotos deiner geteilten Pflanzen.'}</small></span>
@@ -970,6 +980,59 @@ function friendsChanged() {
     const ok = await confirmBox('Mach jetzt eine Datensicherung. Darin stecken deine Schlüssel und deine Freundesliste. Ohne Sicherung sind die Verbindungen weg, wenn du ein neues iPhone bekommst.', 'Jetzt sichern', 'primary', 'Später');
     if (ok) go('/settings?open=backup');
   }, 1500);
+}
+
+// ---------- Teilen pro Freund: „Was Lena von dir sieht“
+
+function tierSection(f, social) {
+  const name = nameOf(f);
+  const pf = social.perFriend[f.id] || { tier: 'default' };
+  const tier = pf.tier || 'default';
+  const eff = Share.effectiveShare(social.share, pf);
+  const baseText = social.share.enabled ? 'Was du unter „Teilen“ für alle eingestellt hast' : 'Teilen ist gerade aus: nur Name und Profilbild';
+  const sw = (k, label, hint) => `<label class="look-line check-line"><span class="look-k">${esc(label)}<small>${esc(hint)}</small></span><input type="checkbox" class="switch" data-tier-key="${k}" ${eff[k] ? 'checked' : ''}></label>`;
+  const custom = tier !== 'custom' ? '' : `<div class="set-group sh-group fr-custom"><div class="sh-body">
+      <div class="look-line col"><span class="look-k">Fotos</span>
+        <div class="mini-seg sh-seg" role="group" aria-label="Fotos für ${esc(name)}">${[['all', 'Alle'], ['cover', 'Titelbild'], ['marked', 'Auswahl'], ['none', 'Keine']].map(([k, l]) => `<button type="button" data-tier-photos="${k}" aria-pressed="${eff.photos === k}">${esc(l)}</button>`).join('')}</div>
+      </div>
+      ${sw('names', 'Eigene Pflanzennamen', 'Sonst Art und lateinischer Name')}
+      ${sw('care', 'Pflege-Verlauf', 'Gegossen, gedüngt, umgetopft, mit Datum')}
+      ${sw('status', 'Pflegezustand', 'Ob eine Pflanze gerade Durst hat')}
+      ${sw('rooms', 'Raumnamen', 'Zum Beispiel „Wohnzimmer“')}
+      ${sw('archive', 'Archiv', 'Verschenkte und eingegangene Pflanzen')}
+      <p class="muted small">Welche Pflanzen sichtbar sind, stellst du unter <a class="text-link" href="#/friends/share">Teilen</a> ein.</p>
+    </div></div>`;
+  return `<h2 class="sub-title">Was ${esc(name)} von dir sieht</h2>
+    <div class="set-group fr-tiers" role="radiogroup" aria-label="Was ${esc(name)} von dir sieht">
+      ${Share.TIERS.map(([k, l, d]) => `<label class="fr-tier"><input type="radio" name="fr-tier" value="${k}" ${tier === k ? 'checked' : ''}><span><b>${esc(l)}</b><small>${esc(k === 'default' ? baseText : d)}</small></span></label>`).join('')}
+    </div>
+    ${custom}
+    <a class="btn ghost block fr-asme" href="#/friends/as/${esc(f.id)}">${icon.eye}<span>So sieht ${esc(name)} dich</span></a>`;
+}
+
+function bindTiers(fid, social) {
+  const save = async (pf) => {
+    const y = window.scrollY;
+    await Share.setFriendShare(fid, pf);
+    await render();
+    window.scrollTo(0, y);
+  };
+  const cur = () => social.perFriend[fid] || { tier: 'default' };
+  // Eigene Auswahl beginnt mit dem, was der Freund gerade sieht
+  const startCustom = () => {
+    const eff = Share.effectiveShare(social.share, cur());
+    return Object.fromEntries(Share.CUSTOM_KEYS.map((k) => [k, eff[k]]));
+  };
+  app.querySelectorAll('input[name="fr-tier"]').forEach((r) => r.addEventListener('change', () => {
+    const tier = r.value;
+    save(tier === 'custom' ? { tier, custom: cur().custom || startCustom() } : { tier });
+  }));
+  app.querySelectorAll('[data-tier-key]').forEach((x) => x.addEventListener('change', () => {
+    save({ tier: 'custom', custom: { ...(cur().custom || startCustom()), [x.dataset.tierKey]: x.checked } });
+  }));
+  app.querySelectorAll('[data-tier-photos]').forEach((b) => b.addEventListener('click', () => {
+    save({ tier: 'custom', custom: { ...(cur().custom || startCustom()), photos: b.dataset.tierPhotos } });
+  }));
 }
 
 // ---------- Einladung annehmen
