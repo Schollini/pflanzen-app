@@ -2949,3 +2949,31 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .plan-day .hint-small { margin-top: 12px; }
 .ps-day.is-today:not([aria-selected="true"]) .ps-dots i.is-water { background: var(--water); }
 .ps-day.is-today:not([aria-selected="true"]) .ps-dots i.is-other { background: var(--moss); }
+
+/* ---------- 2.11: Freunde ohne Reiter */
+.fr-setup {
+  margin: 8px 0 6px; padding: 20px 18px 18px; text-align: center;
+  background: var(--ochre-soft); border: 1px solid color-mix(in srgb, var(--ochre) 30%, transparent); border-radius: 22px;
+}
+.fr-setup-ic { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--surface); color: var(--ochre); }
+.fr-setup-ic svg { width: 24px; height: 24px; }
+.fr-setup-t { margin: 12px 0 6px; font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+.fr-setup-p { margin: 0 0 16px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.fr-sec { margin-top: 24px; }
+.fr-sec > .sub-title { margin-top: 0; }
+.fr-sec .fr-me { margin-top: 10px; }
+.fr-none { margin: 6px 2px 0; }
+.fr-news .fr-more { margin-top: 10px; }
+.fr-tier-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 24px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.fr-tier-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--moss-soft); color: var(--moss); }
+.fr-tier-ic svg { width: 20px; height: 20px; }
+.fr-tier-t { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.fr-tier-t b { font-weight: 620; font-size: 15px; }
+.fr-tier-t small { font-size: 13px; color: var(--ink-2); }
+.fr-tier-row > svg { width: 18px; height: 18px; color: var(--ink-2); flex: none; }
+.fr-tier-sheet .fr-tiers { margin-top: 4px; }
+.fr-tier-sheet [data-done] { margin-top: 14px; }

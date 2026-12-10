@@ -17,13 +17,11 @@ import * as Household from './household.js';
 import { scrollLocked } from './keyboard.js';
 
 const DAY = 86400000;
-let frTab = 'feed';
-let frLimit = 30;
+let frLimit = 5;
 
 // ---------- Zeit
 
 const fmtTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
-const fmtDayLong = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtDayShort = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtMonthYear = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 const dayKey = (ts) => D.toISO(new Date(ts));
@@ -45,11 +43,6 @@ function clock(ts, now = Date.now()) {
   if (m < 1) return 'gerade eben';
   if (m < 60) return `vor ${m} Min.`;
   return `${fmtTime.format(ts)} Uhr`;
-}
-function dayLabel(ts, now = Date.now()) {
-  if (dayKey(ts) === dayKey(now)) return 'Heute';
-  if (dayKey(ts) === dayKey(now - DAY)) return 'Gestern';
-  return fmtDayLong.format(ts);
 }
 const whenTag = (ts, kind = 'ago') => `<time class="fr-when" data-ts="${ts}" data-fmt="${kind}" datetime="${new Date(ts).toISOString()}">${esc(kind === 'clock' ? clock(ts) : ago(ts))}</time>`;
 
@@ -257,98 +250,23 @@ function restoreScroll() {
   if (y) requestAnimationFrame(() => window.scrollTo(0, y));
 }
 
-// ---------- Aufgeräumte Aktivitäten
-// Pro Freund und Tag: Pflege (gießen, düngen, umtopfen) wird eine Zeile, mehrere Reaktionen auf dich eine Zeile,
-// höchstens PER_DAY Einträge sichtbar, der Rest hinter „+2 weitere von …“.
-const CARE = ['water', 'fertilize', 'repot'];
-const PER_DAY = 3;
-let frFilter = 'all';
+// ---------- Neuigkeiten
+// Nur neue Pflanzen und neue Fotos. Mehrere Fotos einer Person am selben Tag werden ein Eintrag.
 
-const catOf = (e) => (e.kind === 'care' || (e.kind === 'item' && CARE.includes(e.it.type)) ? 'care' : 'new');
-
-function condense(items, own) {
-  const days = [];
-  // Punkte aus: Stufenaufstiege nicht im Verlauf zeigen
-  const game = Progress.gameOn();
+function newsEntries(items, own) {
+  const out = [];
+  const photoGroups = new Map();
   for (const it of items) {
-    if (!game && it.kind === 'activity' && it.type === 'level') continue;
-    const k = dayKey(it.ts);
-    if (!days.length || days[days.length - 1].k !== k) days.push({ k, ts: it.ts, buckets: new Map() });
-    const owner = it.kind === 'reaction' ? it.owner : ownerKey(it.friend, own);
-    const b = days[days.length - 1].buckets;
-    if (!b.has(owner)) b.set(owner, []);
-    b.get(owner).push(it);
+    if (it.kind === 'activity' && it.type === 'photo') {
+      const owner = ownerKey(it.friend, own);
+      const key = `${owner}|${dayKey(it.ts)}`;
+      if (!photoGroups.has(key)) { const g = { kind: 'photos', owner, friend: it.friend, items: [], ts: it.ts }; photoGroups.set(key, g); out.push(g); }
+      photoGroups.get(key).items.push(it);
+    } else out.push({ kind: 'item', it, ts: it.ts });
   }
-  return days.map((d) => {
-    const entries = [];
-    for (const [owner, list] of d.buckets) {
-      const care = list.filter((x) => x.kind === 'activity' && CARE.includes(x.type));
-      const rx = list.filter((x) => x.kind === 'reaction');
-      const photos = list.filter((x) => x.kind === 'activity' && x.type === 'photo');
-      const rest = list.filter((x) => !care.includes(x) && !rx.includes(x) && (photos.length < 2 || !photos.includes(x)));
-      const mine = [...rest.map((it) => ({ kind: 'item', it, ts: it.ts }))];
-      if (photos.length > 1) mine.push({ kind: 'photos', owner, friend: photos[0].friend, items: photos, ts: photos[0].ts });
-      if (care.length > 1) mine.push({ kind: 'care', owner, friend: care[0].friend, items: care, ts: care[0].ts });
-      else if (care.length) mine.push({ kind: 'item', it: care[0], ts: care[0].ts });
-      if (rx.length > 1) mine.push({ kind: 'rxsum', owner, friend: rx[0].friend, items: rx, ts: rx[0].ts });
-      else if (rx.length) mine.push({ kind: 'item', it: rx[0], ts: rx[0].ts });
-      mine.sort((a, b) => b.ts - a.ts);
-      entries.push(...mine.slice(0, PER_DAY));
-      if (mine.length > PER_DAY) entries.push({ kind: 'more', owner, friend: list[0].friend, hidden: mine.slice(PER_DAY), ts: mine[PER_DAY - 1].ts - 1 });
-    }
-    entries.sort((a, b) => b.ts - a.ts);
-    return { ts: d.ts, k: d.k, entries };
-  });
+  return out.map((e) => (e.kind === 'photos' && e.items.length === 1 ? { kind: 'item', it: e.items[0], ts: e.ts } : e));
 }
 
-const VERB = { water: 'gegossen', fertilize: 'gedüngt', repot: 'umgetopft' };
-
-async function careHtml(e, urls, opts) {
-  const owner = e.owner;
-  const isMe = owner === 'me';
-  const f = e.friend;
-  const who = isMe ? 'Du' : `<a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(f))}</a>`;
-  const parts = [];
-  for (const t of CARE) {
-    const ids = [...new Set(e.items.filter((x) => x.type === t).flatMap((x) => x.plantIds || []))];
-    if (!ids.length) continue;
-    const pls = plantNames(f, ids);
-    const what = pls.length === 1
-      ? `<a class="fr-what" href="#/friends/u/${esc(owner)}/${esc(pls[0].id)}">${esc(plantTitle(pls[0]))}</a>`
-      : `<b>${ids.length}${parts.length ? '' : ' Pflanzen'}</b>`;
-    parts.push(`${what} ${VERB[t]}`);
-  }
-  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0] || 'Pflanzen gepflegt';
-  const inner = [];
-  for (const it of e.items) inner.push(await itemHtml(it, urls, { ...opts, fmt: 'clock', showAvatar: false }));
-  const fresh = e.items.some((x) => x.ts > (opts.seen ?? Infinity));
-  return `<li class="fr-item is-care ${fresh ? 'is-new' : ''}" data-cat="care">
-    ${`<a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, f.profile, urls)}<span class="fr-type">${TYPE_ICON[e.items[0].type] || ''}</span></a>`}
-    <div class="fr-body">
-      <p class="fr-text">${who} ${isMe ? 'hast' : 'hat'} ${text}</p>
-      ${whenTag(e.ts, 'clock')}
-      <details class="fr-fold"><summary>Einzeln ansehen</summary><ul class="fr-feed is-nested">${inner.join('')}</ul></details>
-    </div>
-  </li>`;
-}
-
-async function rxSumHtml(e, urls, opts) {
-  const owner = e.owner;
-  const emojis = [...new Set(e.items.map((x) => x.emoji))].join(' ');
-  const inner = [];
-  for (const it of e.items) inner.push(await itemHtml(it, urls, { ...opts, fmt: 'clock', showAvatar: false }));
-  const fresh = e.items.some((x) => x.ts > (opts.seen ?? Infinity));
-  return `<li class="fr-item is-reaction ${fresh ? 'is-new' : ''}" data-cat="new">
-    <a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, e.friend.profile, urls)}</a>
-    <div class="fr-body">
-      <p class="fr-text"><a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(e.friend))}</a> hat auf ${e.items.length} Einträge von dir reagiert <span class="fr-emoji">${emojis}</span></p>
-      ${whenTag(e.ts, 'clock')}
-      <details class="fr-fold"><summary>Einzeln ansehen</summary><ul class="fr-feed is-nested">${inner.join('')}</ul></details>
-    </div>
-  </li>`;
-}
-
-// Mehrere Fotos eines Freundes an einem Tag: ein Eintrag mit kleinen Bildern statt vieler großer
 async function photosHtml(e, urls, opts) {
   const owner = e.owner;
   const isMe = owner === 'me';
@@ -361,75 +279,27 @@ async function photosHtml(e, urls, opts) {
     thumbs.push(`<a class="fr-pthumb" href="#/friends/u/${esc(owner)}/${esc(pl.id)}" aria-label="${esc(plantTitle(pl))} ansehen">${await pic(owner, it.photo || pl.cover, urls, pl)}</a>`);
   }
   const extra = e.items.length - thumbs.length;
-  const inner = [];
-  for (const it of e.items) inner.push(await itemHtml(it, urls, { ...opts, fmt: 'clock', showAvatar: false, compact: true }));
   const fresh = e.items.some((x) => x.ts > (opts.seen ?? Infinity));
-  return `<li class="fr-item is-photo ${fresh ? 'is-new' : ''}" data-cat="new">
-    <a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, f.profile, urls)}<span class="fr-type">${TYPE_ICON.photo}</span></a>
+  return `<li class="fr-item is-photo ${fresh ? 'is-new' : ''}">
+    ${opts.showAvatar === false ? `<span class="fr-av is-type">${TYPE_ICON.photo}</span>` : `<a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, f.profile, urls)}<span class="fr-type">${TYPE_ICON.photo}</span></a>`}
     <div class="fr-body">
       <p class="fr-text">${who} ${isMe ? 'hast' : 'hat'} <b>${e.items.length} neue Fotos</b></p>
-      ${whenTag(e.ts, 'clock')}
+      ${whenTag(e.ts)}
       <div class="fr-pstrip">${thumbs.join('')}${extra > 0 ? `<span class="fr-pthumb is-more">+${extra}</span>` : ''}</div>
-      <details class="fr-fold"><summary>Einzeln ansehen</summary><ul class="fr-feed is-nested">${inner.join('')}</ul></details>
+      ${reactRow(e.items[0], owner)}
     </div>
   </li>`;
 }
 
-async function entryHtml(e, urls, opts) {
-  if (e.kind === 'care') return careHtml(e, urls, opts);
-  if (e.kind === 'photos') return photosHtml(e, urls, opts);
-  if (e.kind === 'rxsum') return rxSumHtml(e, urls, opts);
-  const html = await itemHtml(e.it, urls, { ...opts, fmt: 'clock' });
-  return html.replace('<li class="fr-item', `<li data-cat="${catOf(e)}" class="fr-item`);
+async function newsHtmlList(entries, urls, opts) {
+  const lis = [];
+  // Kompakt: kleines Bild rechts statt großem Foto, damit die Liste kurz bleibt
+  for (const e of entries) lis.push(e.kind === 'photos' ? await photosHtml(e, urls, opts) : await itemHtml(e.it, urls, { ...opts, compact: true }));
+  return lis.join('');
 }
 
-let moreSeq = 0;
-async function feedList(items, urls, opts = {}) {
-  const now = Date.now();
-  const parts = [];
-  for (const d of condense(items, opts.own)) {
-    const lis = [];
-    for (const e of d.entries) {
-      if (e.kind !== 'more') { lis.push(await entryHtml(e, urls, opts)); continue; }
-      const id = `m${moreSeq += 1}`;
-      const isMe = e.owner === 'me';
-      lis.push(`<li class="fr-more-row" data-more-row="${id}"><button type="button" class="link-btn fr-more-btn" data-more="${id}">+${e.hidden.length} ${e.hidden.length === 1 ? 'weiterer' : 'weitere'} ${isMe ? 'von dir' : `von ${esc(nameOf(e.friend))}`}</button></li>`);
-      for (const h of e.hidden) lis.push((await entryHtml(h, urls, opts)).replace('<li ', `<li hidden data-more-of="${id}" `));
-    }
-    parts.push(`<h3 class="fr-day">${esc(dayLabel(d.ts, now))}</h3><ul class="fr-feed">${lis.join('')}</ul>`);
-  }
-  return `<div class="fr-filter mini-seg" role="group" aria-label="Aktivitäten filtern">${[['all', 'Alle'], ['new', 'Neues & Fotos'], ['care', 'Pflege']].map(([k, l]) => `<button type="button" data-ffilter="${k}" aria-pressed="${frFilter === k}">${esc(l)}</button>`).join('')}</div>
-    <div class="fr-days" data-filter="${frFilter}">${parts.join('')}</div>`;
-}
+// ---------- Reaktionen
 
-// Filter und „+2 weitere“: nur ein- und ausblenden, nichts neu zeichnen
-function bindFeed(root) {
-  const days = root.querySelector('.fr-days');
-  if (!days) return;
-  const tidy = () => {
-    days.querySelectorAll('.fr-day').forEach((h) => {
-      const ul = h.nextElementSibling;
-      h.hidden = !ul || ![...ul.children].some((li) => !li.hidden && getComputedStyle(li).display !== 'none');
-    });
-  };
-  // Die Grenze pro Freund und Tag gilt nur unter „Alle“; mit Filter ist die Liste ohnehin kürzer
-  const opened = new Set();
-  const apply = () => {
-    days.dataset.filter = frFilter;
-    days.querySelectorAll('[data-more-of]').forEach((li) => { li.hidden = frFilter === 'all' && !opened.has(li.dataset.moreOf); });
-    days.querySelectorAll('[data-more-row]').forEach((li) => { li.hidden = frFilter !== 'all' || opened.has(li.dataset.moreRow); });
-    tidy();
-  };
-  root.querySelectorAll('[data-ffilter]').forEach((b) => b.addEventListener('click', () => {
-    frFilter = b.dataset.ffilter;
-    root.querySelectorAll('[data-ffilter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    apply();
-  }));
-  root.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { opened.add(b.dataset.more); apply(); }));
-  apply();
-}
-
-// Klicks auf Reaktionen, überall wo Einträge stehen. Geändert wird nur die Reaktionszeile, nicht die Seite.
 function bindReactions(root) {
   root.querySelectorAll('.fr-react[data-item]').forEach(bindRow);
 }
@@ -540,7 +410,8 @@ function introHtml(sharing) {
 }
 
 function lastLine(f) {
-  const a = (f.activity || []).find((x) => x.ts <= Date.now());
+  const game = Progress.gameOn();
+  const a = (f.activity || []).find((x) => x.ts <= Date.now() && (game || x.type !== 'level'));
   return a ? `${shortTitle(a, f)}, ${ago(a.ts)}` : '';
 }
 
@@ -573,7 +444,6 @@ export async function viewFriends(urls, params) {
   const head = `<header class="hero fr-hero"><div><h1 class="display">Freunde</h1><p class="hero-date">${mode === 'off' ? 'Pflanzen teilen und anschauen' : 'Was bei deinen Freunden wächst'}</p></div>
     <div class="hero-actions">
       ${mode !== 'off' ? `<button type="button" class="round-btn ghost" id="fr-invite" aria-label="Freunde einladen">${icon.userPlus}</button>` : ''}
-      <a class="round-btn ghost" href="#/friends/share" aria-label="Teilen und Privatsphäre">${icon.gear}</a>
     </div>
   </header>`;
 
@@ -590,22 +460,21 @@ export async function viewFriends(urls, params) {
     };
   }
 
-  const wanted = params?.get('tab');
-  if (['feed', 'list', 'me'].includes(wanted)) frTab = wanted;
   const social = await Share.getSocial();
-  const { friends, items, own, ownItems } = await Social.feed();
+  const { friends, items, own } = await Social.feed();
   const noName = Social.getMode() !== 'off' && own && !(own.profile?.name || '').trim();
   const nameNote = noName ? `<button type="button" class="fr-off fr-noname" id="fr-setname">${icon.user}<span><b>Deine Freunde sehen dich als „Ohne Namen“</b><small>Tipp hier und trag deinen Namen ein, damit sie wissen, wer du bist.</small></span></button>` : '';
-  const offNote = Share.sharesAnything(social) ? '' : `<a class="fr-off" href="#/friends/share?enable=1">${icon.lock}<span><b>Deine Freunde sehen noch keine Pflanzen von dir</b><small>Sichtbar sind nur dein Name und dein Profilbild. Tipp hier, um deine Pflanzen zu teilen.</small></span></a>`;
-  const prevSeen = Social.seenAt();
-  const window14 = items.filter((x) => Date.now() - x.ts < 14 * DAY && x.ts <= Date.now());
-  const recent = window14.slice(0, frLimit);
-  const panel = (k, inner) => `<section class="fr-panel" data-panel="${k}" ${frTab === k ? '' : 'hidden'}>${inner}</section>`;
+  const sharing = Share.sharesAnything(social);
 
-  const feedInner = recent.length
-    ? await feedList(recent, urls, { own, seen: prevSeen }) + (window14.length > recent.length ? '<button type="button" class="btn ghost block fr-more" id="fr-more">Ältere anzeigen</button>' : '')
-    : `<div class="empty compact"><p>${friends.length ? 'In den letzten zwei Wochen ist nichts passiert.' : 'Noch keine Freunde. Lad jemanden ein, dann siehst du hier, was bei ihm wächst.'}</p></div>`;
+  // 1. Solange nichts geteilt wird: deutlich ganz oben
+  const setupCard = sharing ? '' : `<section class="fr-setup">
+      <span class="fr-setup-ic">${icon.lock}</span>
+      <h2 class="fr-setup-t">Deine Freunde sehen noch keine Pflanzen von dir</h2>
+      <p class="fr-setup-p">Leg fest, welche Pflanzen und Infos sie sehen dürfen. Name und Profilbild sehen sie immer.</p>
+      <a class="btn primary block" href="#/friends/share?enable=1">${icon.lock}<span>Teilen einrichten</span></a>
+    </section>`;
 
+  // 2. Freundesliste
   const rows = [];
   for (const f of friends) rows.push(await friendRow(f, urls));
   const waiting = Social.pending();
@@ -613,65 +482,64 @@ export async function viewFriends(urls, params) {
     <span class="fr-row-av"><span class="av-frame is-mid"><span class="avatar is-empty">${w.name ? esc(w.name.slice(0, 1).toUpperCase()) : icon.user}</span></span></span>
     <span class="fr-row-text"><span class="fr-row-name">${esc(w.name || 'Neuer Freund')}</span><span class="fr-row-last">Wartet auf Bestätigung. Das klappt, sobald ${esc(w.name || 'er oder sie')} die App öffnet.</span></span>
   </div></li>`).join('');
-  const listInner = `${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : '<div class="empty compact"><p>Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p></div>'}
-    <div class="btn-row fr-list-actions">
-      <button type="button" class="btn ghost" data-invite>${icon.userPlus}<span>Einladen</span></button>
-      <button type="button" class="btn ghost" data-accept>${icon.link}<span>Annehmen</span></button>
-    </div>`;
+  const listHtml = `<section class="fr-sec">
+      <h2 class="sub-title">Deine Freunde <span class="count">${friends.length || ''}</span></h2>
+      ${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : '<p class="muted fr-none">Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p>'}
+    </section>`;
 
-  const myReactions = items.filter((x) => x.kind === 'reaction').slice(0, 5);
-  const rxLis = [];
-  for (const it of myReactions) rxLis.push(await itemHtml(it, urls, { own }));
-  const meInner = own && own.sharing !== false
-    ? `<section class="fr-me">
+  // 3. Neuigkeiten: nur neue Pflanzen und neue Fotos, dazu Reaktionen darauf
+  const prevSeen = Social.seenAt();
+  const news = newsEntries(items.filter((x) => Social.isNews(x) && x.ts <= Date.now() && Date.now() - x.ts < 14 * DAY), own);
+  const shown = news.slice(0, frLimit);
+  const newsHtml = news.length ? `<section class="fr-sec fr-news" id="fr-news">
+      <h2 class="sub-title">Neu bei deinen Freunden</h2>
+      <ul class="fr-feed">${await newsHtmlList(shown, urls, { own, seen: prevSeen })}</ul>
+      ${news.length > shown.length ? '<button type="button" class="btn ghost block fr-more" id="fr-more">Mehr anzeigen</button>' : ''}
+    </section>` : '';
+
+  // 4. Was du teilst, immer sichtbar
+  const exceptions = friends.filter((f) => (social.perFriend[f.id]?.tier || 'default') !== 'default').length;
+  const shareHtml = sharing && own ? `<section class="fr-sec">
+      <h2 class="sub-title">Dein Teilen</h2>
+      <div class="fr-me">
         <div class="fr-me-head">${await avatar('me', own.profile, urls, 'is-mid')}
           <div><p class="fr-me-name">${esc(own.profile.name || 'Ohne Namen')}</p><p class="muted small">${esc(plural(own.profile.plantCount, 'Pflanze', 'Pflanzen'))} sichtbar</p></div>
         </div>
-        <p class="fr-me-what">${icon.eye}<span>${esc(sharedSummary(social.share))}</span></p>
+        <p class="fr-me-what">${icon.eye}<span>${esc(sharedSummary(social.share))}${exceptions ? `. Für ${exceptions} ${exceptions === 1 ? 'Freund' : 'Freunde'} gilt etwas anderes` : ''}</span></p>
         <div class="btn-row">
-          <a class="btn primary" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>
           <a class="btn ghost" href="#/friends/share">${icon.gear}<span>Ändern</span></a>
+          <a class="btn ghost" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>
         </div>
-        ${!own.profile.name ? '<p class="muted small">Du hast noch keinen Namen. <a class="text-link" href="#/profile?edit=1">Im Profil eintragen</a></p>' : ''}
-      </section>
-      ${rxLis.length ? `<h2 class="sub-title">Reaktionen auf dich</h2><ul class="fr-feed">${rxLis.join('')}</ul>` : '<p class="muted small fr-me-hint">Reaktionen deiner Freunde erscheinen hier.</p>'}
-      ${ownItems?.length ? `<h2 class="sub-title">Deine letzten Einträge</h2><ul class="fr-feed">${(await Promise.all(ownItems.slice(0, 5).map((it) => itemHtml(it, urls, { own })))).join('')}</ul>` : ''}`
-    : `<section class="fr-me is-off">
-        <p class="fr-me-name">Du teilst gerade nichts</p>
-        <p class="muted">Deine Freunde sehen erst etwas von dir, wenn du es einschaltest. Du entscheidest pro Pflanze und was genau.</p>
-        <a class="btn primary block" href="#/friends/share">${icon.lock}<span>Teilen einrichten</span></a>
-      </section>`;
+      </div>
+    </section>` : '';
 
-  const html = head
-    + nameNote + offNote + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neue Aktivität</span></button>
-    <div class="ptabs fr-tabs" role="tablist">
-      ${[['feed', 'Aktivitäten'], ['list', `Freunde${friends.length ? ` (${friends.length})` : ''}`], ['me', 'Du']].map(([k, l]) => `<button type="button" role="tab" class="ptab" data-frtab="${k}" aria-selected="${frTab === k}">${esc(l)}</button>`).join('')}
-    </div>`
-    + panel('feed', feedInner) + panel('list', listInner) + panel('me', meInner);
+  const html = head + nameNote + setupCard
+    + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neuigkeiten</span></button>`
+    + listHtml + newsHtml + shareHtml
+    + `<div class="btn-row fr-list-actions">
+        <button type="button" class="btn ghost" data-invite>${icon.userPlus}<span>Einladen</span></button>
+        <button type="button" class="btn ghost" data-accept>${icon.link}<span>Annehmen</span></button>
+      </div>`;
 
   return {
     html,
     title: 'Freunde',
     bind() {
-      const show = (k) => {
-        frTab = k;
-        app.querySelectorAll('[data-frtab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.frtab === k)));
-        app.querySelectorAll('.fr-panel').forEach((p) => { p.hidden = p.dataset.panel !== k; });
-        if (k === 'feed') { Social.markSeen(); updateTabDot(); }
-      };
-      app.querySelectorAll('[data-frtab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.frtab)));
       app.querySelector('#fr-invite')?.addEventListener('click', openInvite);
       app.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', openInvite));
       app.querySelectorAll('[data-accept]').forEach((b) => b.addEventListener('click', () => openAccept()));
-      app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 30; render(); });
-      app.querySelector('#fr-newpill').addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); render(); });
+      app.querySelector('#fr-more')?.addEventListener('click', () => { frLimit += 10; render(); });
+      app.querySelector('#fr-newpill').addEventListener('click', async () => {
+        await render();
+        document.getElementById('fr-news')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
       bindReactions(app);
-      bindFeed(app);
       restoreScroll();
       app.querySelector('#fr-setname')?.addEventListener('click', async () => {
         if (await ensureName({ force: true })) { sheet.close(); toast('Name gespeichert'); await render(); }
       });
-      if (frTab === 'feed') { Social.markSeen(); updateTabDot(); }
+      Social.markSeen();
+      updateTabDot();
     },
   };
 }
@@ -686,7 +554,7 @@ export async function viewFriend(urls, fid, asFid = null) {
   const asName = asFid ? (friends.find((x) => x.id === asFid)?.profile?.name || 'dein Freund') : '';
   const f = isMe ? (asFid ? await Social.snapshotForFriend(asFid) : own) : friends.find((x) => x.id === fid);
   const nameById = (id) => friends.find((x) => x.id === id)?.profile?.name || '';
-  const nav = backTarget(asFid ? `/friends/u/${asFid}` : isMe ? '/friends?tab=me' : '/friends?tab=list', asFid ? asName : 'Freunde', nameById);
+  const nav = backTarget(asFid ? `/friends/u/${asFid}` : '/friends', asFid ? asName : 'Freunde', nameById);
   const back = nav.to;
   const waiting = !isMe && !f ? Social.pending().find((w) => w.id === fid) : null;
   if (waiting) {
@@ -694,7 +562,7 @@ export async function viewFriend(urls, fid, asFid = null) {
       html: topBar({ backTo: back, backLabel: 'Freunde', title: '' }) + `<div class="empty">
         <span class="empty-mark">${icon.clock}</span>
         <p>Du hast die Einladung${waiting.name ? ` von ${esc(waiting.name)}` : ''} angenommen. Sobald ${esc(waiting.name || 'die andere Person')} Pflanzpate öffnet, seid ihr verbunden und seht gegenseitig, was ihr teilt.</p>
-        <a class="btn primary" href="#/friends?tab=list">Zu den Freunden</a></div>`,
+        <a class="btn primary" href="#/friends">Zu den Freunden</a></div>`,
       title: 'Freunde',
     };
   }
@@ -719,12 +587,12 @@ export async function viewFriend(urls, fid, asFid = null) {
     </a></li>`);
   }
   const mine = asFid ? Social.groupActivity('me', f.activity || []).map((g) => ({ ...g, kind: 'activity', friend: f })) : isMe ? ownItems || [] : items.filter((x) => x.kind === 'activity' && x.owner === f.id);
-  const recent = mine.filter((x) => Date.now() - x.ts < 30 * DAY).slice(0, 10);
-  const lis = [];
-  for (const it of recent) lis.push(await itemHtml(it, urls, { own: asFid ? f : own, showAvatar: false }));
+  const recent = newsEntries(mine.filter((x) => Social.isNews(x) && Date.now() - x.ts < 30 * DAY), asFid ? f : own).slice(0, 6);
+  const lis = recent.length ? [await newsHtmlList(recent, urls, { own: asFid ? f : own, showAvatar: false })] : [];
 
   const social = await Share.getSocial();
-  const tierHtml = isMe ? '' : tierSection(f, social);
+  // Was dieser Freund von dir sieht: nur eine Zeile, die Einstellung öffnet sich in einem Fenster
+  const tierHtml = isMe ? '' : tierRow(f, social);
   const html = topBar({ backTo: back, backLabel: nav.label, title: asFid ? `So sieht ${asName} dich` : isMe ? 'So sehen dich Freunde' : '' })
     + (asFid ? `<p class="fr-note">${icon.eye}<span>Genau das sieht ${esc(asName)} von dir.</span><a class="text-link" href="#/friends/u/${esc(asFid)}">Ändern</a></p>` : isMe ? `<p class="fr-note">${icon.eye}<span>Genau das sehen deine Freunde von dir, wenn du für niemanden etwas anderes eingestellt hast. Ändern kannst du es unter „Teilen“.</span><a class="text-link" href="#/friends/share">Teilen</a></p>` : '')
     + `<section class="fr-head">
@@ -742,8 +610,8 @@ export async function viewFriend(urls, fid, asFid = null) {
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
     ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : (f.sharing === false ? (isMe ? '<p class="muted">Du teilst gerade keine Pflanzen. <a class="text-link" href="#/friends/share?enable=1">Teilen einschalten</a></p>' : `<p class="muted">${esc(nameOf(f))} teilt noch keine Pflanzen. Das lässt sich in Pflanzpate unter Freunde → Teilen einschalten.</p>`) : '<p class="muted">Noch keine Pflanzen sichtbar.</p>')}
     ${plants.some((x) => x.status) ? '<p class="fr-legend"><span><i class="fr-st is-ok"></i>Gut versorgt</span><span><i class="fr-st is-soon"></i>Bald gießen</span><span><i class="fr-st is-overdue"></i>Hat Durst</span></p>' : ''}
+    ${lis.length ? `<h2 class="sub-title">Neu</h2><ul class="fr-feed is-plain">${lis.join('')}</ul>` : ''}
     ${tierHtml}
-    ${lis.length ? `<h2 class="sub-title">Zuletzt</h2><ul class="fr-feed is-plain">${lis.join('')}</ul>` : ''}
     ${isMe ? '' : `<button type="button" class="link-btn danger-link fr-remove" id="fr-remove">${esc(nameOf(f))} entfernen</button>`}`;
 
   return {
@@ -753,13 +621,13 @@ export async function viewFriend(urls, fid, asFid = null) {
       bindReactions(app);
       bindBack(nav);
       restoreScroll();
-      if (!isMe) bindTiers(f.id, social);
+      app.querySelector('#fr-tier-open')?.addEventListener('click', () => openTierSheet(f));
       app.querySelector('#fr-remove')?.addEventListener('click', async () => {
         const ok = await confirmBox(`${nameOf(f)} aus deinen Freunden entfernen? Ihr seht dann beide nichts mehr voneinander.`, 'Entfernen');
         if (!ok) return;
         await Social.removeFriend(f.id);
         toast(`${nameOf(f)} entfernt`);
-        go('/friends?tab=list');
+        go('/friends');
       });
     },
   };
@@ -1192,20 +1060,51 @@ function tierSection(f, social) {
       </div>
       <p class="sh-lead small">Welche Pflanzen sichtbar sind, stellst du unter <a class="text-link" href="#/friends/share">Teilen</a> ein.</p>
     </div>`;
-  return `<h2 class="sub-title">Was ${esc(name)} von dir sieht</h2>
-    <div class="set-group fr-tiers" role="radiogroup" aria-label="Was ${esc(name)} von dir sieht">
+  return `<div class="set-group fr-tiers" role="radiogroup" aria-label="Was ${esc(name)} von dir sieht">
       ${Share.TIERS.map(([k, l, d]) => `<label class="fr-tier"><input type="radio" name="fr-tier" value="${k}" ${tier === k ? 'checked' : ''}><span><b>${esc(l)}</b><small>${esc(k === 'default' ? baseText : d)}</small></span></label>`).join('')}
     </div>
     ${custom}
-    <a class="btn ghost block fr-asme" href="#/friends/as/${esc(f.id)}">${icon.eye}<span>So sieht ${esc(name)} dich</span></a>`;
+    <a class="btn ghost block fr-asme" href="#/friends/as/${esc(f.id)}" data-close>${icon.eye}<span>So sieht ${esc(name)} dich</span></a>`;
 }
 
-function bindTiers(fid, social) {
+// Kurz, was ein Freund von dir sieht, für die Zeile im Profil
+function tierShort(f, social) {
+  const tier = social.perFriend[f.id]?.tier || 'default';
+  if (tier === 'default') return social.share.enabled ? `Wie für alle: ${sharedSummary(social.share)}` : 'Nur Name und Profilbild';
+  if (tier === 'none') return 'Nur Name und Profilbild';
+  return Share.TIERS.find(([k]) => k === tier)?.[1] || 'Eigene Auswahl';
+}
+
+function tierRow(f, social) {
+  return `<button type="button" class="fr-tier-row" id="fr-tier-open">
+      <span class="fr-tier-ic">${icon.eye}</span>
+      <span class="fr-tier-t"><b>${esc(nameOf(f))} sieht von dir</b><small>${esc(tierShort(f, social))}</small></span>
+      ${icon.chevron}
+    </button>`;
+}
+
+async function openTierSheet(f) {
+  const draw = async () => {
+    const social = await Share.getSocial();
+    sheet.innerHTML = `<div class="sheet-form fr-tier-sheet">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <h2 class="sheet-title" tabindex="-1" autofocus>Was ${esc(nameOf(f))} von dir sieht</h2>
+      ${tierSection(f, social)}
+      <button type="button" class="btn primary block" data-done>Fertig</button>
+    </div>`;
+    sheet.querySelector('[data-done]').addEventListener('click', () => sheet.close());
+    sheet.querySelectorAll('[data-close]').forEach((a) => a.addEventListener('click', () => sheet.close()));
+    bindTiers(sheet, f.id, social, draw);
+  };
+  await draw();
+  if (!sheet.open) sheet.showModal();
+  sheet.addEventListener('close', () => render(), { once: true });
+}
+
+function bindTiers(root, fid, social, redraw) {
   const save = async (pf) => {
-    const y = window.scrollY;
     await Share.setFriendShare(fid, pf);
-    await render();
-    window.scrollTo(0, y);
+    await redraw();
   };
   const cur = () => social.perFriend[fid] || { tier: 'default' };
   // Eigene Auswahl beginnt mit dem, was der Freund gerade sieht
@@ -1213,14 +1112,14 @@ function bindTiers(fid, social) {
     const eff = Share.effectiveShare(social.share, cur());
     return Object.fromEntries(Share.CUSTOM_KEYS.map((k) => [k, eff[k]]));
   };
-  app.querySelectorAll('input[name="fr-tier"]').forEach((r) => r.addEventListener('change', () => {
+  root.querySelectorAll('input[name="fr-tier"]').forEach((r) => r.addEventListener('change', () => {
     const tier = r.value;
     save(tier === 'custom' ? { tier, custom: cur().custom || startCustom() } : { tier });
   }));
-  app.querySelectorAll('[data-tier-key]').forEach((x) => x.addEventListener('change', () => {
+  root.querySelectorAll('[data-tier-key]').forEach((x) => x.addEventListener('change', () => {
     save({ tier: 'custom', custom: { ...(cur().custom || startCustom()), [x.dataset.tierKey]: x.checked } });
   }));
-  app.querySelectorAll('[data-tier-photos]').forEach((b) => b.addEventListener('click', () => {
+  root.querySelectorAll('[data-tier-photos]').forEach((b) => b.addEventListener('click', () => {
     save({ tier: 'custom', custom: { ...(cur().custom || startCustom()), photos: b.dataset.tierPhotos } });
   }));
 }
@@ -1274,7 +1173,6 @@ async function confirmInvite(code) {
       sheet.close();
       friendsChanged();
       toast(`Einladung von ${r.name || who} angenommen`);
-      frTab = 'list';
       go(`/friends/u/${r.friendId}`);
     } catch (ex) {
       const err = sheet.querySelector('#acc-err');
@@ -1479,15 +1377,15 @@ export async function homeCard(urls) {
 async function homeCardHtml(urls) {
   if (Social.getMode() === 'off') return '';
   const { items, own } = await Social.feed();
-  const recent = items.filter((x) => x.ts <= Date.now() && Date.now() - x.ts < 7 * DAY).slice(0, 3);
+  const recent = items.filter((x) => Social.isNews(x) && x.ts <= Date.now() && Date.now() - x.ts < 7 * DAY).slice(0, 3);
   if (!recent.length) return '';
   const lis = [];
   for (const it of recent) lis.push(await itemHtml(it, urls, { own, compact: true }));
   const live = Date.now() - recent[0].ts < 15 * 60000;
   return `<section class="fr-home" id="fr-home">
-    <h2 class="fr-home-title"><a href="#/friends?tab=feed">${icon.friends}<span>Freunde</span></a>${live ? '<span class="fr-live" aria-label="Gerade aktiv"></span>' : ''}</h2>
+    <h2 class="fr-home-title"><a href="#/friends">${icon.friends}<span>Freunde</span></a>${live ? '<span class="fr-live" aria-label="Gerade aktiv"></span>' : ''}</h2>
     <ul class="fr-feed is-compact">${lis.join('')}</ul>
-    <a class="text-link fr-home-more" href="#/friends?tab=feed">Alle Aktivitäten</a>
+    <a class="text-link fr-home-more" href="#/friends">Zu den Freunden</a>
   </section>`;
 }
 
@@ -1500,13 +1398,13 @@ export function bindHome(root) {
 export async function updateTabDot() {
   const dot = document.querySelector('#tabbar [data-tab="friends"] .tab-dot');
   if (!dot) return;
-  const onFeed = (location.hash.slice(1) || '/').split('?')[0] === '/friends' && frTab === 'feed';
+  const onFeed = (location.hash.slice(1) || '/').split('?')[0] === '/friends';
   if (onFeed) Social.markSeen();
   const n = onFeed ? 0 : await Social.unseenCount();
   dot.hidden = n === 0;
   dot.textContent = n > 9 ? '9+' : String(n || '');
   const link = dot.closest('a');
-  link.setAttribute('aria-label', n ? `Freunde, ${n} neue Aktivitäten` : 'Freunde');
+  link.setAttribute('aria-label', n ? `Freunde, ${n} Neuigkeiten` : 'Freunde');
 }
 
 const busy = () => sheet.open || document.getElementById('confirm')?.open || document.getElementById('viewer')?.open

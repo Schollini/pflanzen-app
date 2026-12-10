@@ -310,11 +310,18 @@ export function seenAt() {
 export function markSeen(ts = Date.now()) {
   try { localStorage.setItem(SEEN_KEY, String(ts)); } catch { /* egal */ }
 }
+// Neuigkeiten: neue Pflanzen und neue Fotos, dazu Reaktionen darauf. Gießen und Co. bleiben still.
+export const NEWS = ['plant', 'photo'];
+export function isNews(it) {
+  if (it.kind === 'reaction') return NEWS.includes(it.target?.type);
+  return NEWS.includes(it.type);
+}
+
 export async function unseenCount() {
   if (!adapter) return 0;
   const { items } = await feed();
   const seen = seenAt();
-  return items.filter((x) => x.ts > seen && x.ts <= Date.now()).length;
+  return items.filter((x) => isNews(x) && x.ts > seen && x.ts <= Date.now()).length;
 }
 
 // ---------- Einladen, entfernen, löschen

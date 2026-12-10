@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Freunde neu aufgebaut (2.11.0)
+
+- Keine Reiter mehr. Die Seite „Freunde“ zeigt von oben nach unten: die Karte „Teilen einrichten“ (nur solange du nichts teilst), deine Freundesliste, „Neu bei deinen Freunden“, „Dein Teilen“ und die Knöpfe Einladen und Annehmen. Das Zahnrad oben ist weg, „Dein Teilen“ führt zu den Einstellungen.
+- Neuigkeiten statt Aktivitäten: nur neue Pflanzen und neue Fotos, dazu Reaktionen darauf. Mehrere Fotos einer Person am selben Tag sind ein Eintrag mit kleinen Bildern. Anfangs 5 Einträge, „Mehr anzeigen“ holt weitere. Gießen, Düngen und Stufen erscheinen dort nicht mehr; was ein Freund zuletzt gemacht hat, steht klein in der Freundesliste. Der Punkt am Reiter zählt nur Neuigkeiten.
+- Profil eines Freundes: Der Kasten „Was … von dir sieht“ ist aus der Mitte verschwunden. Ganz unten steht die Zeile „… sieht von dir“ mit einer Kurzfassung; sie öffnet ein Fenster mit den fünf Möglichkeiten und „So sieht … dich“. Unter „Neu“ stehen nur Neuigkeiten.
+
 ## Katalog und Beispielfotos (2.9.13)
 
 Unter „Entdecken“ gibt es einen Katalog mit 48 beliebten Zimmerpflanzen (`js/catalog.js`): Licht, Gießen, Pflegeaufwand, hängend oder aufrecht und Giftigkeit für Katzen und Hunde nach gängigen Listen wie der ASPCA. Filter: Pflegeleicht, Ungiftig für Tiere, Wenig Licht, Verzeiht Vergessen, Hängend. Mit Haustieren im Haushalt ist „Ungiftig für Tiere“ vorgewählt.
