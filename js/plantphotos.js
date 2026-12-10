@@ -3,7 +3,7 @@
 // sonst iNaturalist. Urheber und Lizenz werden mitgespeichert und angezeigt.
 // Eigene Pflanzen behalten ihre eigenen Fotos; hiervon wird nichts geteilt oder gesichert.
 
-const STORE_KEY = 'pflanzen.plantPhotos2'; // 2: alte Einträge mit nicht ladbaren Vorschaubildern verwerfen
+const STORE_KEY = 'pflanzen.plantPhotos3'; // 3: Fehltreffer durch Wikipedias neue Bildadressen verwerfen
 const TTL_MISS = 7 * 86400000; // ohne Treffer nach einer Woche erneut suchen
 const INAT_OK = ['cc0', 'cc-by', 'cc-by-sa', 'cc-by-nc', 'cc-by-nc-sa'];
 const pending = new Map();
@@ -40,7 +40,9 @@ async function getJson(url, net) {
 async function fromWikipedia(lang, title, net) {
   const s = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, net);
   if (!s || s.type === 'disambiguation' || !s.originalimage?.source) return null;
-  const file = decodeURIComponent(s.originalimage.source.split('/').pop());
+  // Wikipedia hängt inzwischen ?utm_source=… an; nur der Dateiname zählt
+  let file;
+  try { file = decodeURIComponent(new URL(s.originalimage.source).pathname.split('/').pop()); } catch { return null; }
   // Urheber und Lizenz stehen bei Commons; Dateien, die nicht dort liegen, sind nicht frei
   const j = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=500&titles=${encodeURIComponent(`File:${file}`)}`, net);
   const page = Object.values(j?.query?.pages || {})[0];
@@ -50,9 +52,14 @@ async function fromWikipedia(lang, title, net) {
   const license = text(m.LicenseShortName?.value);
   if (!/^(cc|public domain|pd)/i.test(license)) return null;
   const extract = (String(s.extract || '').match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join('').trim().slice(0, 320);
+  // Urheber: „Artist“, sonst „Attribution“ oder „Credit“; Commons-Floskeln kürzen
+  let credit = text(m.Artist?.value) || text(m.Attribution?.value) || text(m.Credit?.value);
+  const assumed = credit.match(/^No machine-readable author provided\.\s*(.+?)\s+assumed/i);
+  if (assumed) credit = assumed[1];
+  credit = credit.replace(/^User:/i, '').trim();
   return {
     src: info.thumburl || info.url,
-    credit: text(m.Artist?.value).slice(0, 80) || 'unbekannt',
+    credit: credit.slice(0, 80) || 'unbekannt',
     license,
     licenseUrl: m.LicenseUrl?.value || '',
     page: info.descriptionurl || '',
@@ -65,14 +72,22 @@ async function fromWikipedia(lang, title, net) {
 
 async function fromINat(name, net) {
   const j = await getJson(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(name)}&per_page=5&locale=de`, net);
-  const t = (j?.results || []).find((x) => x.default_photo?.medium_url && INAT_OK.includes(x.default_photo.license_code));
-  if (!t) return null;
-  const p = t.default_photo;
+  const results = j?.results || [];
+  let t = results.find((x) => x.default_photo?.medium_url && INAT_OK.includes(x.default_photo.license_code));
+  let p = t?.default_photo;
+  // Titelbild nicht frei: unter den weiteren Fotos der Art ein frei lizenziertes suchen
+  if (!t && results[0]?.id) {
+    const d = await getJson(`https://api.inaturalist.org/v1/taxa/${results[0].id}`, net);
+    const tx = d?.results?.[0];
+    const ph = (tx?.taxon_photos || []).map((x) => x.photo).find((x) => x?.medium_url && INAT_OK.includes(x.license_code));
+    if (ph) { t = tx; p = ph; }
+  }
+  if (!t || !p) return null;
   const code = p.license_code;
   const license = code === 'cc0' ? 'CC0' : `CC ${code.slice(3).toUpperCase()}`;
   return {
     src: p.medium_url,
-    credit: String(p.attribution || '').replace(/\s*\(CC[^)]*\)\s*$/i, '').replace(/,\s*(some|no) rights reserved/i, '').replace(/^\(c\)\s*/i, '').slice(0, 80) || 'unbekannt',
+    credit: String(p.attribution_name || String(p.attribution || '').replace(/^\(c\)\s*/i, '').split(/,\s*(some|no|all) rights reserved/i)[0]).slice(0, 80) || 'unbekannt',
     license,
     licenseUrl: code === 'cc0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : `https://creativecommons.org/licenses/${code.slice(3)}/4.0/`,
     page: `https://www.inaturalist.org/taxa/${t.id}`,
