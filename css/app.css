@@ -2670,3 +2670,10 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .join-new { margin-top: 10px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
 .join-new p { margin: 0; }
 .join-hint[hidden] { display: none; }
+
+/* Teilen ist aus: deutlicher Hinweis oben im Freundesbereich (2.9.6) */
+.fr-off { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--warn, #c98a1b) 14%, var(--surface)); color: var(--ink); text-decoration: none; border: 1px solid color-mix(in srgb, var(--warn, #c98a1b) 35%, transparent); }
+.fr-off svg { width: 22px; height: 22px; flex: none; margin-top: 2px; color: var(--warn-ink, #8a5a00); }
+.fr-off span { display: grid; gap: 3px; }
+.fr-off b { font-size: 16px; line-height: 1.3; }
+.fr-off small { font-size: 14px; line-height: 1.4; color: var(--ink-2); }

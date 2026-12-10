@@ -149,7 +149,8 @@ function publishSoon(ms = 1500) {
     const a = adapter;
     if (!a) return;
     try {
-      const snap = await ownSnapshot();
+      let snap = await ownSnapshot();
+      if (snap?.sharing === false && !(await Share.getFriends()).length) snap = null;
       const hash = snap ? JSON.stringify({ ...snap, updatedAt: 0 }) : 'null';
       if (hash === lastHash || a !== adapter) return;
       await a.publish(snap, { photo: Share.photoBlob });

@@ -321,6 +321,7 @@ export async function viewFriends(urls, params) {
   if (['feed', 'list', 'me'].includes(wanted)) frTab = wanted;
   const social = await Share.getSocial();
   const { friends, items, own, ownItems } = await Social.feed();
+  const offNote = social.share.enabled ? '' : `<a class="fr-off" href="#/friends/share?enable=1">${icon.lock}<span><b>Deine Freunde sehen noch keine Pflanzen von dir</b><small>Sichtbar sind nur dein Name und dein Profilbild. Tipp hier, um deine Pflanzen zu teilen.</small></span></a>`;
   const prevSeen = Social.seenAt();
   const window14 = items.filter((x) => Date.now() - x.ts < 14 * DAY && x.ts <= Date.now());
   const recent = window14.slice(0, frLimit);
@@ -346,7 +347,7 @@ export async function viewFriends(urls, params) {
   const myReactions = items.filter((x) => x.kind === 'reaction').slice(0, 5);
   const rxLis = [];
   for (const it of myReactions) rxLis.push(await itemHtml(it, urls, { own }));
-  const meInner = own
+  const meInner = own && own.sharing !== false
     ? `<section class="fr-me">
         <div class="fr-me-head">${await avatar('me', own.profile, urls, 'is-mid')}
           <div><p class="fr-me-name">${esc(own.profile.name || 'Ohne Namen')}</p><p class="muted small">${esc(plural(own.profile.plantCount, 'Pflanze', 'Pflanzen'))} sichtbar</p></div>
@@ -367,7 +368,7 @@ export async function viewFriends(urls, params) {
       </section>`;
 
   const html = head
-    + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neue Aktivität</span></button>
+    + offNote + `<button type="button" class="fr-newpill" id="fr-newpill" hidden>${icon.back}<span>Neue Aktivität</span></button>
     <div class="ptabs fr-tabs" role="tablist">
       ${[['feed', 'Aktivitäten'], ['list', `Freunde${friends.length ? ` (${friends.length})` : ''}`], ['me', 'Du']].map(([k, l]) => `<button type="button" role="tab" class="ptab" data-frtab="${k}" aria-selected="${frTab === k}">${esc(l)}</button>`).join('')}
     </div>`
@@ -452,7 +453,7 @@ export async function viewFriend(urls, fid) {
     </div>
     <p class="muted small fr-since">Pflanzenfreund seit ${esc(fmtMonthYear.format(D.parseISO(p.since || D.todayISO())))}</p>
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
-    ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : `<p class="muted">${f.sharing === false ? `${esc(nameOf(f))} teilt gerade nichts.` : 'Noch keine Pflanzen sichtbar.'}</p>`}
+    ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : (f.sharing === false ? (isMe ? '<p class="muted">Du teilst gerade keine Pflanzen. <a class="text-link" href="#/friends/share?enable=1">Teilen einschalten</a></p>' : `<p class="muted">${esc(nameOf(f))} teilt noch keine Pflanzen. Das lässt sich in Pflanzpate unter Freunde → Teilen einschalten.</p>`) : '<p class="muted">Noch keine Pflanzen sichtbar.</p>')}
     ${plants.some((x) => x.status) ? '<p class="fr-legend"><span><i class="fr-st is-ok"></i>Gut versorgt</span><span><i class="fr-st is-soon"></i>Bald gießen</span><span><i class="fr-st is-overdue"></i>Hat Durst</span></p>' : ''}
     ${lis.length ? `<h2 class="sub-title">Zuletzt</h2><ul class="fr-feed is-plain">${lis.join('')}</ul>` : ''}
     ${isMe ? '' : `<button type="button" class="link-btn danger-link fr-remove" id="fr-remove">${esc(nameOf(f))} entfernen</button>`}`;
@@ -627,7 +628,8 @@ export async function viewShare(urls, params) {
     title: 'Teilen',
     bind() {
       if (openServer) setTimeout(() => app.querySelector('#server')?.scrollIntoView({ block: 'start' }), 50);
-      const set = async (patch) => { await Share.saveSocial({ share: patch }); await render(); };
+      const set = async (patch) => { const y = window.scrollY; await Share.saveSocial({ share: patch }); await render(); window.scrollTo(0, y); };
+      if (params?.get('enable') === '1' && !share.enabled) setTimeout(() => openEnableSheet(plants.length), 150);
       app.querySelector('#sh-enabled').addEventListener('change', async (e) => {
         if (!e.target.checked) { await set({ enabled: false }); toast('Teilen ist aus'); return; }
         e.target.checked = false;

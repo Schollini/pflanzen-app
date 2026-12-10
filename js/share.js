@@ -163,10 +163,32 @@ const CARE_TYPES = ['water', 'fertilize', 'repot'];
 // ---------- Der geteilte Stand
 
 // Liefert null, solange Teilen aus ist: dann geht nichts raus.
+async function profileOnly(s) {
+  const data = await loadAll();
+  const today = D.todayISO();
+  const pr = Progress.computeProgress(data, today);
+  const profile = await Progress.getProfile();
+  return {
+    v: FORMAT_VERSION,
+    id: (s.identity || { id: 'ich' }).id,
+    updatedAt: Date.now(),
+    sharing: false,
+    profile: {
+      name: (profile.name || '').trim(), bio: '', title: '', level: 1, xp: 0,
+      frame: Progress.activeFrame(profile, pr), avatar: profile.photoId || null,
+      plantCount: 0, speciesCount: 0, since: '',
+    },
+    plants: [],
+    activity: [],
+    photoRefs: profile.photoId ? [profile.photoId] : [],
+  };
+}
+
 export async function buildSnapshot({ force = false } = {}) {
   await Focus.ready();
   const s = await getSocial();
-  if (!s.share.enabled && !force) return null;
+  // Teilen aus: Freunde sehen trotzdem Name, Profilbild und Rahmen, damit sie wissen, wer du bist
+  if (!s.share.enabled && !force) return profileOnly(s);
   const share = s.share;
   const marked = new Set(s.marked);
   const data = await loadAll();
