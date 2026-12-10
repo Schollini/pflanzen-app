@@ -846,6 +846,20 @@ export async function viewFriendPlant(urls, fid, pid) {
 
 // ---------- Teilen-Einstellungen
 
+// Kachel zum Ein- und Ausschalten: die ganze Fläche ist der Schalter (unsichtbare Checkbox darüber)
+const shTile = (id, ic, label, on, attr = '') => `<label class="sh-tile ${on ? 'is-on' : ''}">
+    <input type="checkbox" id="${id}" ${attr} ${on ? 'checked' : ''} aria-label="${esc(label)}">
+    <span class="sh-tile-ic">${ic}</span>
+    <span class="sh-tile-k">${esc(label)}</span>
+    <span class="sh-tile-v">${on ? 'Sichtbar' : 'Privat'}</span>
+  </label>`;
+
+const PHOTO_OPTS = [['all', 'Alle', 'layers', 'Alle Fotos deiner geteilten Pflanzen'], ['cover', 'Titelbild', 'image', 'Pro Pflanze nur das Titelbild'], ['marked', 'Auswahl', 'check', 'Nur Fotos, die du in der Galerie einer Pflanze freigibst'], ['none', 'Keine', 'leaf', 'Statt Fotos die gezeichnete Pflanzenfigur']];
+const photoPicker = (cur, attr = 'data-photos', label = 'Fotos') => `<div class="sh-photos" role="group" aria-label="${esc(label)}">
+    ${PHOTO_OPTS.map(([k, l, ic]) => `<button type="button" class="sh-photo" ${attr}="${k}" aria-pressed="${cur === k}">${icon[ic]}<span>${esc(l)}</span></button>`).join('')}
+  </div>
+  <p class="sh-photo-hint">${esc(PHOTO_OPTS.find(([k]) => k === cur)?.[3] || '')}</p>`;
+
 export async function viewShare(urls, params) {
   const social = await Share.getSocial();
   const share = social.share;
@@ -854,64 +868,95 @@ export async function viewShare(urls, params) {
   const openServer = params?.get('open') === 'server';
   const plants = [...data.allPlants].filter((p) => !p.archived || share.archive).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const sharedCount = plants.filter((p) => Share.isShared(p, share)).length;
-  const thumbs = await Promise.all(plants.map((p) => photoUrl(coverPhotoId(p, data.eventsByPlant.get(p.id) || []), 'thumb', urls)));
-  const line = (id, label, hint, on, attr = '') => `<label class="look-line check-line"><span class="look-k">${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span><input type="checkbox" class="switch" id="${id}" ${attr} ${on ? 'checked' : ''}></label>`;
+  const covers = plants.map((p) => coverPhotoId(p, data.eventsByPlant.get(p.id) || []));
+  const thumbs = await Promise.all(covers.map((id) => photoUrl(id, 'thumb', urls)));
 
+  // Freunde mit eigener Einstellung
   const tierName = Object.fromEntries(Share.TIERS.map(([k, l]) => [k, l]));
-  const exc = (await Share.getFriends()).filter((x) => social.perFriend[x.id]).map((x) => `${x.name || 'Ohne Namen'} (${tierName[social.perFriend[x.id].tier] || ''})`);
-  const exceptions = `<p class="muted small sh-exc">Das ist die Grundeinstellung für alle Freunde. Für einzelne Freunde änderst du sie auf deren Seite.${exc.length ? ` Abweichend: ${esc(exc.join(', '))}.` : ''}</p>`;
+  const local = await Share.getFriends();
+  const snaps = mode === 'server' ? await Social.friends() : [];
+  const friendRows = [];
+  for (const x of local) {
+    const snap = snaps.find((f) => f.id === x.id);
+    const tier = social.perFriend[x.id]?.tier || 'default';
+    friendRows.push(`<li><a class="sh-friend" href="#/friends/u/${esc(x.id)}">
+      ${await avatar(x.id, snap?.profile || { name: x.name }, urls)}
+      <span class="sh-friend-name">${esc(snap?.profile?.name || x.name || 'Ohne Namen')}</span>
+      <span class="sh-pill is-${esc(tier)}">${esc(tier === 'default' ? 'Grundeinstellung' : tierName[tier])}</span>
+      ${icon.chevron}
+    </a></li>`);
+  }
+
+  // Oben: drei Pflanzen als kleiner Stapel
+  const stack = thumbs.map((t, i) => [t, plants[i]]).filter(([, p]) => Share.isShared(p, share)).slice(0, 3);
+  const stackHtml = `<span class="sh-stack ${share.enabled ? '' : 'is-off'}">${(stack.length ? stack : [[null, null]]).map(([t]) => `<span>${t ? `<img src="${t}" alt="">` : icon.leaf}</span>`).join('')}</span>`;
+  const heroTitle = share.enabled ? `Du teilst ${plural(sharedCount, 'Pflanze', 'Pflanzen')}` : 'Teilen ist aus';
+  const heroSub = share.enabled
+    ? (local.length ? `Mit ${plural(local.length, 'Freund', 'Freunden')}, so wie unten eingestellt` : 'Sobald du Freunde hast, sehen sie das hier')
+    : 'Freunde sehen nur deinen Namen und dein Profilbild';
+
   const html = topBar({ backTo: '/friends', backLabel: 'Freunde', title: 'Teilen' })
-    + `<div class="set-group sh-group"><div class="sh-body">
-      ${line('sh-enabled', 'Mit Freunden teilen', share.enabled ? `${sharedCount} von ${plants.length} Pflanzen sind sichtbar` : 'Aus: Niemand sieht etwas von dir', share.enabled)}
-      ${share.enabled && mode !== 'server' ? `<p class="muted small sh-note">${icon.lock}<span>Noch ist kein Server eingerichtet. Darum verlässt gerade nichts dein iPhone. Unter „So sehen dich Freunde“ siehst du, was später sichtbar wäre.</span></p>` : ''}
-    </div></div>
+    + `<section class="sh-hero ${share.enabled ? 'is-on' : ''}">
+      <div class="sh-hero-top">
+        ${stackHtml}
+        <input type="checkbox" class="switch" id="sh-enabled" aria-label="Mit Freunden teilen" ${share.enabled ? 'checked' : ''}>
+      </div>
+      <div class="sh-hero-text"><p class="sh-hero-title">${esc(heroTitle)}</p><p class="sh-hero-sub">${esc(heroSub)}</p></div>
+      ${share.enabled && mode !== 'server' ? `<p class="muted small sh-note">${icon.lock}<span>Noch ist kein Server eingerichtet. Darum verlässt gerade nichts dein iPhone.</span></p>` : ''}
+      <a class="btn ghost block sh-preview" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>
+    </section>
 
-    ${exceptions}
     ${share.enabled ? `<h2 class="sub-title">Was Freunde sehen</h2>
-    <div class="set-group sh-group"><div class="sh-body">
-      <div class="look-line col"><span class="look-k">Fotos<small>${share.photos === 'marked' ? 'In der Fotogalerie einer Pflanze wählst du aus, welche Fotos sichtbar sind.' : share.photos === 'none' ? 'Freunde sehen statt Fotos die Pflanzenfigur.' : share.photos === 'cover' ? 'Pro Pflanze nur das Titelbild.' : 'Alle Fotos deiner geteilten Pflanzen.'}</small></span>
-        <div class="mini-seg sh-seg" role="group" aria-label="Fotos">${[['all', 'Alle'], ['cover', 'Titelbild'], ['marked', 'Auswahl'], ['none', 'Keine']].map(([k, l]) => `<button type="button" data-photos="${k}" aria-pressed="${share.photos === k}">${esc(l)}</button>`).join('')}</div>
-      </div>
-      ${line('sh-names', 'Eigene Pflanzennamen', 'Zum Beispiel „Omas Monstera“. Aus: Freunde sehen die Art und den lateinischen Namen', share.names)}
-      ${line('sh-care', 'Pflege-Verlauf', 'Gegossen, gedüngt, umgetopft, mit Datum', share.care)}
-      ${line('sh-status', 'Pflegezustand', 'Ob eine Pflanze gerade Durst hat', share.status)}
-      ${line('sh-rooms', 'Raumnamen', 'Zum Beispiel „Wohnzimmer“', share.rooms)}
-      ${line('sh-archive', 'Archiv', 'Verschenkte und eingegangene Pflanzen', share.archive)}
-      <div class="look-line col"><span class="look-k">Eine Zeile über dich<small>Name, Profilbild und Stufe kommen aus deinem <a class="text-link" href="#/profile?edit=1">Profil</a></small></span>
-        <input id="sh-bio" maxlength="80" value="${esc(social.bio)}" placeholder="z. B. Monstera-Fan aus Duisburg" autocomplete="off">
-      </div>
-    </div></div>
+    <p class="sh-lead">Das gilt für alle Freunde. Für einzelne stellst du es auf ihrer Seite anders ein.</p>
+    <div class="sh-card">
+      <p class="sh-card-k">${icon.camera}<span>Fotos</span></p>
+      ${photoPicker(share.photos)}
+    </div>
+    <div class="sh-tiles">
+      ${shTile('sh-names', icon.edit, 'Eigene Namen', share.names)}
+      ${shTile('sh-care', icon.dropFilled, 'Pflege-Verlauf', share.care)}
+      ${shTile('sh-status', icon.pulse, 'Pflege\u00adzustand', share.status)}
+      ${shTile('sh-rooms', icon.window, 'Räume', share.rooms)}
+      ${shTile('sh-archive', icon.archive, 'Archiv', share.archive)}
+    </div>
+    <p class="sh-lead small">Ohne eigene Namen sehen Freunde die Art und den lateinischen Namen.</p>
 
-    <h2 class="sub-title">Pflanzen <span class="count">${sharedCount}/${plants.length}</span></h2>
-    <div class="set-group sh-group"><div class="sh-body">
-      ${line('sh-auto', 'Neue Pflanzen automatisch teilen', '', share.autoShare)}
-      ${plants.length ? `<ul class="sh-plants">${plants.map((p, i) => `<li><label class="sh-plant">
-        <span class="sh-thumb">${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : icon.leaf}</span>
-        <span class="sh-pname">${esc(p.name)}${p.archived ? ' <small>im Archiv</small>' : ''}</span>
-        <input type="checkbox" class="switch" data-plant-share="${esc(p.id)}" aria-label="${esc(p.name)} teilen" ${Share.isShared(p, share) ? 'checked' : ''}>
-      </label></li>`).join('')}</ul>
-      <div class="btn-row"><button type="button" class="btn ghost" data-all="1">Alle teilen</button><button type="button" class="btn ghost" data-all="0">Keine teilen</button></div>` : '<p class="muted small">Noch keine Pflanzen.</p>'}
-    </div></div>
-    <a class="btn ghost block sh-preview" href="#/friends/u/me">${icon.eye}<span>So sehen dich Freunde</span></a>` : ''}
+    <h2 class="sub-title">Pflanzen <span class="count">${sharedCount} von ${plants.length}</span></h2>
+    <div class="sh-plantbar">
+      <label class="sh-auto"><input type="checkbox" class="switch" id="sh-auto" ${share.autoShare ? 'checked' : ''}><span>Neue automatisch teilen</span></label>
+      <span class="sh-allnone"><button type="button" class="chip-btn" data-all="1">Alle</button><button type="button" class="chip-btn" data-all="0">Keine</button></span>
+    </div>
+    ${plants.length ? `<ul class="sh-pgrid ${plants.length > 12 ? 'is-folded' : ''}">${plants.map((p, i) => {
+    const on = Share.isShared(p, share);
+    return `<li><label class="sh-p ${on ? 'is-on' : ''}">
+        <input type="checkbox" data-plant-share="${esc(p.id)}" aria-label="${esc(p.name)} teilen" ${on ? 'checked' : ''}>
+        <span class="sh-p-img">${thumbs[i] ? `<img src="${thumbs[i]}" alt=""${Focus.style(covers[i])}>` : icon.leaf}<span class="sh-p-check" aria-hidden="true">${icon.check}</span></span>
+        <span class="sh-p-name">${esc(p.name)}</span>
+      </label></li>`;
+  }).join('')}</ul>
+    ${plants.length > 12 ? `<button type="button" class="btn ghost block sh-more" id="sh-more">Alle ${plants.length} Pflanzen zeigen</button>` : ''}` : '<p class="muted small">Noch keine Pflanzen.</p>'}` : ''}
+
+    ${friendRows.length ? `<h2 class="sub-title">Für einzelne Freunde</h2>
+    <ul class="sh-friends">${friendRows.join('')}</ul>` : ''}
+
+    <h2 class="sub-title">Über dich</h2>
+    <div class="sh-card">
+      <label class="field sh-bio"><span>Eine Zeile über dich</span><input id="sh-bio" maxlength="80" value="${esc(social.bio)}" placeholder="z. B. Monstera-Fan aus Duisburg" autocomplete="off"></label>
+      <p class="muted small">Name, Profilbild und Stufe kommen aus deinem <a class="text-link" href="#/profile?edit=1">Profil</a>.</p>
+    </div>
 
     <h2 class="sub-title">Bleibt immer privat</h2>
-    <div class="set-group sh-group"><div class="sh-body">
-      <ul class="sh-private">${Share.ALWAYS_PRIVATE.map((x) => `<li>${icon.lock}<span>${esc(x)}</span></li>`).join('')}</ul>
-    </div></div>
+    <ul class="sh-chips">${Share.ALWAYS_PRIVATE.map((x) => `<li>${icon.lock}<span>${esc(x)}</span></li>`).join('')}</ul>
 
-    <h2 class="sub-title" id="server">Server</h2>
-    <div class="set-group sh-group"><div class="sh-body">
+    <h2 class="sub-title" id="server">Server und Sicherung</h2>
+    <div class="sh-card">
       <p class="sh-server">${icon.server}<span><b>${mode === 'server' ? `${esc(Social.getAdapter()?.label || 'Verbunden')}, verbunden` : Social.available() ? (Social.getStatus() === 'error' ? 'Gerade nicht erreichbar' : 'Firebase, noch nicht verbunden') : 'Noch keiner eingerichtet'}</b>
         <small>${mode === 'server' || Social.available()
-    ? `Dein Stand, deine Fotos und Reaktionen werden auf diesem iPhone verschlüsselt, bevor sie hochgehen. Nur deine Freunde haben den Schlüssel.${mode === 'server' ? '' : ' Verbunden wird erst, wenn du einlädst oder eine Einladung annimmst.'}`
-    : 'Ohne Server bleibt alles auf diesem iPhone. Sobald einer eingerichtet ist, verbinden sich Freunde über Einladungen. Alles hier bleibt dabei gleich.'}</small></span></p>
-    </div></div>
-
-    <h2 class="sub-title">Wiederherstellen${mode === 'server' ? ' und löschen' : ''}</h2>
-    <div class="set-group sh-group"><div class="sh-body">
-      <p class="muted small">Deine Freundes-Kennung steckt in der Datensicherung. Spielst du sie auf einem neuen iPhone ein, bist du wieder mit deinen Freunden verbunden. Ein Konto oder Passwort gibt es nicht.</p>
+    ? `Alles wird auf diesem iPhone verschlüsselt, bevor es hochgeht. Jeder Freund kann nur lesen, was für ihn bestimmt ist.${mode === 'server' ? '' : ' Verbunden wird erst, wenn du einlädst oder eine Einladung annimmst.'}`
+    : 'Ohne Server bleibt alles auf diesem iPhone. Sobald einer eingerichtet ist, verbinden sich Freunde über Einladungen.'}</small></span></p>
+      <p class="sh-server">${icon.download}<span><b>Neues iPhone</b><small>Deine Freundes-Kennung steckt in der Datensicherung. Spielst du sie ein, bist du wieder mit deinen Freunden verbunden. Ein Konto gibt es nicht.</small></span></p>
       ${mode === 'server' ? `<button type="button" class="btn danger block" id="sh-delete">${icon.trash}<span>Geteilte Daten löschen</span></button>` : ''}
-    </div></div>`;
+    </div>`;
 
   return {
     html,
@@ -931,15 +976,24 @@ export async function viewShare(urls, params) {
       });
       const bio = app.querySelector('#sh-bio');
       bio?.addEventListener('change', async () => { await Share.saveSocial({ bio: bio.value.trim().slice(0, 80) }); toast('Gespeichert'); });
+      // Pflanzen an Ort und Stelle umschalten, ohne die Seite neu zu zeichnen
       app.querySelectorAll('[data-plant-share]').forEach((c) => c.addEventListener('change', async () => {
+        c.closest('.sh-p').classList.toggle('is-on', c.checked);
         await Share.setPlantShared(c.dataset.plantShare, c.checked);
-        await render();
+        const n = app.querySelectorAll('[data-plant-share]:checked').length;
+        const count = app.querySelector('.sub-title .count');
+        if (count) count.textContent = `${n} von ${plants.length}`;
+        const t = app.querySelector('.sh-hero-title');
+        if (t) t.textContent = `Du teilst ${plural(n, 'Pflanze', 'Pflanzen')}`;
       }));
+      app.querySelector('#sh-more')?.addEventListener('click', (e) => { app.querySelector('.sh-pgrid').classList.remove('is-folded'); e.currentTarget.remove(); });
       app.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', async () => {
         const on = b.dataset.all === '1';
         const all = await db.all('plants');
         await db.putMany('plants', all.map((p) => ({ ...p, shared: on })));
+        const y = window.scrollY;
         await render();
+        window.scrollTo(0, y);
       }));
       app.querySelector('#sh-delete')?.addEventListener('click', async () => {
         const ok = await confirmBox('Alles, was du geteilt hast, vom Server löschen? Dabei enden auch alle Freundschaften, für neue braucht es neue Einladungen. Deine Pflanzen auf diesem iPhone bleiben.', 'Löschen');
@@ -1053,18 +1107,17 @@ function tierSection(f, social) {
   const tier = pf.tier || 'default';
   const eff = Share.effectiveShare(social.share, pf);
   const baseText = social.share.enabled ? 'Was du unter „Teilen“ für alle eingestellt hast' : 'Teilen ist gerade aus: nur Name und Profilbild';
-  const sw = (k, label, hint) => `<label class="look-line check-line"><span class="look-k">${esc(label)}<small>${esc(hint)}</small></span><input type="checkbox" class="switch" data-tier-key="${k}" ${eff[k] ? 'checked' : ''}></label>`;
-  const custom = tier !== 'custom' ? '' : `<div class="set-group sh-group fr-custom"><div class="sh-body">
-      <div class="look-line col"><span class="look-k">Fotos</span>
-        <div class="mini-seg sh-seg" role="group" aria-label="Fotos für ${esc(name)}">${[['all', 'Alle'], ['cover', 'Titelbild'], ['marked', 'Auswahl'], ['none', 'Keine']].map(([k, l]) => `<button type="button" data-tier-photos="${k}" aria-pressed="${eff.photos === k}">${esc(l)}</button>`).join('')}</div>
+  const custom = tier !== 'custom' ? '' : `<div class="fr-custom">
+      <div class="sh-card"><p class="sh-card-k">${icon.camera}<span>Fotos</span></p>${photoPicker(eff.photos, 'data-tier-photos', `Fotos für ${name}`)}</div>
+      <div class="sh-tiles">
+        ${shTile('tier-names', icon.edit, 'Eigene Namen', eff.names, 'data-tier-key="names"')}
+        ${shTile('tier-care', icon.dropFilled, 'Pflege-Verlauf', eff.care, 'data-tier-key="care"')}
+        ${shTile('tier-status', icon.pulse, 'Pflege\u00adzustand', eff.status, 'data-tier-key="status"')}
+        ${shTile('tier-rooms', icon.window, 'Räume', eff.rooms, 'data-tier-key="rooms"')}
+        ${shTile('tier-archive', icon.archive, 'Archiv', eff.archive, 'data-tier-key="archive"')}
       </div>
-      ${sw('names', 'Eigene Pflanzennamen', 'Sonst Art und lateinischer Name')}
-      ${sw('care', 'Pflege-Verlauf', 'Gegossen, gedüngt, umgetopft, mit Datum')}
-      ${sw('status', 'Pflegezustand', 'Ob eine Pflanze gerade Durst hat')}
-      ${sw('rooms', 'Raumnamen', 'Zum Beispiel „Wohnzimmer“')}
-      ${sw('archive', 'Archiv', 'Verschenkte und eingegangene Pflanzen')}
-      <p class="muted small">Welche Pflanzen sichtbar sind, stellst du unter <a class="text-link" href="#/friends/share">Teilen</a> ein.</p>
-    </div></div>`;
+      <p class="sh-lead small">Welche Pflanzen sichtbar sind, stellst du unter <a class="text-link" href="#/friends/share">Teilen</a> ein.</p>
+    </div>`;
   return `<h2 class="sub-title">Was ${esc(name)} von dir sieht</h2>
     <div class="set-group fr-tiers" role="radiogroup" aria-label="Was ${esc(name)} von dir sieht">
       ${Share.TIERS.map(([k, l, d]) => `<label class="fr-tier"><input type="radio" name="fr-tier" value="${k}" ${tier === k ? 'checked' : ''}><span><b>${esc(l)}</b><small>${esc(k === 'default' ? baseText : d)}</small></span></label>`).join('')}
