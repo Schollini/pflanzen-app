@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import * as AI from './ai.js';
 import * as Backup from './backup.js';
 import * as Cal from './calendar.js';
-import { seasonArt, emptyArt, seasonInfo } from './art.js';
+import { emptyArt, seasonInfo } from './art.js';
 import { viewRound } from './round.js';
 import * as Cut from './cuttings.js';
 import { askPanelHtml, bindAskPanel } from './ask.js';
@@ -34,7 +34,7 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.9.15';
+export const APP_VERSION = '2.10.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -334,14 +334,6 @@ function healthCard(h, { compact = false } = {}) {
   </div>`;
 }
 
-function seasonCard(today) {
-  const info = seasonInfo(today);
-  return `<section class="season-card is-${info.key}">
-    <div class="season-art">${seasonArt[info.key]}</div>
-    <div><p class="season-title">${esc(info.title)}</p><p class="season-text">${esc(info.text)}</p></div>
-  </section>`;
-}
-
 function emptyState(text, href, label) {
   return `<div class="empty">
     <div class="empty-art">${emptyArt}</div>
@@ -388,16 +380,21 @@ async function viewHome(urls) {
   const winter = D.isWinter(today);
 
   const pr = Progress.computeProgress(data, today);
-  const head = await Progress.profileBar(data, today, urls, pr) + `<header class="hero">
+  const cards = Look.getHomeCards();
+  // Jahreszeit als eine Zeile unter dem Datum statt eigener Karte
+  const seasonLine = data.plants.length && !cards.hidden.includes('season') ? `<p class="season-line">${esc(seasonInfo(today).short)}</p>` : '';
+  const head = `<header class="hero home-hero">
     <div>
       <h1 class="display">Pflanzen</h1>
       <p class="hero-date">${esc(D.formatLong(today))}</p>
     </div>
-    ${data.plants.length ? `<a class="round-btn" href="#/plant/scan" aria-label="Pflanze hinzufügen">${icon.plus}</a>` : ''}
-  </header>`;
+    <div class="hero-actions">
+      ${await Progress.meButton(urls, pr)}
+      ${data.plants.length ? `<a class="round-btn" href="#/plant/scan" aria-label="Pflanze hinzufügen">${icon.plus}</a>` : ''}
+    </div>
+  </header>${seasonLine}`;
 
   const sowHtml = await Sow.homeCard(data.sowings, today, urls);
-  const cards = Look.getHomeCards();
   const friendsHtml = cards.hidden.includes('friends') ? '' : await Friends.homeCard(urls).catch(() => '');
   if (!data.plants.length) {
     return {
@@ -510,14 +507,22 @@ async function viewHome(urls) {
   let friendsAt = 0;
   try { friendsAt = Number(localStorage.getItem('pflanzen.friendsChangedAt') || 0); } catch { /* egal */ }
   const friendsUnsaved = !!friendsAt && (!lb || lb < friendsAt);
-  const backupHint = backupDays === null || backupDays >= 14 || friendsUnsaved
+  // Erst nach einer Woche an die erste Sicherung erinnern, vorher gibt es kaum etwas zu verlieren
+  const firstAt = Math.min(...data.allPlants.map((p) => p.createdAt || Date.now()));
+  const settled = Date.now() - firstAt >= 7 * 864e5;
+  const backupHint = (backupDays === null && settled) || backupDays >= 14 || friendsUnsaved
     ? `<a class="hint-bar" href="#/settings?open=backup">${icon.download}<span>${friendsUnsaved ? 'Neue Freunde sind noch nicht in deiner Sicherung.' : backupDays === null ? 'Noch keine Datensicherung.' : `Letzte Sicherung vor ${backupDays} Tagen.`} Jetzt sichern</span></a>`
     : '';
 
   const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
+  // Höchstens ein Hinweis auf einmal: neue Freunde sichern, dann KI, dann Sicherung
+  const hint = friendsUnsaved ? backupHint : aiHint || backupHint;
+  // Gieß-Tipp nur, bis man es ein paar Mal gemacht hat
+  let waterCount = 0;
+  for (const evs of data.eventsByPlant.values()) waterCount += evs.filter((e) => e.type === 'water' && !e.estimated).length;
 
   const parts = {
-    season: () => seasonCard(today),
+    season: () => '',
     month: () => monthCard(monthTasks(data.plants, data.speciesById, today, pr), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
     settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
@@ -526,12 +531,11 @@ async function viewHome(urls) {
     round: () => roundBtn,
     plants: () => tools + groupsHtml,
     stats: () => statsCard(computeStats(data, today)),
-    tip: () => '<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>',
+    tip: () => (waterCount < 3 ? '<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>' : ''),
   };
   const html = Look.seasonFx()
     + head
-    + aiHint
-    + backupHint
+    + hint
     + cards.order.filter((k) => !cards.hidden.includes(k)).map((k) => parts[k]()).join('')
     + `<p class="home-links">${data.allPlants.length > data.plants.length ? `<a class="text-link" href="#/archive">${icon.archive}<span>Archiv, ${data.allPlants.length - data.plants.length}</span></a>` : ''}<a class="text-link home-custom" href="#/settings?open=look">Startseite anpassen</a></p>`;
 
@@ -685,16 +689,14 @@ async function viewPlant(urls, id) {
 
   const lastOf = (type) => events.find((e) => e.type === type);
   const lastCheck = events.find((e) => e.type === 'check' && e.health);
+  // Höchstens drei Merkmale oben: Warnungen zuerst, Nebensachen stehen im Verlauf
   const chips = [
+    lastOf('pest') && D.diffDays(lastOf('pest').date, today) <= 30 ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
+    Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`).length ? ['is-pest', `Giftig für ${Household.label(Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`))}`] : null,
     lastCheck ? [`is-${lastCheck.health.status}`, HEALTH_LABEL[lastCheck.health.status]] : null,
     plant.fertilizePauseUntil && plant.fertilizePauseUntil >= today ? ['', `Düngepause bis ${D.formatDayMonth(plant.fertilizePauseUntil)}`] : null,
-    lastOf('repot') ? ['', `Umgetopft ${D.relativePast(D.diffDays(lastOf('repot').date, today))}`] : null,
-    lastOf('fertilize') ? ['', `Gedüngt ${D.relativePast(D.diffDays(lastOf('fertilize').date, today))}`] : null,
-    lastOf('pest') ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
-    !Cut.isActiveCutting(plant) && (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
-    children.length ? ['', `${children.length} ${children.length === 1 ? 'Ableger' : 'Ableger'}`] : null,
-    Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`).length ? ['is-pest', `Giftig für ${Household.label(Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`))}`] : null,
     sharedNow ? ['is-shared', 'Für Freunde sichtbar'] : null,
+    !Cut.isActiveCutting(plant) && (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
   ].filter(Boolean);
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
@@ -783,9 +785,7 @@ async function viewPlant(urls, id) {
       </div>
     </section>`}
     ${Settle.card(plant, species, events, today)}
-    ${!arch && st.twin?.lastWater ? twinCard(st.twin) : ''}
-    ${Progress.plantLevelCard(prog, species)}
-    ${chips.length ? `<div class="chips">${chips.map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
+    ${chips.length ? `<div class="chips">${chips.slice(0, 3).map(([cls, t]) => `<span class="chip-info ${cls}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${aftercare ? `<details class="aftercare-card">
       <summary><span><strong>Nachsorge</strong> bis ${esc(D.formatDayMonth(aftercare.until))}</span><span class="crow-chev">${icon.chevDown}</span></summary>
       ${aftercare.items?.length ? `<ul class="aftercare">${aftercare.items.map((a) => `<li><span>${esc(a.when)}</span>${esc(a.task)}</li>`).join('')}</ul>` : ''}
@@ -794,14 +794,16 @@ async function viewPlant(urls, id) {
     ${plant.cutting ? Cut.cuttingCard(plant, parent, today, species) : ''}
     <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
     <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
-      ${arch ? '' : Climate.card(plant, species, today)}
+      ${!arch && st.twin?.lastWater ? twinCard(st.twin) : ''}
       ${careAccordion(careRows(species || {}, plant, water))}
+      ${arch ? '' : Climate.card(plant, species, today)}
       ${Cut.childrenList(children)}
       <div class="care-links">
         ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
         ${Cut.isActiveCutting(plant) || arch ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
         ${Settle.canStart(plant, today) ? `<button type="button" class="btn ghost block" data-settle-start>${icon.leaf}<span>Frisch gekauft? Eingewöhnung starten</span></button>` : ''}
       </div>
+      ${Progress.gameOn() ? Progress.plantLevelCard(prog, species) : ''}
     </section>
     <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
       ${AI.hasKey() ? `<button type="button" class="btn ghost block check-btn" id="check-open">${icon.camera}<span>Neuer Check mit Foto</span></button>` : '<p class="muted small panel-note">Für Gesundheitschecks brauchst du den KI-Schlüssel unter „Einstellungen“.</p>'}
@@ -1792,6 +1794,15 @@ async function viewSettings(urls, params) {
     </div>
 
     <div class="set-group">
+      ${row('game', icon.spark, 'Aufgaben und Punkte', esc(`Punkte ${{ auto: 'automatisch', on: 'an', off: 'aus' }[Progress.gameMode()]}`), `
+        <div class="look-line col"><span class="look-k">Punkte, Stufen und Abzeichen<small>Automatisch: erscheinen nach der ersten Woche, wenn das Gießen sitzt</small></span>
+          <div class="mini-seg" role="group" aria-label="Punkte, Stufen und Abzeichen">
+            ${[['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']].map(([k, l]) => `<button type="button" data-game-set="${k}" aria-pressed="${Progress.gameMode() === k}">${l}</button>`).join('')}
+          </div>
+        </div>
+        <p class="look-k set-sub">Welche Aufgaben erscheinen</p>
+        ${Tasks.TASK_KINDS.map(([k, l]) => `<label class="look-line check-line"><span class="look-k">${esc(l)}${k === 'check' && !hasKey ? '<small>Braucht den KI-Schlüssel</small>' : ''}</span><input type="checkbox" class="switch" data-task-kind="${k}" ${Tasks.tasksOff().includes(k) ? '' : 'checked'}></label>`).join('')}
+      `)}
       ${row('twin', icon.cloud, 'Vorhersage und Wetter', esc(!Twin.enabled() ? 'Aus' : Weather.place() ? Weather.place().name : 'Ohne Wetter'), `
         <p class="muted small">Die App simuliert für jede Pflanze, wie die Erde austrocknet, und lernt aus deinen Rückmeldungen beim Gießen. Mit deinem Ort rechnet sie zusätzlich mit Sonnenstunden und Temperatur. Das Wetter kommt von Open-Meteo, kostenlos und ohne Konto. Übertragen wird nur der auf etwa einen Kilometer gerundete Ort. Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).</p>
         <label class="look-line check-line"><span class="look-k">Intelligente Vorhersage<small>Aus: feste Gießabstände wie früher</small></span><input type="checkbox" class="switch" id="twin-set" ${Twin.enabled() ? 'checked' : ''}></label>
@@ -1991,6 +2002,12 @@ async function viewSettings(urls, params) {
         app.querySelectorAll('[data-size-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       }));
       app.querySelector('#season-set')?.addEventListener('change', (e) => Look.setLook({ season: e.target.checked }));
+      app.querySelectorAll('[data-game-set]').forEach((b) => b.addEventListener('click', () => {
+        Progress.setGameMode(b.dataset.gameSet);
+        app.querySelectorAll('[data-game-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        toast(Progress.gameOn() ? 'Punkte und Abzeichen sind an' : 'Punkte und Abzeichen sind aus');
+      }));
+      app.querySelectorAll('[data-task-kind]').forEach((c) => c.addEventListener('change', () => Tasks.setTaskOn(c.dataset.taskKind, c.checked)));
       app.querySelectorAll('[data-card-show]').forEach((c) => c.addEventListener('change', () => {
         const cfg = Look.getHomeCards();
         const k = c.dataset.cardShow;
@@ -2666,7 +2683,7 @@ function toast(text, action) {
       action.run();
     }, { once: true });
   }
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), action ? 5000 : 2600);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), action ? Math.min(9000, Math.max(5000, text.length * 60)) : 2600);
 }
 
 // ---------- Navigation
@@ -2826,6 +2843,7 @@ tabbar.innerHTML = `
 
 applyTheme(getTheme());
 Look.applyLook();
+Progress.applyGame();
 
 // Wetter im Hintergrund nachladen, ohne Formulare zu stören
 const calmPath = () => {

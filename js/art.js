@@ -37,10 +37,10 @@ export const emptyArt = svg(`
 
 export function seasonInfo(iso) {
   const m = Number(iso.slice(5, 7));
-  if (m === 12 || m <= 2) return { key: 'winter', title: 'Winterruhe', text: 'Sparsam gießen, nicht düngen. Bis Ende März gelten die Winterabstände.' };
-  if (m === 3) return { key: 'spring', title: 'Frühlingsstart', text: 'Gute Zeit zum Umtopfen. Ab April gelten die Sommerabstände.' };
-  if (m <= 5) return { key: 'spring', title: 'Wachstumszeit', text: 'Sommer-Gießabstände gelten, die Düngesaison läuft.' };
-  if (m <= 8) return { key: 'summer', title: 'Sommer', text: 'Mehr Licht, mehr Durst. Vor praller Mittagssonne schützen.' };
-  if (m === 9) return { key: 'autumn', title: 'Spätsommer', text: 'Letzte Düngungen. Ab Oktober gelten die Winterabstände.' };
-  return { key: 'autumn', title: 'Herbst', text: 'Winter-Gießabstände gelten, die Düngepause beginnt.' };
+  if (m === 12 || m <= 2) return { key: 'winter', title: 'Winterruhe', short: 'Winterruhe: sparsam gießen, nicht düngen', text: 'Sparsam gießen, nicht düngen. Bis Ende März gelten die Winterabstände.' };
+  if (m === 3) return { key: 'spring', title: 'Frühlingsstart', short: 'Frühlingsstart: gute Zeit zum Umtopfen', text: 'Gute Zeit zum Umtopfen. Ab April gelten die Sommerabstände.' };
+  if (m <= 5) return { key: 'spring', title: 'Wachstumszeit', short: 'Wachstumszeit: die Düngesaison läuft', text: 'Sommer-Gießabstände gelten, die Düngesaison läuft.' };
+  if (m <= 8) return { key: 'summer', title: 'Sommer', short: 'Sommer: mehr Licht, mehr Durst', text: 'Mehr Licht, mehr Durst. Vor praller Mittagssonne schützen.' };
+  if (m === 9) return { key: 'autumn', title: 'Spätsommer', short: 'Spätsommer: letzte Düngungen', text: 'Letzte Düngungen. Ab Oktober gelten die Winterabstände.' };
+  return { key: 'autumn', title: 'Herbst', short: 'Herbst: weniger gießen, nicht mehr düngen', text: 'Winter-Gießabstände gelten, die Düngepause beginnt.' };
 }

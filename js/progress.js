@@ -16,6 +16,39 @@ import {
   sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText,
 } from './app.js';
 
+// ---------- Spielelemente: Punkte, Stufen, Abzeichen
+// Neue Nutzer sehen sie erst, wenn das Gießen sitzt (7 Tage oder 10 Mal gegossen).
+// In den Einstellungen lassen sie sich ganz an- oder abschalten.
+
+const GAME_KEY = 'pflanzen.game';
+const GAME_OPEN_KEY = 'pflanzen.gameOpen';
+// Wer die Punkte schon kennt, behält sie
+try {
+  if (!localStorage.getItem(GAME_OPEN_KEY) && localStorage.getItem('pflanzen.progressSeen')) localStorage.setItem(GAME_OPEN_KEY, String(Date.now()));
+} catch { /* egal */ }
+
+export function gameMode() {
+  try { const v = localStorage.getItem(GAME_KEY); return v === 'on' || v === 'off' ? v : 'auto'; } catch { return 'auto'; }
+}
+export function gameOn() {
+  const m = gameMode();
+  if (m !== 'auto') return m === 'on';
+  try { return !!localStorage.getItem(GAME_OPEN_KEY); } catch { return true; }
+}
+export function applyGame() {
+  document.documentElement.dataset.game = gameOn() ? 'on' : 'off';
+}
+export function setGameMode(v) {
+  try {
+    if (v === 'on' || v === 'off') localStorage.setItem(GAME_KEY, v); else localStorage.removeItem(GAME_KEY);
+  } catch { /* egal */ }
+  applyGame();
+}
+// „+5 EP“ und Ähnliches nur, wenn Punkte an sind
+export function xpSuffix(n) {
+  return gameOn() && n ? `, +${n} EP` : '';
+}
+
 // ---------- Regeln
 
 export const HEALTH_MULT = { gut: 1, mittel: 0.5, kritisch: 0.25 };
@@ -621,6 +654,17 @@ export function figureFor(r, species, label = '') {
 }
 
 // Leiste oben auf der Startseite
+// Kleines Profilbild oben rechts auf der Startseite, mit Stufe nur wenn Punkte an sind
+export async function meButton(urls, pr) {
+  const profile = await getProfile();
+  const on = gameOn();
+  const name = profile.name || 'Dein Profil';
+  return `<a class="me-btn" href="#/profile" aria-label="${esc(on ? `${name}, Stufe ${pr.lv.level}` : name)}">
+    ${await avatarHtml(profile, urls, 'is-small', on ? activeFrame(profile, pr) : 'schlicht')}
+    ${on ? `<span class="me-btn-lv" aria-hidden="true">${pr.lv.level}</span>` : ''}
+  </a>`;
+}
+
 export async function profileBar(data, today, urls, pr = null) {
   const profile = await getProfile();
   const p = pr || computeProgress(data, today);
@@ -718,6 +762,7 @@ export async function viewProfile(urls, params = null) {
   const profile = await getProfile();
   const pr = computeProgress(data, today);
   const lv = pr.lv;
+  const game = gameOn();
 
   // Sammlung: ein Steckbrief pro Art, darin die eigenen Pflanzen mit Figur und Level
   const groups = new Map();
@@ -749,7 +794,7 @@ export async function viewProfile(urls, params = null) {
       <ul class="sp-plants">${rs.map((r) => `<li><a href="#/plant/${esc(r.plant.id)}">
         <span class="spp-fig ${r.debuff ? 'is-sick' : ''}">${figureFor(r, sp)}<span class="plv-num">${r.lv.level}</span></span>
         <span class="spp-text"><span class="spp-name">${esc(r.plant.name)}${r.plant.archived ? ' <small class="spp-arch">im Archiv</small>' : ''}</span>${xpBar(r.lv.pct, 'small')}
-          ${r.debuff ? `<span class="col-debuff">${icon.alert}${r.status === 'kritisch' ? 'Kritisch, ein Viertel EP' : 'Angeschlagen, halbe EP'}</span>` : ''}</span>
+          ${r.debuff && game ? `<span class="col-debuff">${icon.alert}${r.status === 'kritisch' ? 'Kritisch, ein Viertel EP' : 'Angeschlagen, halbe EP'}</span>` : ''}</span>
         <span class="spp-xp">${r.lv.xp} EP</span>
       </a></li>`).join('')}</ul>
     </article>`;
@@ -768,9 +813,11 @@ export async function viewProfile(urls, params = null) {
   </li>`;
   const secretLi = '<li class="is-locked is-secret"><span class="medal is-locked tone-ochre"><span class="medal-q">?</span></span><span class="b-name">Verstecktes Abzeichen</span><span class="b-sub">Wird sichtbar, wenn du es hast</span></li>';
 
-  const PTABS = [['overview', 'Übersicht'], ['collection', 'Sammlung'], ['badges', 'Abzeichen'], ['xp', 'Punkte']];
+  // Punkte aus: nur die Sammlung, ohne Stufe, Abzeichen und Punkte
+  const PTABS = game ? [['overview', 'Übersicht'], ['collection', 'Sammlung'], ['badges', 'Abzeichen'], ['xp', 'Punkte']] : [['collection', 'Sammlung']];
   const wanted = params?.get('tab');
   if (wanted && PTABS.some(([k]) => k === wanted)) profileTab = wanted;
+  if (!PTABS.some(([k]) => k === profileTab)) profileTab = PTABS[0][0];
   const panel = (k, inner) => `<section class="ppanel pf-panel" data-panel="${k}" ${profileTab === k ? '' : 'hidden'}>${inner}</section>`;
   const nextBadges = visible.filter((b) => !b.date).slice(0, 2);
   const weekXp = pr.log.filter((l) => D.diffDays(l.date, today) < 7).reduce((sum, l) => sum + l.xp, 0);
@@ -785,11 +832,11 @@ export async function viewProfile(urls, params = null) {
       <button type="button" class="me-photo" id="profile-photo" aria-label="Profilbild und Rahmen ändern">${await avatarHtml(profile, urls, 'is-mid', activeFrame(profile, pr))}</button>
       <div class="me-info">
         <p class="me-big-name">${esc(profile.name || 'Dein Profil')}</p>
-        <p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span><span>${esc(activeTitle(profile, pr))}</span></p>
+        ${game ? `<p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span><span>${esc(activeTitle(profile, pr))}</span></p>` : `<p class="me-big-level"><span>${data.plants.length} ${data.plants.length === 1 ? 'Pflanze' : 'Pflanzen'}, ${pr.speciesCount} ${pr.speciesCount === 1 ? 'Art' : 'Arten'}</span></p>`}
       </div>
-      <div class="me-xp-line">${xpBar(lv.pct)}<p class="me-big-xp"><b>${lv.xp} EP</b><span>noch ${Math.max(0, lv.to - lv.xp)} bis ${esc(nextName)}</span></p></div>
+      ${game ? `<div class="me-xp-line">${xpBar(lv.pct)}<p class="me-big-xp"><b>${lv.xp} EP</b><span>noch ${Math.max(0, lv.to - lv.xp)} bis ${esc(nextName)}</span></p></div>` : ''}
     </section>
-    <div class="ptabs pf-tabs" role="tablist">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-ptab="${k}" aria-selected="${profileTab === k}">${l}</button>`).join('')}</div>`
+    ${PTABS.length > 1 ? `<div class="ptabs pf-tabs" role="tablist">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-ptab="${k}" aria-selected="${profileTab === k}">${l}</button>`).join('')}</div>` : ''}`
     + panel('overview', `
       ${streakCard(pr.streak)}
       <div class="kpis">
@@ -805,7 +852,7 @@ export async function viewProfile(urls, params = null) {
     + panel('collection', `
       ${await albumTeaserHtml(data, pr, urls)}
       <div class="sec-head pf-sec"><h2 class="sub-title">Steckbriefe</h2><a class="text-link" href="#/species">Alle Arten${unusedCount ? ` (${unusedCount} ohne Pflanze)` : ''}</a></div>
-      ${cards.length ? `<div class="sp-list">${cards.join('')}</div>` : '<p class="muted">Noch keine Pflanzen. Jede Pflanze sammelt eigene EP und steigt mit guter Pflege auf.</p>'}`)
+      ${cards.length ? `<div class="sp-list">${cards.join('')}</div>` : `<p class="muted">Noch keine Pflanzen.${game ? ' Jede Pflanze sammelt eigene EP und steigt mit guter Pflege auf.' : ''}</p>`}`)
     + panel('badges', `
       <h2 class="sub-title">Abzeichen <span class="count">${visible.filter((b) => b.date).length} von ${visible.length}</span></h2>
       <ul class="badges">${visibleSorted.map(badgeLi).join('')}</ul>
@@ -937,6 +984,22 @@ export async function checkNews() {
     let seen = null;
     try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch { seen = null; }
     const save = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(now)); } catch { /* egal */ } };
+    if (gameMode() === 'auto' && !gameOn()) {
+      // Noch nicht freigeschaltet: still mitzählen, nach 7 Tagen oder 10 Mal Gießen vorstellen
+      const all = data.allPlants || data.plants;
+      const first = Math.min(...all.map((p) => p.createdAt || Date.now()));
+      let waters = 0;
+      for (const evs of data.eventsByPlant.values()) waters += evs.filter((e) => e.type === 'water' && !e.estimated).length;
+      save();
+      if (Date.now() - first >= 7 * 864e5 || waters >= 10) {
+        try { localStorage.setItem(GAME_OPEN_KEY, String(Date.now())); } catch { /* egal */ }
+        applyGame();
+        toast(`Neu: Für gute Pflege sammelst du jetzt Punkte. Du bist auf Stufe ${pr.lv.level}. Abschalten kannst du das in den Einstellungen.`, { label: 'Ansehen', run: () => go('/profile') });
+        G.celebrate('leaves');
+      }
+      return;
+    }
+    if (!gameOn()) { save(); return; }
     if (!seen) {
       save();
       toast(`Dein Profil ist da: Stufe ${pr.lv.level}, ${pr.lv.name}`, { label: 'Ansehen', run: () => go('/profile') });

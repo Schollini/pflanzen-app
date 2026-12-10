@@ -46,24 +46,28 @@ export function setLook(patch) {
 
 // ---------- Startseite: Karten ein- und ausblenden, Reihenfolge
 
+// Pflanzen zuerst, alles andere danach
 export const HOME_CARDS = [
   ['round', 'Gießrunde-Knopf', true],
-  ['season', 'Jahreszeit-Hinweis', true],
-  ['month', 'Diesen Monat', true],
-  ['tasks', 'Aufgaben', true],
+  ['plants', 'Pflanzenliste', false],
   ['settle', 'Eingewöhnung', true],
+  ['tasks', 'Aufgaben', true],
+  ['month', 'Diesen Monat', true],
   ['sow', 'Aussaat', true],
   ['friends', 'Freunde', true],
-  ['plants', 'Pflanzenliste', false],
+  ['season', 'Jahreszeit-Hinweis', true],
   ['stats', 'Statistik', true],
-  ['tip', 'Tipp unten', true],
+  ['tip', 'Tipp zum Gießen', true],
 ];
+// Reihenfolge bis 2.9: wer sie nie geändert hat, bekommt die neue
+const OLD_ORDER = ['round', 'season', 'month', 'tasks', 'settle', 'sow', 'friends', 'plants', 'stats', 'tip'];
 
 export function getHomeCards() {
   let v = null;
   try { v = JSON.parse(localStorage.getItem(CARDS_KEY) || 'null'); } catch { v = null; }
   const known = HOME_CARDS.map(([k]) => k);
-  const order = Array.isArray(v?.order) ? v.order.filter((k) => known.includes(k)) : [];
+  const stored = Array.isArray(v?.order) && v.order.join() !== OLD_ORDER.join() ? v.order : [];
+  const order = stored.filter((k) => known.includes(k));
   for (const k of known) if (!order.includes(k)) order.splice(known.indexOf(k), 0, k);
   const hidden = Array.isArray(v?.hidden) ? v.hidden.filter((k) => k !== 'plants' && known.includes(k)) : [];
   return { order, hidden };

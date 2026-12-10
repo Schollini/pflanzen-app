@@ -268,7 +268,10 @@ const catOf = (e) => (e.kind === 'care' || (e.kind === 'item' && CARE.includes(e
 
 function condense(items, own) {
   const days = [];
+  // Punkte aus: Stufenaufstiege nicht im Verlauf zeigen
+  const game = Progress.gameOn();
   for (const it of items) {
+    if (!game && it.kind === 'activity' && it.type === 'level') continue;
     const k = dayKey(it.ts);
     if (!days.length || days[days.length - 1].k !== k) days.push({ k, ts: it.ts, buckets: new Map() });
     const owner = it.kind === 'reaction' ? it.owner : ownerKey(it.friend, own);
@@ -733,7 +736,7 @@ export async function viewFriend(urls, fid, asFid = null) {
     <div class="kpis fr-kpis">
       <div class="kpi"><span class="kpi-v">${esc(p.plantCount || 0)}</span><span class="kpi-k">${p.plantCount === 1 ? 'Pflanze' : 'Pflanzen'}</span></div>
       <div class="kpi"><span class="kpi-v">${esc(p.speciesCount || 0)}</span><span class="kpi-k">${p.speciesCount === 1 ? 'Art' : 'Arten'}</span></div>
-      <div class="kpi"><span class="kpi-v">${esc(p.xp || 0)}</span><span class="kpi-k">EP</span></div>
+      ${Progress.gameOn() ? `<div class="kpi"><span class="kpi-v">${esc(p.xp || 0)}</span><span class="kpi-k">EP</span></div>` : ''}
     </div>
     <p class="muted small fr-since">Pflanzenfreund seit ${esc(fmtMonthYear.format(D.parseISO(p.since || D.todayISO())))}</p>
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
@@ -815,7 +818,7 @@ export async function viewFriendPlant(urls, fid, pid) {
       ${ownName(pl) && sp.name ? `<p class="p-meta">${esc(sp.name)}</p>` : ''}
       ${sp.sci ? `<p class="sci">${esc(sp.sci)}</p>` : ''}
       ${pl.room ? `<p class="p-meta">${esc(pl.room)}</p>` : ''}
-      <p class="fp-owner">${isMe ? 'Bei dir' : `Bei ${esc(nameOf(f))}`} ${esc(sinceText(pl.since || today))}, Stufe ${esc(pl.level || 1)}</p>
+      <p class="fp-owner">${isMe ? 'Bei dir' : `Bei ${esc(nameOf(f))}`} ${esc(sinceText(pl.since || today))}${Progress.gameOn() ? `, Stufe ${esc(pl.level || 1)}` : ''}</p>
     </header>
     ${chips.length ? `<div class="chips">${chips.map(([c, t]) => `<span class="chip-info ${c}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${!isMe && hit.length && sp.toxShort ? `<p class="tox-warn" role="note">${icon.alert}<span>${esc(Household.warning(sp.tox, sp.toxShort, plantTitle(pl)))}</span></p>` : ''}

@@ -8,6 +8,7 @@ import * as AI from './ai.js';
 import { icon } from './icons.js';
 import * as Cal from './calendar.js';
 import * as Twin from './twin.js';
+import * as Progress from './progress.js';
 import {
   esc, render, sheet, toast, confirmBox, intervalFor, openCareSheet,
 } from './app.js';
@@ -389,7 +390,7 @@ export function bindCard(root, plant, species, events) {
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.disabled = true;
     await toggleStep(plant.id, Number(b.dataset.settleStep), on);
-    if (on) toast('Erledigt, +5 EP');
+    if (on) toast(`Erledigt${Progress.xpSuffix(5)}`);
     render();
   }));
   box.querySelectorAll('[data-settle-repot]').forEach((b) => b.addEventListener('click', () => openCareSheet(plant, 'repot')));
@@ -406,7 +407,7 @@ export function bindCard(root, plant, species, events) {
   box.querySelector('[data-settle-cal-share]')?.addEventListener('click', () => calendar('share'));
   box.querySelector('[data-settle-finish]')?.addEventListener('click', async () => {
     await finish(plant.id);
-    toast(`${plant.name} ist eingewöhnt, +20 EP`);
+    toast(`${plant.name} ist eingewöhnt${Progress.xpSuffix(20)}`);
     render();
   });
   box.querySelector('[data-settle-stop]')?.addEventListener('click', async () => {
@@ -459,7 +460,7 @@ export function bindHome(root, data) {
     e.preventDefault();
     b.disabled = true;
     await toggleStep(b.dataset.settleHome, Number(b.dataset.i), true);
-    toast('Erledigt, +5 EP');
+    toast(`Erledigt${Progress.xpSuffix(5)}`);
     render();
   }));
   // Fehlende Pläne im Hintergrund schreiben lassen, nach einem Fehler erst nach einer Pause wieder

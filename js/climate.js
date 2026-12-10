@@ -208,16 +208,12 @@ export function card(plant, species, today) {
   const room = (plant.location || '').trim();
   const r = room ? latest(room) : null;
   if (!r) {
-    return `<section class="clim-card is-empty">
-      <div class="clim-top">
-        <span class="clim-ic">${icon.mist}</span>
-        <div class="clim-txt">
-          <p class="clim-title">Raumklima${room ? `<span class="clim-room">${esc(room)}</span>` : ''}</p>
-        </div>
-      </div>
-      <p class="clim-sub">Trag Luftfeuchte und Temperatur von deinem Messgerät ein. Dann berücksichtigt die KI sie bei Ratschlägen und beim Gießen.</p>
-      <button type="button" class="btn ghost block" data-clim-open>${icon.camera}<span>Raumklima eintragen</span></button>
-    </section>`;
+    // Noch nichts gemessen: nur eine schmale Zeile, kein großer Kasten
+    return `<button type="button" class="clim-row" data-clim-open>
+      <span class="clim-ic">${icon.mist}</span>
+      <span class="clim-row-t"><b>Raumklima eintragen</b><small>Luftfeuchte und Temperatur${room ? ` im ${esc(room)}` : ''}, für genauere Tipps</small></span>
+      ${icon.chevron}
+    </button>`;
   }
   const a = assess(r, species);
   const stale = isStale(r, today);

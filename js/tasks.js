@@ -8,7 +8,7 @@ import * as AI from './ai.js';
 import * as Cut from './cuttings.js';
 import * as Settle from './settle.js';
 import { app, esc, go, loadAll, topBar, toast, render, openCareSheet, openCheckSheet } from './app.js';
-import { computeProgress, isDue, TASK_RULES } from './progress.js';
+import { computeProgress, isDue, TASK_RULES, gameOn, xpSuffix } from './progress.js';
 
 const KINDS = {
   photo: { label: 'Fortschrittsfoto', icon: 'camera', verb: 'Foto machen', why: 'Einmal im Monat, damit du Wachstum vergleichen kannst' },
@@ -18,17 +18,30 @@ const KINDS = {
 };
 const ORDER = ['check', 'fertilize', 'photo', 'clean'];
 
+// Welche Aufgaben überhaupt erscheinen: in den Einstellungen abschaltbar
+const OFF_KEY = 'pflanzen.tasksOff';
+export const TASK_KINDS = ORDER.map((k) => [k, KINDS[k].label]);
+export function tasksOff() {
+  try { const v = JSON.parse(localStorage.getItem(OFF_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export function setTaskOn(kind, on) {
+  const off = new Set(tasksOff());
+  if (on) off.delete(kind); else off.add(kind);
+  try { localStorage.setItem(OFF_KEY, JSON.stringify([...off])); } catch { /* egal */ }
+}
+
 export function computeTasks(data, pr, today) {
   const tasks = [];
   const hasKey = AI.hasKey();
   const month = Number(today.slice(5, 7));
+  const off = new Set(tasksOff());
   for (const r of pr.perPlant) {
     const p = r.plant;
     if (p.archived) continue;
     const sp = data.speciesById.get(p.speciesId);
     const start = r.facts.start;
     const cutting = Cut.isActiveCutting(p);
-    const add = (kind) => tasks.push({ id: `${kind}-${p.id}`, kind, plant: p, xp: TASK_RULES[kind].xp, ...KINDS[kind] });
+    const add = (kind) => { if (!off.has(kind)) tasks.push({ id: `${kind}-${p.id}`, kind, plant: p, xp: TASK_RULES[kind].xp, ...KINDS[kind] }); };
     if (hasKey && isDue('check', { last: r.last.check, start, date: today })) add('check');
     if (isDue('photo', { last: r.last.photo, start, date: today })) add('photo');
     if (!cutting && isDue('clean', { last: r.last.clean, start, date: today })) add('clean');
@@ -43,6 +56,7 @@ export function computeTasks(data, pr, today) {
 export function upcoming(data, pr, today, end) {
   const out = [];
   const hasKey = AI.hasKey();
+  const off = new Set(tasksOff());
   const fertOk = (p, sp, r, iso) => (sp?.fertilizeMonths || []).includes(Number(iso.slice(5, 7)))
     && !(p.fertilizePauseUntil && p.fertilizePauseUntil >= iso)
     && !(r.last.repot && D.diffDays(r.last.repot, iso) < 42)
@@ -58,7 +72,7 @@ export function upcoming(data, pr, today, end) {
       const d = r.last[kind] ? D.addDays(r.last[kind], rule.every) : D.addDays(start, rule.first);
       return d < today ? today : d;
     };
-    const push = (kind, iso) => { if (iso <= end) out.push({ iso, kind, plant: p, ...KINDS[kind] }); };
+    const push = (kind, iso) => { if (iso <= end && !off.has(kind)) out.push({ iso, kind, plant: p, ...KINDS[kind] }); };
     if (hasKey) push('check', next('check'));
     push('photo', next('photo'));
     if (!cutting) push('clean', next('clean'));
@@ -89,7 +103,7 @@ export async function runTask(kind, plantId) {
   else if (kind === 'photo') go(`/plant/${plant.id}/photos?add=1`);
   else if (kind === 'clean') {
     await markClean([plant.id]);
-    toast(`Abgestaubt: ${plant.name}, +${TASK_RULES.clean.xp + 5} EP`);
+    toast(`Abgestaubt: ${plant.name}${xpSuffix(TASK_RULES.clean.xp + 5)}`);
     render();
   }
 }
@@ -102,9 +116,8 @@ export function tasksCard(tasks) {
   for (const k of ORDER) { const t = tasks.find((x) => x.kind === k); if (t) top.push(t); }
   for (const t of tasks) if (top.length < 3 && !top.includes(t)) top.push(t);
   top.splice(3);
-  const xp = tasks.reduce((s, t) => s + t.xp, 0);
   return `<section class="task-card">
-    <a class="task-head" href="#/tasks"><span><b>Aufgaben</b> ${tasks.length} offen, bis zu +${xp} EP extra</span>${icon.chevron}</a>
+    <a class="task-head" href="#/tasks"><span><b>Als Nächstes</b></span>${tasks.length > top.length ? `<span class="task-all">Alle ${tasks.length}</span>` : ''}${icon.chevron}</a>
     <ul class="task-mini">${top.map((t) => `<li>
       <span class="tm-ic">${icon[t.icon]}</span>
       <span class="tm-t">${esc(t.label)}<small>${esc(t.plant.name)}</small></span>
@@ -128,13 +141,13 @@ export async function viewTasks() {
   const groups = ORDER.map((k) => [k, tasks.filter((t) => t.kind === k)]).filter(([, ts]) => ts.length);
 
   const html = topBar({ backTo: '/', backLabel: 'Pflanzen', title: 'Aufgaben' })
-    + `<p class="muted small sec-note">Aufgaben erscheinen nur, wenn sie anstehen. Erledigst du sie, gibt es zusätzlich +10 EP. Was nicht ansteht, bringt keinen Bonus, damit keine Pflanze zu viel Pflege abbekommt.</p>`
+    + `<p class="muted small sec-note">Aufgaben erscheinen nur, wenn sie anstehen. Was du nicht brauchst, schaltest du in den <a class="text-link" href="#/settings?open=game">Einstellungen</a> ab.</p>`
     + (groups.length ? groups.map(([k, ts]) => `<section class="block-sec task-group">
       <div class="sec-head"><h2 class="sec-title">${icon[KINDS[k].icon]}${esc(KINDS[k].label)}</h2>${k === 'clean' && ts.length > 1 ? `<button type="button" class="text-link link-btn" id="clean-all">Alle erledigt</button>` : ''}</div>
       <p class="muted small sec-note">${esc(KINDS[k].why)}</p>
       <ul class="task-list">${ts.map((t) => `<li>
         <a class="tl-plant" href="#/plant/${esc(t.plant.id)}">${esc(t.plant.name)}</a>
-        <span class="tl-xp">+${t.xp}</span>
+        ${gameOn() ? `<span class="tl-xp">+${t.xp}</span>` : ''}
         <button type="button" class="btn ${k === 'clean' ? 'ghost' : 'primary'} small-btn" data-task="${k}" data-plant="${esc(t.plant.id)}">${k === 'clean' ? icon.check : ''}<span>${esc(t.verb)}</span></button>
       </li>`).join('')}</ul>
     </section>`).join('')

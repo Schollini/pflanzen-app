@@ -67,6 +67,16 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 
 Bei „Kürzlich umgetopft?“ gibt es auch „Noch im Kauftopf“ und „Weiß ich nicht“. Dann trägt die App kein Datum ein und rechnet keine Schonzeit nach dem Umtopfen. Frisch gekaufte Pflanzen bekommen im Eingewöhnungsplan den Schritt „Wurzeln prüfen“, alle anderen den Hinweis „Umtopfen prüfen“ in den Umtopf-Monaten ihrer Art.
 
+## Weniger auf einmal (2.10.0)
+
+Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, was man lesen soll. Deshalb:
+
+- Willkommens-Tour: 3 kurze Karten statt 10 (rund 75 statt 400 Wörter).
+- Startseite: Die Pflanzen stehen direkt unter dem Gießrunde-Knopf. Das Profil ist ein kleines Bild oben rechts, die Jahreszeit eine Zeile unter dem Datum. Es erscheint höchstens ein Hinweis auf einmal, an die Sicherung wird erst nach der ersten Woche erinnert. Der Gieß-Tipp verschwindet, sobald man dreimal gegossen hat. Wer die Reihenfolge der Startseite nie geändert hat, bekommt die neue automatisch.
+- Aufgaben: Die Karte heißt „Als Nächstes“ und zeigt höchstens 3, ohne Punkteangabe. In den Einstellungen unter „Aufgaben und Punkte“ lässt sich jede Aufgabenart abschalten.
+- Punkte, Stufen und Abzeichen: Automatisch erscheinen sie für neue Nutzer erst nach 7 Tagen oder 10 Mal Gießen, mit einem kurzen Hinweis. Wer sie schon kennt, behält sie. Lassen sich ganz an- oder abschalten; aus heißt auch: keine Meldungen, kein Konfetti, Profil nur mit Sammlung.
+- Pflanzenseite: Oben nur Gießen und höchstens 3 Merkmale (Warnungen zuerst). Erdfeuchte-Vorhersage und Stufe stehen im Reiter „Pflege“, Raumklima ohne Messung ist eine schmale Zeile.
+
 ## Katalog und Beispielfotos (2.9.13)
 
 Unter „Entdecken“ gibt es einen Katalog mit 48 beliebten Zimmerpflanzen (`js/catalog.js`): Licht, Gießen, Pflegeaufwand, hängend oder aufrecht und Giftigkeit für Katzen und Hunde nach gängigen Listen wie der ASPCA. Filter: Pflegeleicht, Ungiftig für Tiere, Wenig Licht, Verzeiht Vergessen, Hängend. Mit Haustieren im Haushalt ist „Ungiftig für Tiere“ vorgewählt.
