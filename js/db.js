@@ -1,4 +1,5 @@
-// Speicher auf dem Gerät (IndexedDB). Nichts davon verlässt das Handy.
+// Speicher auf dem Gerät (IndexedDB). Nichts davon verlässt das Handy,
+// außer dem, was du ausdrücklich mit Freunden teilst (share.js), und das auch nur, wenn ein Server eingerichtet ist.
 const DB_NAME = 'pflanzen-app';
 const DB_VERSION = 2;
 
@@ -40,14 +41,20 @@ function run(store, mode, fn) {
 
 // Änderungszähler pro Speicher: jede Schreibaktion erhöht ihn. Zwischenspeicher prüfen damit, ob sie noch gelten.
 export const versions = { species: 0, plants: 0, events: 0, photos: 0, meta: 0 };
-const bump = (store) => { versions[store] = (versions[store] || 0) + 1; };
-const after = (store) => (r) => { bump(store); return r; };
+// Wer wissen will, wann sich etwas ändert (z. B. das Teilen mit Freunden)
+const listeners = new Set();
+export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+const bump = (store, id = null) => {
+  versions[store] = (versions[store] || 0) + 1;
+  listeners.forEach((fn) => { try { fn(store, id); } catch { /* Zuhörer darf nichts kaputt machen */ } });
+};
+const after = (store, id = null) => (r) => { bump(store, id); return r; };
 
 export const db = {
   all: (store) => run(store, 'readonly', (s) => s.getAll()),
   get: (store, id) => run(store, 'readonly', (s) => s.get(id)),
-  put: (store, value) => run(store, 'readwrite', (s) => s.put(value)).then(after(store)).then(() => value),
-  del: (store, id) => run(store, 'readwrite', (s) => s.delete(id)).then(after(store)),
+  put: (store, value) => run(store, 'readwrite', (s) => s.put(value)).then(after(store, value?.id ?? null)).then(() => value),
+  del: (store, id) => run(store, 'readwrite', (s) => s.delete(id)).then(after(store, id)),
   byIndex: (store, index, value) => run(store, 'readonly', (s) => s.index(index).getAll(value)),
   putMany: (store, values) => run(store, 'readwrite', (s) => { values.forEach((v) => s.put(v)); return null; }).then(after(store)),
 };

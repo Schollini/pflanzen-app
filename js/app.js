@@ -29,8 +29,11 @@ import { initKeyboard, scrollLocked } from './keyboard.js';
 import * as Climate from './climate.js';
 import * as Settle from './settle.js';
 import * as Household from './household.js';
+import * as Social from './social.js';
+import * as Share from './share.js';
+import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.7.1';
+export const APP_VERSION = '2.8.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -393,9 +396,11 @@ async function viewHome(urls) {
   </header>`;
 
   const sowHtml = await Sow.homeCard(data.sowings, today, urls);
+  const cards = Look.getHomeCards();
+  const friendsHtml = cards.hidden.includes('friends') ? '' : await Friends.homeCard(urls).catch(() => '');
   if (!data.plants.length) {
     return {
-      html: Look.seasonFx() + head + sowHtml + `<div class="empty">
+      html: Look.seasonFx() + head + sowHtml + friendsHtml + `<div class="empty">
         <div class="empty-art">${emptyArt}</div>
         <p>Mach ein Foto deiner ersten Pflanze. Die KI erkennt die Art und stellt dir einen Pflegeplan zusammen.</p>
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
@@ -403,7 +408,7 @@ async function viewHome(urls) {
         <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
         ${data.allPlants.length ? `<a class="text-link" href="#/archive">Archiv ansehen</a>` : ''}
       </div>`,
-      bind() { Sow.bindSowButtons(app); },
+      bind() { Sow.bindSowButtons(app); Friends.bindHome(app); },
     };
   }
 
@@ -505,13 +510,13 @@ async function viewHome(urls) {
 
   const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
 
-  const cards = Look.getHomeCards();
   const parts = {
     season: () => seasonCard(today),
     month: () => monthCard(monthTasks(data.plants, data.speciesById, today, pr), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
     settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
     sow: () => sowHtml,
+    friends: () => friendsHtml,
     round: () => roundBtn,
     plants: () => tools + groupsHtml,
     stats: () => statsCard(computeStats(data, today)),
@@ -530,6 +535,7 @@ async function viewHome(urls) {
       Tasks.bindTaskButtons(app);
       Sow.bindSowButtons(app);
       Settle.bindHome(app, data);
+      Friends.bindHome(app);
       app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
         setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
         render();
@@ -645,6 +651,8 @@ async function viewPlant(urls, id) {
   const children = allPlants.filter((x) => x.parentId === plant.id);
   const photoCount = plantPhotos(plant, events).length;
   const coverId = coverPhotoId(plant, events);
+  const social = await Share.getSocial();
+  const sharedNow = social.share.enabled && !plant.archived && Share.isShared(plant, social.share);
   const thumb = await photoUrl(coverId, 'thumb', urls);
   const full = coverId ? await photoUrl(coverId, 'full', urls) : null;
 
@@ -679,6 +687,7 @@ async function viewPlant(urls, id) {
     !Cut.isActiveCutting(plant) && (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
     children.length ? ['', `${children.length} ${children.length === 1 ? 'Ableger' : 'Ableger'}`] : null,
     Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`).length ? ['is-pest', `Giftig für ${Household.label(Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`))}`] : null,
+    sharedNow ? ['is-shared', 'Für Freunde sichtbar'] : null,
   ].filter(Boolean);
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
@@ -1310,6 +1319,8 @@ async function viewPlantForm(urls, id, params, path) {
   if (!v.speciesId && species.length === 1) v.speciesId = species[0].id;
 
   const currentPhoto = plant?.photoId && !(draft && draft.photoRemoved) ? await photoUrl(plant.photoId, 'thumb', urls) : null;
+  const social = await Share.getSocial();
+  const shareOn = social.share.enabled ? (draft && typeof draft.shared === 'boolean' ? draft.shared : plant ? Share.isShared(plant, social.share) : social.share.autoShare) : null;
   const photoCount = plant ? plantPhotos(plant, (await db.byIndex('events', 'plantId', plant.id)) || []).length : 0;
   const locations = [...new Set(plants.map((p) => p.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const sel = species.find((s) => s.id === v.speciesId);
@@ -1357,7 +1368,8 @@ async function viewPlantForm(urls, id, params, path) {
         </div>
         ${AI.hasKey() && id ? `<button type="button" class="btn ghost block" id="ml-ai">${icon.scan}<span>Von der KI schätzen lassen</span></button><p class="muted small" id="ml-ai-note" role="status"></p>` : ''}
       </details>
-      <label class="field"><span>Notizen <em>optional</em></span><textarea name="notes" rows="3" placeholder="z. B. gekauft im Dezember, verträgt keine Zugluft">${esc(v.notes)}</textarea></label>
+      <label class="field"><span>Notizen <em>optional</em></span><textarea name="notes" rows="3" placeholder="z. B. gekauft im Dezember, verträgt keine Zugluft">${esc(v.notes)}</textarea><small>Notizen bleiben privat.</small></label>
+      ${shareOn === null ? '' : `<label class="look-line check-line share-line"><span class="look-k">Mit Freunden teilen<small>Name, Art, Fotos und Pflege, so wie unter „Teilen“ eingestellt</small></span><input type="checkbox" class="switch" name="shared" ${shareOn ? 'checked' : ''}></label>`}
       <p class="form-error" role="alert"></p>
       <button type="submit" class="btn primary block">Pflanze speichern</button>
       ${id && !plant.archived ? `<button type="button" class="btn ghost block" id="archive-plant">${icon.archive}<span>Ins Archiv</span></button>` : ''}
@@ -1411,7 +1423,7 @@ async function viewPlantForm(urls, id, params, path) {
       app.querySelector('#new-species').addEventListener('click', async (e) => {
         e.preventDefault();
         const ph = await picker.result();
-        plantDraft = { path, values: values(), ctx: { ...ctxNow }, photoBlobs: ph.blobs, photoRemoved: photoRemoved || ph.removed };
+        plantDraft = { path, values: values(), ctx: { ...ctxNow }, photoBlobs: ph.blobs, photoRemoved: photoRemoved || ph.removed, shared: form.shared ? form.shared.checked : undefined };
         go(`/species/new?back=${encodeURIComponent(path)}`);
       });
 
@@ -1437,6 +1449,7 @@ async function viewPlantForm(urls, id, params, path) {
           record.customSummer = num(val.customSummer);
           record.customWinter = num(val.customWinter);
           record.notes = val.notes.trim();
+          if (form.shared) record.shared = form.shared.checked;
           const mlS = num(val.mlSummer);
           const mlW = num(val.mlWinter);
           if (mlS || mlW) {
@@ -2139,6 +2152,7 @@ function bindBackup() {
         await Weather.init().catch(() => {});
         refreshWeather();
       }
+      await Social.reload();
       toast('Sicherung übernommen');
       await render();
       const st = app.querySelector('#backup-status');
@@ -2672,6 +2686,11 @@ const routes = [
   [/^\/archive$/, (u) => viewArchive(u), null],
   [/^\/sow\/new$/, (u, p) => Sow.viewSowNew(u, p), null],
   [/^\/sow\/([^/]+)$/, (u, id) => Sow.viewSow(u, id), null],
+  [/^\/friends$/, (u, p) => Friends.viewFriends(u, p), 'friends'],
+  [/^\/friends\/share$/, (u, p) => Friends.viewShare(u, p), null],
+  [/^\/friends\/join$/, (u, p) => Friends.viewJoin(u, p), null],
+  [/^\/friends\/u\/([^/]+)\/([^/]+)$/, (u, fid, pid) => Friends.viewFriendPlant(u, fid, pid), null],
+  [/^\/friends\/u\/([^/]+)$/, (u, fid) => Friends.viewFriend(u, fid), null],
 ];
 
 let renderToken = 0;
@@ -2793,6 +2812,7 @@ tabbar.innerHTML = `
   <a href="#/" data-tab="home">${icon.pot}<span>Pflanzen</span></a>
   <a href="#/plan" data-tab="plan">${icon.calendar}<span>Plan</span></a>
   <a href="#/discover" data-tab="discover">${icon.spark}<span>Entdecken</span></a>
+  <a href="#/friends" data-tab="friends">${icon.friends}<span>Freunde</span><span class="tab-dot" hidden></span></a>
   <a href="#/profile" data-tab="profile">${icon.user}<span>Profil</span></a>`;
 
 applyTheme(getTheme());
@@ -2814,9 +2834,11 @@ async function refreshWeather() {
 if (location.search.includes('update=')) history.replaceState(null, '', `${location.pathname}${location.hash}`);
 initKeyboard();
 Climate.init();
-Weather.init().catch(() => {}).then(() => render()).then(() => {
+Friends.installLive();
+Weather.init().catch(() => {}).then(() => Social.init().catch((ex) => console.error(ex))).then(() => render()).then(() => {
   if (!tourDone()) setTimeout(startTour, 500);
   refreshWeather();
+  Friends.updateTabDot();
 });
 checkForUpdate(true);
 

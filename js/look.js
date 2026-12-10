@@ -53,6 +53,7 @@ export const HOME_CARDS = [
   ['tasks', 'Aufgaben', true],
   ['settle', 'Eingewöhnung', true],
   ['sow', 'Aussaat', true],
+  ['friends', 'Freunde', true],
   ['plants', 'Pflanzenliste', false],
   ['stats', 'Statistik', true],
   ['tip', 'Tipp unten', true],

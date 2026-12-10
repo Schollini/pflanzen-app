@@ -58,6 +58,11 @@ function cards() {
       text: 'Unter „Plan“ siehst du, was in den nächsten 14 Tagen ansteht. Unter „Entdecken“ säst du Samen nach einer Anleitung zum Abhaken aus, und die KI schlägt dir Pflanzen für deine Räume vor. Dazu gibt es Wunschliste und Einkaufsliste.',
     },
     {
+      art: `<div class="tour-icon">${icon.friends}</div>`,
+      title: 'Freunde',
+      text: 'Unter „Freunde“ siehst du live, was bei anderen wächst, und reagierst mit einem Herz. Du bestimmst pro Pflanze, was du zeigst, am Anfang ist alles privat. Bis ein Server eingerichtet ist, probierst du es mit Beispiel-Freunden aus.',
+    },
+    {
       art: `<div class="tour-icon">${icon.spark}</div>`,
       title: 'Level und Abzeichen',
       text: 'Oben auf der Startseite siehst du dein Profil mit Serie, Abzeichen und den Steckbriefen deiner Arten. Gute Pflege bringt Erfahrungspunkte, und jede Pflanze wächst als Figur mit. Aufgaben erscheinen nur, wenn sie wirklich anstehen.',

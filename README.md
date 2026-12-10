@@ -60,6 +60,7 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 - Speicher: IndexedDB im Browser
 - Offline-Nutzung über einen Service Worker
 - Schrift: Bricolage Grotesque (SIL Open Font License, siehe `fonts/OFL.txt`)
+- QR-Codes: qrcode-generator von Kazuhiko Arase (MIT-Lizenz, `js/vendor/qrcode.mjs`)
 
 ## Neue Version veröffentlichen
 
@@ -220,3 +221,23 @@ und als `<link rel="modulepreload">` in `index.html` (wird beim Start gleich mit
 - **Einstellungen in der Sicherung:** Farben, Startseite, Wetter-Ort, Gieß-Erinnerung und Haushalt kommen mit in die Sicherungsdatei, der KI-Schlüssel nicht. Beim Import auf einem neuen Gerät ist damit alles gleich eingerichtet.
 - **EP für die Eingewöhnung:** +5 EP pro abgehaktem Schritt, +20 EP, wenn alle Schritte geschafft sind. In den ersten vier Wochen nach dem Kauf wird nicht gedüngt, auch wenn der Plan schon abgehakt ist.
 - 2.7.1: Aussaat-Timer mit Spanne. Nennt die Anleitung zum Beispiel „24 bis 48 Stunden“, wählst du beim Start 24, 36 oder 48 Stunden oder trägst eine eigene Dauer ein. Laufende Timer lassen sich über „Dauer ändern“ anpassen, abgelaufene über „Timer verlängern“.
+
+## Freunde (2.8.0)
+
+Neuer Reiter „Freunde“. Er läuft vorerst ohne Server und ist so gebaut, dass später ein Server dazukommen kann, ohne dass sich an der Oberfläche etwas ändert.
+
+- **Vorschau:** Solange kein Server eingerichtet ist, zeigen ausgedachte Beispiel-Freunde (Lena, Tom, Mira, Jonas), wie alles aussieht. Sie gießen, machen Fotos und steigen Stufen auf, während die Zeit vergeht. Ist die App offen, kommt ab und zu spontan etwas dazu. Trägst du selbst etwas ein, reagiert kurz darauf einer von ihnen.
+- **Aktivitäten:** Neue Pflanzen, Fotos, Gießen, Düngen, Umtopfen, bewurzelte Ableger, gekeimte Aussaaten und Stufenaufstiege, nach Tagen sortiert. Mehrmals Gießen kurz hintereinander wird ein Eintrag. Reaktionen mit 💚 🌱 😍 💧 👏, eine pro Person und Eintrag.
+- **Freunde:** Liste mit Stufe und letzter Aktivität, Profil mit allen geteilten Pflanzen, Pflanzenseite mit Fotoverlauf und Pflege. Bei giftigen Pflanzen warnt die App passend zum eigenen Haushalt. „Will ich auch“ legt die Art auf die Wunschliste.
+- **Teilen:** Am Anfang ist alles aus. Beim Einschalten: alle Pflanzen oder erst mal keine. Danach pro Pflanze, im Formular oder unter „Teilen“. Wählbar: Fotos (alle, nur Titelbild, ausgewählte, keine), Pflege-Verlauf, Pflegezustand, Raumnamen, Archiv. Ausgewählte Fotos markierst du in der Fotogalerie unter „Für Freunde“. „So sehen dich Freunde“ zeigt genau, was sichtbar wäre.
+- **Immer privat:** KI-Schlüssel, Ort und Wetter, Haushalt, Notizen, KI-Fragen und Antworten, Raumklima, Gießmengen und Topfangaben. Diese Daten kommen im geteilten Stand gar nicht vor.
+- **Einladen:** Einladungslink und QR-Code mit Code. Ohne Server nur als Vorschau.
+- **Kein Konto:** Eine zufällige Kennung steckt in der Datensicherung. Der Zwischenspeicher der Vorschau nicht.
+- **Startseite:** Karte „Freunde“ mit den neuesten Aktivitäten, ein- und ausblendbar. Am Reiter zählt ein Punkt neue Aktivitäten.
+
+### Server anbinden
+
+- `js/share.js` baut aus den eigenen Daten den geteilten Stand (Format-Version 1): Profil, freigegebene Pflanzen, Aktivitäten der letzten 30 Tage und Verweise auf die freigegebenen Fotos.
+- `js/social.js` ist die einzige Stelle, die mit einem Server spricht. Ein Server wird als Adapter in `SERVERS` eingetragen. Die nötigen Methoden stehen oben in der Datei: verbinden, eigenen Stand hochladen, Stände der Freunde, Reaktionen, Einladungen, Freund entfernen, alles löschen, Foto-Adressen.
+- `js/demo-friends.js` ist so ein Adapter für die Vorschau und zeigt, welche Daten erwartet werden.
+

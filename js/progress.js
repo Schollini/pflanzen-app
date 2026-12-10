@@ -590,11 +590,11 @@ export async function getProfile() {
   return (await db.get('meta', 'profile')) || { id: 'profile', name: '', photoId: null, title: '', frame: 'schlicht' };
 }
 
-function activeTitle(profile, pr) {
+export function activeTitle(profile, pr) {
   const t = profile.title && pr.titles.find((x) => x.id === profile.title && x.ok);
   return t ? t.name : pr.lv.name;
 }
-function activeFrame(profile, pr) {
+export function activeFrame(profile, pr) {
   const f = profile.frame && pr.frames.find((x) => x.id === profile.frame && x.ok);
   return f ? f.id : 'schlicht';
 }
@@ -842,6 +842,8 @@ export async function viewProfile(urls, params = null) {
       };
       app.querySelectorAll('[data-ptab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.ptab)));
       app.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => show(b.dataset.goto)));
+      // Aus „Teilen“ kommend: gleich bearbeiten
+      if (params?.get('edit') === '1') { history.replaceState(null, '', '#/profile'); open(); }
     },
   };
 }
