@@ -239,7 +239,7 @@ Neuer Reiter „Freunde“. Er ist so gebaut, dass später ein Server dazukommen
 
 ## Freunde über Firebase (2.9.0)
 
-- **Server:** Firebase (Firestore in Frankfurt, anonyme Anmeldung) im kostenlosen Spark-Tarif. Die Zugangsdaten stehen in `js/firebase-config.js`. Sie sind bei Firebase öffentlich gedacht. Solange dort `null` steht, gibt es keinen Server.
+- **Server:** Firebase-Projekt „pflanzpate“ (Firestore in europe-west1, Belgien, anonyme Anmeldung) im kostenlosen Spark-Tarif. Die Zugangsdaten stehen in `js/firebase-config.js`. Sie sind bei Firebase öffentlich gedacht. Solange dort `null` steht, gibt es keinen Server.
 - **Verschlüsselt:** Geteilter Stand, Fotos (auf höchstens 900 Pixel verkleinert) und Reaktionen werden auf dem iPhone mit AES-GCM verschlüsselt (`js/crypto.js`). Den Schlüssel bekommen Freunde über die Einladung. Firebase sieht nur Zeichensalat, zufällige Kennungen und wer mit wem verbunden ist.
 - **Einladen:** Code mit 8 Zeichen, als Link (WhatsApp), QR-Code oder zum Ansagen, 7 Tage gültig, für mehrere Freunde. Die Einladung liegt mit dem Code verschlüsselt auf dem Server. Wer annimmt, schickt seinen eigenen Schlüssel verschlüsselt zurück (ECDH). Ist die App des Einladenden offen, sind beide sofort verbunden, sonst beim nächsten Öffnen.
 - **iPhone:** Links aus WhatsApp öffnen Safari, nicht die App vom Home-Bildschirm. Die Einladungsseite zeigt deshalb den Code zum Kopieren und erklärt, wo man ihn in der App einfügt.
