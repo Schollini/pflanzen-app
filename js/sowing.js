@@ -77,6 +77,40 @@ export function waitLabel(h) {
   return `${String(h).replace('.', ',')} Std.`;
 }
 
+// Spanne der Wartezeit, z. B. „24 bis 48 Stunden“: { min, max }. Ohne Spanne sind beide gleich.
+export function stepWaitRange(step, phaseKey) {
+  const min = stepWaitHours(step, phaseKey);
+  if (!min) return null;
+  let max = typeof step.waitHoursMax === 'number' && step.waitHoursMax > min ? step.waitHoursMax : min;
+  // Auch im Text nachsehen, die KI nennt die Spanne oft nur dort
+  const t = `${step.title} ${step.text}`.toLowerCase();
+  const range = (re, f) => {
+    const m = re.exec(t);
+    if (!m) return null;
+    const a = parseFloat(m[1].replace(',', '.')) * f;
+    const b = parseFloat(m[2].replace(',', '.')) * f;
+    return Number.isFinite(a) && Number.isFinite(b) && b > a && b <= WAIT_MAX_H ? [a, b] : null;
+  };
+  const r = range(/(\d+(?:[.,]\d+)?)\s*(?:bis|-|–)\s*(\d+(?:[.,]\d+)?)\s*(?:stunden|stunde|std\.?|h)(?![a-zäöü])/, 1)
+    ?? range(/(\d+)\s*(?:bis|-|–)\s*(\d+)\s*(?:tagen|tage|tag)(?![a-zäöü])/, 24);
+  if (r && r[1] > max) max = r[1];
+  const lo = r && r[0] < min ? r[0] : min;
+  return { min: lo, max };
+}
+
+export function rangeLabel(r) {
+  if (r.max === r.min) return waitLabel(r.min);
+  if (r.max > 48 && r.max % 24 === 0 && r.min % 24 === 0) return `${r.min / 24} bis ${r.max / 24} Tage`;
+  return `${String(r.min).replace('.', ',')} bis ${String(r.max).replace('.', ',')} Std.`;
+}
+
+// Auswahl im Timer-Blatt: kürzeste, mittlere und längste Zeit der Spanne
+function durationChoices(r) {
+  if (r.max === r.min) return [r.min];
+  const mid = Math.round((r.min + r.max) / 2);
+  return [...new Set([r.min, mid, r.max])];
+}
+
 const timerEnd = (tm) => tm.start + tm.hours * HOUR;
 
 export function remainText(ms) {
@@ -327,12 +361,15 @@ export async function viewSowNew(urls, params) {
 // ---------- Plan-Seite
 
 function timerHtml(sw, pi, si, step, done, open, now) {
-  const h = stepWaitHours(step, sw.plan.phases[pi].key);
-  if (!h) return '';
+  const r = stepWaitRange(step, sw.plan.phases[pi].key);
+  if (!r) return '';
   const tm = sw.timers?.[`${pi}:${si}`];
   if (tm) {
     const end = timerEnd(tm);
-    if (end <= now) return `<p class="step-timer is-over">${icon.check}<span>${esc(waitLabel(tm.hours))} vorbei, fertig seit ${esc(endText(end))} Uhr</span></p>`;
+    if (end <= now) {
+      return `<div class="step-timer is-over"><p>${icon.check}<span>${esc(waitLabel(tm.hours))} vorbei, fertig seit ${esc(endText(end))} Uhr</span></p>
+        <button type="button" class="link-btn small" data-timer-edit="${pi}:${si}">Doch länger? Timer verlängern</button></div>`;
+    }
     const pct = Math.min(100, Math.max(0, ((now - tm.start) / (tm.hours * HOUR)) * 100));
     return `<div class="step-timer is-running">
       <p class="st-big">${icon.clock}<span data-until="${end}">${esc(remainText(end - now))}</span></p>
@@ -340,12 +377,13 @@ function timerHtml(sw, pi, si, step, done, open, now) {
       <p class="st-end">Fertig ${esc(endText(end))} Uhr. Die App erinnert dich dann auf der Startseite.</p>
       <div class="st-btns">
         <button type="button" class="btn ghost small-btn" data-timer-cal="${pi}:${si}">${icon.calendar}<span>Erinnerung aufs Handy</span></button>
+        <button type="button" class="link-btn small" data-timer-edit="${pi}:${si}">Dauer ändern</button>
         <button type="button" class="link-btn small" data-timer-stop="${pi}:${si}">Timer abbrechen</button>
       </div>
     </div>`;
   }
   if (done || !open) return '';
-  return `<button type="button" class="btn primary small-btn step-timer-start" data-timer-start="${pi}:${si}">${icon.clock}<span>Erledigt, ${esc(waitLabel(h))} Timer starten</span></button>`;
+  return `<button type="button" class="btn primary small-btn step-timer-start" data-timer-start="${pi}:${si}">${icon.clock}<span>Erledigt, Timer starten (${esc(rangeLabel(r))})</span></button>`;
 }
 
 function stepsHtml(sw, pi, done, open, now = Date.now()) {
@@ -514,6 +552,10 @@ export async function viewSow(urls, id) {
       root.querySelectorAll('[data-timer-start]').forEach((b) => b.addEventListener('click', () => {
         const [pi, si] = b.dataset.timerStart.split(':').map(Number);
         openTimerSheet(sw, pi, si);
+      }));
+      root.querySelectorAll('[data-timer-edit]').forEach((b) => b.addEventListener('click', () => {
+        const [pi, si] = b.dataset.timerEdit.split(':').map(Number);
+        openTimerSheet(sw, pi, si, sw.timers?.[b.dataset.timerEdit]);
       }));
       root.querySelectorAll('[data-timer-stop]').forEach((b) => b.addEventListener('click', async () => {
         if (!(await confirmBox('Timer abbrechen? Der Schritt bleibt offen.', 'Timer stoppen'))) return;
@@ -685,29 +727,69 @@ function startTicker() {
   }, 20000);
 }
 
-function openTimerSheet(sw, pi, si) {
+// Timer starten oder, bei laufendem bzw. abgelaufenem Timer, die Dauer ändern
+function openTimerSheet(sw, pi, si, current = null) {
   const step = sw.plan.phases[pi].steps[si];
-  const h = stepWaitHours(step, sw.plan.phases[pi].key);
+  const r = stepWaitRange(step, sw.plan.phases[pi].key) || { min: current?.hours || 24, max: current?.hours || 24 };
+  const choices = durationChoices(r);
   const pad = (n) => String(n).padStart(2, '0');
   const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const now = new Date();
-  sheet.innerHTML = sheetShell('Timer starten', step.title, `
-    <p class="muted">Die App zählt ${esc(waitLabel(h))} ab und erinnert dich auf der Startseite, sobald es weitergeht.</p>
-    <label class="field"><span>Gestartet um</span><input type="datetime-local" name="start" value="${local(now)}" max="${local(now)}"></label>
-    <p class="muted small">Schon früher gemacht? Dann stell die Uhrzeit einfach zurück.</p>`, 'Timer starten');
+  let hours = current?.hours || choices[0];
+  const custom = !choices.includes(hours);
+  sheet.innerHTML = sheetShell(current ? 'Dauer ändern' : 'Timer starten', step.title, `
+    <fieldset class="seg-group"><legend>Wie lange?</legend>
+      ${r.max > r.min ? `<p class="muted small">Laut Anleitung ${esc(rangeLabel(r))}</p>` : ''}
+      <div class="seg timer-choices">${choices.map((h) => `<button type="button" class="seg-btn" data-hours="${h}" aria-pressed="${!custom && h === hours}">${esc(waitLabel(h))}</button>`).join('')}</div>
+      <label class="field timer-custom"><span>Andere Dauer in Stunden</span><input type="text" inputmode="numeric" name="hours" value="${custom ? hours : ''}" placeholder="z. B. 36" autocomplete="off"></label>
+    </fieldset>
+    ${current ? `<p class="muted">Gestartet ${esc(endText(current.start))} Uhr. Die neue Dauer zählt ab dann.</p>`
+    : `<label class="field"><span>Gestartet um</span><input type="datetime-local" name="start" value="${local(now)}" max="${local(now)}"></label>
+    <p class="muted small">Schon früher gemacht? Dann stell die Uhrzeit einfach zurück.</p>`}
+    <p class="muted timer-end" role="status"></p>`, current ? 'Speichern' : 'Timer starten');
   const form = sheet.querySelector('form');
+  const startMs = () => (current ? current.start : (form.start.value ? new Date(form.start.value).getTime() : Date.now()));
+  const showEnd = () => {
+    const st = startMs();
+    form.querySelector('.timer-end').textContent = Number.isFinite(st) && hours ? `Fertig ${endText(st + hours * HOUR)} Uhr.` : '';
+  };
+  form.querySelectorAll('[data-hours]').forEach((b) => b.addEventListener('click', () => {
+    hours = Number(b.dataset.hours);
+    form.hours.value = '';
+    form.querySelectorAll('[data-hours]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    showEnd();
+  }));
+  form.hours.addEventListener('input', () => {
+    const v = parseFloat(form.hours.value.replace(',', '.'));
+    if (Number.isFinite(v) && v > 0) {
+      hours = Math.round(v * 2) / 2;
+      form.querySelectorAll('[data-hours]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+    }
+    showEnd();
+  });
+  form.start?.addEventListener('input', showEnd);
+  showEnd();
   form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const start = form.start.value ? new Date(form.start.value).getTime() : Date.now();
-    if (!Number.isFinite(start) || start > Date.now() + 60000) { form.querySelector('.form-error').textContent = 'Die Startzeit darf nicht in der Zukunft liegen.'; return; }
+    const err = form.querySelector('.form-error');
+    const typed = form.hours.value.trim();
+    if (typed) {
+      const v = parseFloat(typed.replace(',', '.'));
+      if (!Number.isFinite(v) || v <= 0 || v > WAIT_MAX_H) { err.textContent = 'Gib die Dauer in Stunden an, höchstens 168 (eine Woche).'; return; }
+      hours = Math.round(v * 2) / 2;
+    }
+    const start = startMs();
+    if (!Number.isFinite(start) || start > Date.now() + 60000) { err.textContent = 'Die Startzeit darf nicht in der Zukunft liegen.'; return; }
+    const end = start + hours * HOUR;
     await updateSowing(sw.id, (x) => {
-      x.timers = { ...(x.timers || {}), [`${pi}:${si}`]: { start, hours: h, seen: false } };
-      x.checks = { ...(x.checks || {}), [pi]: (x.checks?.[pi] || []).filter((i) => i !== si) };
+      x.timers = { ...(x.timers || {}), [`${pi}:${si}`]: { start, hours, seen: false } };
+      // Läuft die Zeit noch, ist der Schritt wieder offen
+      if (end > Date.now()) x.checks = { ...(x.checks || {}), [pi]: (x.checks?.[pi] || []).filter((i) => i !== si) };
       return x;
     });
     sheet.close();
-    toast(start + h * HOUR <= Date.now() ? 'Die Zeit ist schon um' : `Timer läuft: ${waitLabel(h)}`);
+    toast(end <= Date.now() ? 'Die Zeit ist schon um' : `Timer läuft: ${waitLabel(hours)}, fertig ${endText(end)} Uhr`);
     render();
   });
   sheet.showModal();

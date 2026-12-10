@@ -2255,7 +2255,9 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .st-end { margin: 0; font-size: 14px; line-height: 1.4; }
 .st-btns { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 2px; }
 .st-btns .link-btn { color: var(--water-ink); }
-.step-timer.is-over { margin-top: 0; display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--moss); font-weight: 600; }
+.step-timer.is-over { margin-top: 0; display: grid; gap: 2px; justify-items: start; font-size: 14px; color: var(--moss); font-weight: 600; }
+.step-timer.is-over p { margin: 0; display: flex; gap: 6px; align-items: center; }
+.step-timer.is-over .link-btn { padding: 2px 0; font-weight: 600; }
 .step-timer.is-over svg { width: 16px; height: 16px; flex: none; }
 .guide-steps li.has-timer .gs-num { border-color: var(--water); }
 .sow-row.is-ready { border-color: var(--moss); background: color-mix(in srgb, var(--moss-soft) 55%, var(--surface)); }
@@ -2384,3 +2386,9 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .arch-card .muted { margin: 0 0 4px; }
 .arch-list .row { opacity: .85; }
 .spp-arch { font-weight: 500; color: var(--ink-2); font-size: 12px; }
+
+/* ---------- Timer-Dauer wählen (2.7.1) */
+.timer-choices { margin-top: 6px; }
+.timer-custom { margin: 10px 0 0; }
+.timer-end { margin: 0; font-weight: 600; color: var(--ink); }
+.timer-end:empty { display: none; }

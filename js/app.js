@@ -30,7 +30,7 @@ import * as Climate from './climate.js';
 import * as Settle from './settle.js';
 import * as Household from './household.js';
 
-export const APP_VERSION = '2.7.0';
+export const APP_VERSION = '2.7.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

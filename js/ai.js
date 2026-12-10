@@ -758,7 +758,8 @@ const stepList = (min, max) => ({
     properties: {
       title: str('Kurzer Titel, höchstens 5 Wörter'),
       text: str('Was genau zu tun ist, ein bis drei kurze Sätze mit Maßen und Zeiten'),
-      waitHours: int('Wartezeit in Stunden, die nach diesem Schritt abgewartet wird, bevor der nächste Schritt kommt, z. B. 48 beim Vorquellen. 0, wenn es keine feste Wartezeit gibt'),
+      waitHours: int('Wartezeit in Stunden, die nach diesem Schritt abgewartet wird, bevor der nächste Schritt kommt, z. B. 48 beim Vorquellen. Bei einer Spanne die kürzeste Zeit. 0, wenn es keine feste Wartezeit gibt'),
+      waitHoursMax: int('Bei einer Spanne wie „24 bis 48 Stunden“ die längste Zeit in Stunden, hier 48. Sonst 0'),
     },
     required: ['title', 'text', 'waitHours'],
   },
@@ -833,9 +834,9 @@ const clampInt = (v, lo, hi, fallback) => {
 export function normSowPlan(j) {
   const seed = j?.seed || {};
   const steps = (v) => (Array.isArray(v) ? v : [])
-    .map((x) => ({ title: s(x?.title), text: s(x?.text), waitHours: clampInt(x?.waitHours, 0, 168, 0) }))
+    .map((x) => ({ title: s(x?.title), text: s(x?.text), waitHours: clampInt(x?.waitHours, 0, 168, 0), waitHoursMax: clampInt(x?.waitHoursMax, 0, 168, 0) }))
     .filter((x) => x.text)
-    .map((x) => ({ title: x.title || shortTitle(x.text), text: x.text, waitHours: x.waitHours }))
+    .map((x) => ({ title: x.title || shortTitle(x.text), text: x.text, waitHours: x.waitHours, ...(x.waitHoursMax > x.waitHours && x.waitHours > 0 ? { waitHoursMax: x.waitHoursMax } : {}) }))
     .slice(0, 6);
   const seen = new Set();
   const phases = (Array.isArray(j?.phases) ? j.phases : [])
@@ -895,7 +896,7 @@ export async function sowingPlan({ photos = [], typed = '', forced = null, count
     '- Plane in Phasen: vorbereiten, aussaeen, keimen, keimling, pikieren (nur wenn mehrere Samen zusammen in einer Schale stehen), eintopfen.',
     '- Jeder Schritt ist eine konkrete Handlung, die man sofort ausführen kann. Nenne Saattiefe in Zentimetern, Abstände, Temperaturen und Tage.',
     '- Erkläre in terms jeden Fachbegriff, den du benutzt, etwa Pikieren, Lichtkeimer, Keimblätter, Vorquellen oder Anzuchterde.',
-    '- Muss nach einem Schritt eine feste Zeit abgewartet werden (zum Beispiel Samen 48 Stunden vorquellen oder über Nacht einweichen), trag diese Zeit in waitHours ein. Sonst 0. Die App startet dafür einen Timer.',
+    '- Muss nach einem Schritt eine feste Zeit abgewartet werden (zum Beispiel Samen 48 Stunden vorquellen oder über Nacht einweichen), trag diese Zeit in waitHours ein. Sonst 0. Bei einer Spanne wie „24 bis 48 Stunden“ kommt die kürzeste Zeit in waitHours und die längste in waitHoursMax. Die App startet dafür einen Timer, dessen Dauer der Leser in der Spanne wählt.',
     '- seasonAdvice bezieht sich auf den heutigen Monat. Ist es zu früh oder zu spät, sag ehrlich, ab wann es besser klappt, und was passiert, wenn man trotzdem jetzt sät.',
     '- Ist es eine Pflanze für draußen, endet der Plan mit dem Eintopfen; das Auspflanzen erwähnst du nur im letzten Schritt.',
     '- Kurze Sätze, Du-Form, freundlich und ruhig. Erfinde nichts; wenn du unsicher bist, wähle die vorsichtigere Variante.',
