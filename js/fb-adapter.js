@@ -264,6 +264,21 @@ export async function createFirebaseAdapter(config) {
     return uploading;
   }
 
+  // Einladung lesen und mit dem Code entschlüsseln
+  async function readInvite(code) {
+    let snap;
+    try {
+      snap = await F.getDoc(F.doc(fs, 'invites', await C.inviteId(code)));
+    } catch (ex) {
+      if (ex?.code === 'permission-denied') throw new Error('Die Einladung ist abgelaufen. Bitte um eine neue.');
+      throw new Error('Keine Verbindung. Versuch es gleich noch einmal.');
+    }
+    if (!snap.exists()) throw new Error('Diesen Code gibt es nicht. Prüf die Schreibweise.');
+    const d = snap.data();
+    if (d.expires?.toMillis && d.expires.toMillis() < Date.now()) throw new Error('Die Einladung ist abgelaufen. Bitte um eine neue.');
+    return C.openJson(await C.codeKey(code), bytesOf(d.data));
+  }
+
   // ---------- Der Adapter
 
   return {
@@ -344,21 +359,17 @@ export async function createFirebaseAdapter(config) {
       await F.setDoc(F.doc(fs, 'invites', await C.inviteId(code)), {
         owner: uid, data: Bytes(await C.sealJson(await C.codeKey(code), payload)), expires: F.Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86400000),
       });
-      return { code, days: INVITE_DAYS };
+      return { code, days: INVITE_DAYS, name: payload.name };
+    },
+
+    // Vor dem Annehmen: von wem ist die Einladung?
+    async peekInvite(code) {
+      const p = await readInvite(code);
+      return { name: p.name || '', own: p.uid === uid || p.id === ident.id, already: friends.get(p.id)?.status === 'ok', friendId: p.id };
     },
 
     async acceptInvite(code) {
-      let snap;
-      try {
-        snap = await F.getDoc(F.doc(fs, 'invites', await C.inviteId(code)));
-      } catch (ex) {
-        if (ex?.code === 'permission-denied') throw new Error('Die Einladung ist abgelaufen. Bitte um eine neue.');
-        throw new Error('Keine Verbindung. Versuch es gleich noch einmal.');
-      }
-      if (!snap.exists()) throw new Error('Diesen Code gibt es nicht. Prüf die Schreibweise.');
-      const d = snap.data();
-      if (d.expires?.toMillis && d.expires.toMillis() < Date.now()) throw new Error('Die Einladung ist abgelaufen. Bitte um eine neue.');
-      const p = await C.openJson(await C.codeKey(code), bytesOf(d.data));
+      const p = await readInvite(code);
       if (p.uid === uid || p.id === ident.id) throw new Error('Das ist deine eigene Einladung. Schick sie an einen Freund.');
       const known = friends.get(p.id);
       if (known && known.status === 'ok') return { friendId: p.id, name: known.name || p.name, already: true };

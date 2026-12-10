@@ -61,6 +61,7 @@ Wichtig: Die Daten gehören zu der App auf dem Home-Bildschirm. Was du im normal
 - Offline-Nutzung über einen Service Worker
 - Schrift: Bricolage Grotesque (SIL Open Font License, siehe `fonts/OFL.txt`)
 - QR-Codes: qrcode-generator von Kazuhiko Arase (MIT-Lizenz, `js/vendor/qrcode.mjs`)
+- QR-Codes lesen: jsQR 1.4.0 von Cosmo Wolfe (Apache License 2.0, `js/vendor/jsqr.mjs`, wird erst beim Scannen geladen)
 
 ## Neue Version veröffentlichen
 
@@ -242,7 +243,9 @@ Neuer Reiter „Freunde“. Er ist so gebaut, dass später ein Server dazukommen
 - **Server:** Firebase-Projekt „pflanzpate“ (Firestore in europe-west1, Belgien, anonyme Anmeldung) im kostenlosen Spark-Tarif. Die Zugangsdaten stehen in `js/firebase-config.js`. Sie sind bei Firebase öffentlich gedacht. Solange dort `null` steht, gibt es keinen Server.
 - **Verschlüsselt:** Geteilter Stand, Fotos (auf höchstens 900 Pixel verkleinert) und Reaktionen werden auf dem iPhone mit AES-GCM verschlüsselt (`js/crypto.js`). Den Schlüssel bekommen Freunde über die Einladung. Firebase sieht nur Zeichensalat, zufällige Kennungen und wer mit wem verbunden ist.
 - **Einladen:** Code mit 8 Zeichen, als Link (WhatsApp), QR-Code oder zum Ansagen, 7 Tage gültig, für mehrere Freunde. Die Einladung liegt mit dem Code verschlüsselt auf dem Server. Wer annimmt, schickt seinen eigenen Schlüssel verschlüsselt zurück (ECDH). Ist die App des Einladenden offen, sind beide sofort verbunden, sonst beim nächsten Öffnen.
-- **iPhone:** Links aus WhatsApp öffnen Safari, nicht die App vom Home-Bildschirm. Die Einladungsseite zeigt deshalb den Code zum Kopieren und erklärt, wo man ihn in der App einfügt.
+- **iPhone:** Links aus WhatsApp öffnen Safari, nicht die App vom Home-Bildschirm. Die Einladungsseite zeigt, wer einlädt, und hat den Knopf „In Pflanzpate annehmen“: Er kopiert die Einladung und öffnet ab iOS 26 die installierte App (`webapp://`). In der App tippt man unter „Freunde“ auf „Einladung annehmen“, iOS fragt „Einsetzen?“, und die App zeigt sofort, von wem die Einladung ist. Wer Pflanzpate noch nicht hat, kann gleich im Browser annehmen. Auf Android öffnet der Link die App direkt.
+- **QR-Code scannen (2.9.2):** „Einladung annehmen“ → „QR-Code scannen“ nutzt die Kamera (Rückkamera, liest jsQR). Ohne Kamera-Erlaubnis geht ein Foto vom QR-Code.
+- **Erst prüfen, dann annehmen (2.9.2):** Vor dem Verbinden entschlüsselt die App die Einladung und zeigt den Namen. Der Name im Link (`&n=`) dient nur der Anzeige auf der Einladungsseite.
 - **Neues iPhone:** Mit eingespielter Datensicherung meldet sich die App mit ihrem Schlüssel bei allen Freunden zurück und bekommt neue Zugriffsrechte. Die Sicherungsdatei enthält dafür die eigenen Schlüssel, also gut aufbewahren.
 - **Entfernen und Löschen:** Entfernen beendet die Freundschaft auf beiden Seiten. „Geteilte Daten löschen“ löscht alles vom Server und beendet alle Freundschaften.
 - **Regeln:** `firestore.rules` in der Firebase-Konsole unter Firestore → Regeln einfügen. Jeder ändert nur seine eigenen Daten, lesen dürfen nur Freunde. Für Tests gibt es einen Nachbau von Firestore samt Regeln (`tools/fbmock.py`, nicht im Repository).

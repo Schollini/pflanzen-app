@@ -33,7 +33,7 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 
-export const APP_VERSION = '2.9.1';
+export const APP_VERSION = '2.9.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

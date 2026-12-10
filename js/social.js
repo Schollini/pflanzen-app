@@ -278,14 +278,22 @@ export async function unseenCount() {
 
 // ---------- Einladen, entfernen, löschen
 
-export function inviteLink(code) {
-  return `${location.origin}${location.pathname}#/friends/join?c=${encodeURIComponent(code)}`;
+// Der Name steht nur zur Anzeige im Link. Vor dem Annehmen zeigt die App den Namen aus der verschlüsselten Einladung.
+export function inviteLink(code, name = '') {
+  const n = String(name || '').trim().slice(0, 40);
+  return `${location.origin}${location.pathname}#/friends/join?c=${encodeURIComponent(code)}${n ? `&n=${encodeURIComponent(n)}` : ''}`;
 }
 
 export async function createInvite() {
   if (!await enableServer()) throw new Error(lastError || 'Für Einladungen braucht die App einen Server. Der ist noch nicht eingerichtet.');
   const res = await adapter.createInvite();
-  return { ...res, url: inviteLink(res.code), live: true };
+  return { ...res, url: inviteLink(res.code, res.name), live: true };
+}
+
+export async function peekInvite(code) {
+  if (!await enableServer()) throw new Error(lastError || 'Für Einladungen braucht die App einen Server. Der ist noch nicht eingerichtet.');
+  if (!adapter.peekInvite) return { name: '', own: false, already: false };
+  return adapter.peekInvite(code);
 }
 
 export async function acceptInvite(code) {

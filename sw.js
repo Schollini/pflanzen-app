@@ -2,7 +2,7 @@
 // Normal gilt: erst das Netz, damit neue Versionen sofort ankommen. Antwortet das Netz beim Start
 // nicht schnell genug (Funkloch, schwaches Netz im Laden), startet die App aus dem Zwischenspeicher,
 // und zwar komplett aus einem Stand, damit keine alten und neuen Dateien gemischt werden.
-const CACHE = 'pflanzen-2.9.1';
+const CACHE = 'pflanzen-2.9.2';
 const ASSETS = [
   './',
   './index.html',

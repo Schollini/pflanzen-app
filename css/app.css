@@ -2651,3 +2651,18 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .join-steps { text-align: left; justify-self: stretch; margin: 0; }
 .join .btn { justify-self: stretch; }
 .join .muted { margin: 4px 0 0; }
+
+/* ---------- Einladung annehmen und QR-Code scannen (2.9.2) */
+.acc-or { margin: -2px 0 -4px; text-align: center; }
+.acc-who { margin: 4px 0 0; font-size: 18px; line-height: 1.4; }
+.acc-form .form-error:empty { display: none; }
+.qrscan-box { position: relative; aspect-ratio: 1; width: 100%; max-width: 340px; justify-self: center; border-radius: 22px; overflow: hidden; background: #111; }
+.qrscan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qrscan-aim { position: absolute; inset: 16%; border: 3px solid rgba(255, 255, 255, .9); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .28); }
+.qrscan-status { margin: 0; text-align: center; min-height: 2.6em; }
+.qrscan-photo { cursor: pointer; }
+.join-hint { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--moss-soft); color: var(--moss); font-weight: 600; font-size: 15px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.join-hint svg { width: 18px; height: 18px; flex: none; }
+.join-new { margin-top: 10px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.join-new p { margin: 0; }
+.join-hint[hidden] { display: none; }

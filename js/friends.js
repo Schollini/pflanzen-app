@@ -702,11 +702,11 @@ export async function openInvite() {
   }
   const { share } = await Share.getSocial();
   const pretty = prettyCode(inv.code);
-  const text = `Lass uns unsere Pflanzen in Pflanzpate teilen! Öffne Pflanzpate, tippe unter „Freunde“ auf „Einladung annehmen“ und gib den Code ${pretty} ein. Oder öffne diesen Link:`;
+  const text = `Lass uns unsere Pflanzen in Pflanzpate teilen! Tipp auf den Link und dann auf „In Pflanzpate annehmen“. Falls nötig, der Code: ${pretty}`;
   sheet.innerHTML = `<div class="sheet-form inv-form">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>Freunde einladen</h2>
-    <p class="muted">Schick den Link per WhatsApp, lass den QR-Code scannen oder sag den Code. Er gilt ${esc(inv.days || 7)} Tage und für mehrere Freunde.</p>
+    <p class="muted">Schick den Link per WhatsApp. Sitzt ihr zusammen, scannt dein Freund den QR-Code in Pflanzpate unter „Einladung annehmen“. Die Einladung gilt ${esc(inv.days || 7)} Tage und für mehrere Freunde.</p>
     ${share.enabled ? '' : `<p class="sh-note">${icon.lock}<span>Du teilst gerade nichts. Deine Freunde sehen erst etwas, wenn du es unter <a class="text-link" href="#/friends/share">Teilen</a> einschaltest.</span></p>`}
     <div class="qr-box">${await qrSvg(inv.url)}</div>
     <p class="inv-code">Code <b>${esc(pretty)}</b></p>
@@ -729,53 +729,198 @@ export async function openInvite() {
   });
 }
 
-// Einladung annehmen: Code eintippen oder Link einfügen
-export function openAccept(prefill = '') {
-  sheet.innerHTML = `<form class="sheet-form" novalidate>
+// ---------- Einladung annehmen
+
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+// webapp:// gibt es erst mit Safari 26; ältere zeigen sonst eine Fehlermeldung
+const canOpenWebApp = () => isIOS() && Number((navigator.userAgent.match(/Version\/(\d+)/) || [])[1] || 0) >= 26;
+
+// Schritt 2: zeigen, von wem die Einladung ist, dann annehmen
+async function confirmInvite(code) {
+  sheet.innerHTML = `<div class="sheet-form acc-form">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>Einladung annehmen</h2>
-    <p class="muted">Gib den Code aus der Einladung ein oder füg den ganzen Link ein.</p>
-    <label class="field"><span>Code oder Link</span><input name="code" value="${esc(prefill)}" placeholder="z. B. ABCD EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-    ${navigator.clipboard?.readText ? `<button type="button" class="btn ghost block" id="acc-paste">${icon.link}<span>Aus der Zwischenablage einfügen</span></button>` : ''}
+    <div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>Einladung wird geprüft …</p></div>
+  </div>`;
+  if (!sheet.open) sheet.showModal();
+  let info;
+  try {
+    info = await Social.peekInvite(code);
+  } catch (ex) {
+    sheet.querySelector('.advice-loading').outerHTML = `<p class="form-error" role="alert">${esc(ex.message)}</p>
+      <div class="sheet-actions"><button type="button" class="btn ghost" data-cancel>Schließen</button><button type="button" class="btn primary" data-again>Anderen Code</button></div>`;
+    sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+    sheet.querySelector('[data-again]').addEventListener('click', () => openAccept('', { skipClipboard: true }));
+    return;
+  }
+  const who = info.name || 'Jemand';
+  const body = info.own
+    ? '<p class="form-error" role="alert">Das ist deine eigene Einladung. Schick sie an einen Freund.</p>'
+    : info.already
+      ? `<p class="acc-who">Mit ${esc(who)} bist du schon verbunden.</p>`
+      : `<p class="acc-who"><b>${esc(who)}</b> möchte mit dir Pflanzen teilen.</p>
+         <p class="muted small">Ihr seht dann gegenseitig, was jeder unter „Teilen“ freigibt. Du kannst die Verbindung jederzeit wieder trennen.</p>`;
+  sheet.querySelector('.advice-loading').outerHTML = `${body}
+    <p class="form-error" role="alert" id="acc-err"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-cancel>${info.own || info.already ? 'Schließen' : 'Abbrechen'}</button>
+      ${info.own ? '' : info.already ? `<a class="btn primary" href="#/friends/u/${esc(info.friendId)}" data-close>Ansehen</a>` : '<button type="button" class="btn primary" id="acc-yes">Annehmen</button>'}
+    </div>`;
+  sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  sheet.querySelector('[data-close]')?.addEventListener('click', () => sheet.close());
+  sheet.querySelector('#acc-yes')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const r = await Social.acceptInvite(code);
+      sheet.close();
+      toast(`Einladung von ${r.name || who} angenommen`);
+      frTab = 'list';
+      go(`/friends/u/${r.friendId}`);
+    } catch (ex) {
+      sheet.querySelector('#acc-err').textContent = ex.message;
+      e.currentTarget.disabled = false;
+    }
+  });
+}
+
+// Schritt 1: Code aus der Zwischenablage, eingetippt oder per QR-Code
+export function openAccept(prefill = '', { skipClipboard = false } = {}) {
+  const pre = cleanCode(prefill);
+  if (pre) { confirmInvite(pre); return; }
+  // Gleich beim Antippen die Zwischenablage anbieten (iOS fragt „Einsetzen?“); muss im selben Tipp passieren
+  const clip = !skipClipboard && navigator.clipboard?.readText ? navigator.clipboard.readText().catch(() => '') : Promise.resolve('');
+  sheet.innerHTML = `<form class="sheet-form acc-form" novalidate>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>Einladung annehmen</h2>
+    <button type="button" class="btn primary block" id="acc-scan">${icon.camera}<span>QR-Code scannen</span></button>
+    <p class="acc-or muted small">oder den Code aus der Einladung eingeben</p>
+    <label class="field"><span>Code oder Link</span><input name="code" placeholder="z. B. ABCD EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    ${navigator.clipboard?.readText ? `<button type="button" class="btn ghost block" id="acc-paste">${icon.link}<span>Einladung einfügen</span></button>` : ''}
     <p class="form-error" role="alert"></p>
     <div class="sheet-actions">
       <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
-      <button type="submit" class="btn primary">Verbinden</button>
+      <button type="submit" class="btn primary">Weiter</button>
     </div>
   </form>`;
   const form = sheet.querySelector('form');
   const err = form.querySelector('.form-error');
   form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.querySelector('#acc-scan').addEventListener('click', () => openScanner());
   form.querySelector('#acc-paste')?.addEventListener('click', async () => {
-    try { form.code.value = await navigator.clipboard.readText(); } catch { err.textContent = 'Einfügen hat nicht geklappt. Halt den Finger ins Feld und wähle „Einsetzen“.'; }
+    try {
+      const text = await navigator.clipboard.readText();
+      const code = cleanCode(text);
+      if (code) confirmInvite(code); else { form.code.value = text.slice(0, 200); err.textContent = 'In der Zwischenablage ist keine Einladung.'; }
+    } catch { err.textContent = 'Einfügen hat nicht geklappt. Halt den Finger ins Feld und wähle „Einsetzen“.'; }
   });
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const code = cleanCode(form.code.value);
     if (!code) { err.textContent = 'Das sieht nicht nach einem Einladungscode aus. Er hat 8 Zeichen, zum Beispiel ABCD EFGH.'; return; }
-    const btn = form.querySelector('[type="submit"]');
-    btn.disabled = true;
-    err.textContent = '';
-    try {
-      const r = await Social.acceptInvite(code);
-      sheet.close();
-      toast(r.already ? `Mit ${r.name || 'diesem Freund'} bist du schon verbunden` : `Einladung${r.name ? ` von ${r.name}` : ''} angenommen`);
-      frTab = 'list';
-      go(`/friends/u/${r.friendId}`);
-    } catch (ex) {
-      err.textContent = ex.message;
-      btn.disabled = false;
-    }
+    confirmInvite(code);
   });
-  sheet.showModal();
+  if (!sheet.open) sheet.showModal();
+  // Liegt schon eine Einladung in der Zwischenablage, gleich weiter
+  clip.then((text) => {
+    const code = cleanCode(text);
+    if (code && sheet.open && sheet.contains(form) && !form.code.value) confirmInvite(code);
+  });
 }
 
-// Einladungslink geöffnet. Auf dem iPhone landet ein Link aus WhatsApp in Safari, nicht in der App vom Home-Bildschirm.
-// Darum: Code zeigen und erklären, wie man ihn in der App eingibt. Wer Pflanzpate direkt hier nutzt, nimmt gleich an.
-const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+// ---------- QR-Code scannen (Kamera, sonst ein Foto vom Code)
+
+let stopScan = null;
+async function decodeFrom(source, w, h) {
+  const { default: jsQR } = await import('./vendor/jsqr.mjs');
+  const scale = Math.min(1, 720 / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * scale));
+  const ch = Math.max(1, Math.round(h * scale));
+  const c = document.createElement('canvas');
+  c.width = cw; c.height = ch;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, cw, ch);
+  const img = ctx.getImageData(0, 0, cw, ch);
+  const res = jsQR(img.data, cw, ch, { inversionAttempts: 'attemptBoth' });
+  return res?.data || '';
+}
+
+export async function openScanner() {
+  if (stopScan) stopScan();
+  sheet.innerHTML = `<div class="sheet-form qrscan-form">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>QR-Code scannen</h2>
+    <div class="qrscan-box"><video playsinline muted autoplay aria-label="Kamerabild"></video><span class="qrscan-aim" aria-hidden="true"></span></div>
+    <p class="qrscan-status muted small" role="status">Kamera wird gestartet …</p>
+    <label class="btn ghost block qrscan-photo">${icon.image}<span>Foto vom QR-Code wählen</span><input type="file" accept="image/*" hidden></label>
+    <button type="button" class="link-btn" data-cancel>Abbrechen</button>
+  </div>`;
+  if (!sheet.open) sheet.showModal();
+  const video = sheet.querySelector('video');
+  const status = sheet.querySelector('.qrscan-status');
+  let stream = null;
+  let timer = null;
+  let done = false;
+  const stop = () => {
+    done = true;
+    clearTimeout(timer);
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    stopScan = null;
+  };
+  stopScan = stop;
+  sheet.addEventListener('close', stop, { once: true });
+  const found = (text) => {
+    const code = cleanCode(text);
+    if (!code) { status.textContent = 'Das ist kein Pflanzpate-Code. Halt die Kamera auf den QR-Code aus der Einladung.'; return false; }
+    stop();
+    confirmInvite(code);
+    return true;
+  };
+  sheet.querySelector('[data-cancel]').addEventListener('click', () => { stop(); sheet.close(); });
+  sheet.querySelector('.qrscan-photo input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    status.textContent = 'Foto wird gelesen …';
+    try {
+      const bmp = await createImageBitmap(file);
+      const text = await decodeFrom(bmp, bmp.width, bmp.height);
+      bmp.close?.();
+      if (!text) { status.textContent = 'Auf dem Foto ist kein QR-Code zu erkennen.'; return; }
+      found(text);
+    } catch { status.textContent = 'Das Foto ließ sich nicht lesen.'; }
+  });
+  if (!navigator.mediaDevices?.getUserMedia) { status.textContent = 'Die Kamera ist hier nicht verfügbar. Wähle ein Foto vom QR-Code.'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch {
+    status.textContent = 'Ohne Kamera-Zugriff geht es nicht. Erlaube ihn in den Einstellungen oder wähle ein Foto vom QR-Code.';
+    return;
+  }
+  if (done) { stream.getTracks().forEach((t) => t.stop()); return; }
+  video.srcObject = stream;
+  try { await video.play(); } catch { /* startet von selbst */ }
+  status.textContent = 'Halt die Kamera auf den QR-Code.';
+  const tick = async () => {
+    if (done) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      try {
+        const text = await decodeFrom(video, video.videoWidth, video.videoHeight);
+        if (text && found(text)) return;
+      } catch { /* nächstes Bild */ }
+    }
+    timer = setTimeout(tick, 250);
+  };
+  tick();
+}
+
+// ---------- Einladungslink geöffnet
+// Auf dem iPhone landet ein Link aus WhatsApp in Safari, nicht in der App vom Home-Bildschirm.
+// Der Knopf kopiert die Einladung und öffnet Pflanzpate (webapp://, ab iOS 26). Dort genügt „Einladung annehmen“.
 
 export async function viewJoin(urls, params) {
   const code = cleanCode(params?.get('c') || '');
+  const name = String(params?.get('n') || '').trim().slice(0, 40);
   const head = topBar({ backTo: '/friends', backLabel: 'Freunde', title: 'Einladung' });
   if (!code) {
     return { html: head + '<div class="empty"><p>Dieser Einladungslink ist unvollständig. Bitte um einen neuen.</p><a class="btn primary" href="#/friends">Zu den Freunden</a></div>', title: 'Einladung' };
@@ -784,29 +929,41 @@ export async function viewJoin(urls, params) {
     return { html: head + `<div class="empty"><span class="empty-mark">${icon.userPlus}</span><p>Du hast eine Einladung bekommen. Damit ihr euch verbinden könnt, braucht diese Version der App noch ihren Server. Lade die App neu, wenn ein Hinweis auf eine neue Version erscheint.</p><a class="btn primary" href="#/friends">Zu den Freunden</a></div>`, title: 'Einladung' };
   }
   const inApp = standalone();
+  const ios = isIOS();
+  const title = `${esc(name || 'Jemand')} möchte mit dir Pflanzen teilen`;
   const html = head + `<section class="join">
     <span class="empty-mark">${icon.userPlus}</span>
-    <h1 class="join-title">Jemand möchte seine Pflanzen mit dir teilen</h1>
-    <p class="join-code">Code <b>${esc(prettyCode(code))}</b></p>
-    ${inApp ? `<button type="button" class="btn primary block" id="join-go">Einladung annehmen</button>` : `
-      <ol class="steps join-steps">
-        <li>Tipp auf „Code kopieren“.</li>
-        <li>Öffne <b>Pflanzpate</b> von deinem Home-Bildschirm.</li>
-        <li>Unter „Freunde“ auf „Einladung annehmen“ tippen und einfügen.</li>
-      </ol>
-      <button type="button" class="btn primary block" id="join-copy">${icon.link}<span>Code kopieren</span></button>
-      <p class="muted small">Noch kein Pflanzpate? Tippe in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Oder nutze die App gleich hier im Browser:</p>
-      <button type="button" class="btn ghost block" id="join-go">Hier im Browser annehmen</button>`}
-    <p class="form-status" id="join-status" role="status"></p>
+    <h1 class="join-title">${title}</h1>
+    ${inApp ? `<button type="button" class="btn primary block" id="join-go">Einladung ansehen</button>`
+    : ios ? `
+      <button type="button" class="btn primary block" id="join-open">${icon.share}<span>In Pflanzpate annehmen</span></button>
+      <p class="join-hint" id="join-hint" hidden>${icon.check}<span>Einladung kopiert</span></p>
+      <p class="muted small">${canOpenWebApp() ? 'Pflanzpate öffnet sich. Zeigt es die Einladung nicht gleich, tippe dort unter „Freunde“ auf „Einladung annehmen“ und dann auf „Einsetzen“.' : 'Die Einladung wird kopiert. Öffne danach Pflanzpate vom Home-Bildschirm, tippe unter „Freunde“ auf „Einladung annehmen“ und dann auf „Einsetzen“.'}</p>
+      <p class="join-code">Code <b>${esc(prettyCode(code))}</b></p>
+      <div class="join-new">
+        <p class="muted small">Noch kein Pflanzpate? Tippe unten in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Oder nimm die Einladung gleich hier an.</p>
+        <button type="button" class="btn ghost block" id="join-go">Hier im Browser annehmen</button>
+      </div>`
+      : `
+      <button type="button" class="btn primary block" id="join-go">Einladung annehmen</button>
+      <p class="join-code">Code <b>${esc(prettyCode(code))}</b></p>`}
   </section>`;
   return {
     html,
     title: 'Einladung',
     bind() {
-      app.querySelector('#join-copy')?.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(code); toast('Code kopiert. Jetzt Pflanzpate öffnen.'); } catch { toast(`Code: ${prettyCode(code)}`); }
+      app.querySelector('#join-go').addEventListener('click', () => confirmInvite(code));
+      app.querySelector('#join-open')?.addEventListener('click', async () => {
+        const link = Social.inviteLink(code, name);
+        try { await navigator.clipboard.writeText(link); } catch { /* dann eben abtippen */ }
+        app.querySelector('#join-hint').hidden = false;
+        // Öffnet die installierte Web-App (iOS 26). Ob der Pfad mitkommt, entscheidet iOS.
+        if (!canOpenWebApp()) return;
+        const target = `webapp://${location.host}${location.pathname}${location.hash}`;
+        setTimeout(() => { location.href = target; }, 60);
       });
-      app.querySelector('#join-go').addEventListener('click', () => openAccept(prettyCode(code)));
+      // In der App geöffnet (Android, oder iOS hat den Pfad mitgegeben): gleich zeigen, von wem
+      if (inApp) setTimeout(() => confirmInvite(code), 150);
     },
   };
 }
