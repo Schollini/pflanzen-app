@@ -96,11 +96,19 @@ export function isWished(c, wish) {
 
 let active = new Set();
 let expanded = false;
+let sortBy = 'popular';
+const SORTS = [['popular', 'Beliebt'], ['az', 'A bis Z'], ['easy', 'Pflegeleicht zuerst']];
+const LEVEL_RANK = { leicht: 0, mittel: 1, anspruchsvoll: 2 };
+const sorted = (list) => {
+  if (sortBy === 'az') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  if (sortBy === 'easy') return [...list].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.name.localeCompare(b.name, 'de'));
+  return list;
+};
 
 export function sectionHtml({ species, wish, pets }) {
   if (!active.size && pets && !sectionHtml.inited) active.add('pet');
   sectionHtml.inited = true;
-  const list = CATALOG.filter((c) => FILTERS.every(([k, , test]) => !active.has(k) || test(c)));
+  const list = sorted(CATALOG.filter((c) => FILTERS.every(([k, , test]) => !active.has(k) || test(c))));
   const fold = !active.size && !expanded && list.length > SHOW_FIRST;
   const cards = list.map((c, i) => `<li ${fold && i >= SHOW_FIRST ? 'hidden' : ''}><button type="button" class="cat-card" data-cat="${c.id}">
       <span class="cat-img" data-pp="${esc(c.sci)}" data-pp-alt="${esc(c.alt)}">${fig(c)}
@@ -111,6 +119,7 @@ export function sectionHtml({ species, wish, pets }) {
   return `<section class="block-sec disc-cat" id="catalog">
       <h2 class="sec-title">Katalog <span class="count">${list.length}</span></h2>
       <div class="cat-filters" role="group" aria-label="Katalog filtern">${FILTERS.map(([k, l]) => `<button type="button" class="chip-btn" data-catf="${k}" aria-pressed="${active.has(k)}">${esc(l)}</button>`).join('')}</div>
+      <div class="cat-sort"><span class="muted small">Sortieren</span><div class="mini-seg" role="group" aria-label="Katalog sortieren">${SORTS.map(([k, l]) => `<button type="button" data-cats="${k}" aria-pressed="${sortBy === k}">${esc(l)}</button>`).join('')}</div></div>
       ${list.length ? `<ul class="cat-grid">${cards}</ul>` : '<p class="muted">Keine Pflanze passt zu allen Filtern. Nimm einen weg.</p>'}
       ${fold ? `<button type="button" class="btn ghost block cat-more" id="cat-more">Alle ${list.length} Pflanzen zeigen</button>` : ''}
       <p class="muted small cat-note">Fotos: Wikimedia Commons und iNaturalist, Urheber in der Ansicht einer Pflanze. Giftigkeit für Katzen und Hunde nach gängigen Listen. Im Zweifel beim Tierarzt nachfragen.</p>
@@ -121,6 +130,11 @@ export function bind(root, { onWish, rerender }) {
   root.querySelectorAll('[data-catf]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.catf;
     if (active.has(k)) active.delete(k); else active.add(k);
+    rerender();
+  }));
+  root.querySelectorAll('[data-cats]').forEach((b) => b.addEventListener('click', () => {
+    if (sortBy === b.dataset.cats) return;
+    sortBy = b.dataset.cats;
     rerender();
   }));
   root.querySelector('#cat-more')?.addEventListener('click', (e) => {
@@ -164,8 +178,12 @@ async function openDetail(c, { onWish }) {
     toast(`${c.name} steht auf deiner Wunschliste`);
   });
   if (!sheet.open) sheet.showModal();
+  // Quellenangabe zu genau dem Foto, das angezeigt wird (auch wenn eine zweite Quelle einspringen musste)
+  sheet.querySelector('.cat-hero').addEventListener('pp:loaded', (e) => showCredit(e.detail));
   PP.hydrate(sheet);
-  const res = await PP.get(c.sci, c.alt);
+}
+
+function showCredit(res) {
   if (res && sheet.open) {
     const cr = sheet.querySelector('#cat-credit');
     if (cr) cr.innerHTML = `Foto: ${esc(res.credit)}, <a class="text-link" href="${esc(res.licenseUrl || res.page)}" target="_blank" rel="noopener">${esc(res.license)}</a>, <a class="text-link" href="${esc(res.page)}" target="_blank" rel="noopener">${esc(res.source)}</a>`;

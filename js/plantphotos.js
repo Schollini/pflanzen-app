@@ -3,7 +3,7 @@
 // sonst iNaturalist. Urheber und Lizenz werden mitgespeichert und angezeigt.
 // Eigene Pflanzen behalten ihre eigenen Fotos; hiervon wird nichts geteilt oder gesichert.
 
-const STORE_KEY = 'pflanzen.plantPhotos';
+const STORE_KEY = 'pflanzen.plantPhotos2'; // 2: alte Einträge mit nicht ladbaren Vorschaubildern verwerfen
 const TTL_MISS = 7 * 86400000; // ohne Treffer nach einer Woche erneut suchen
 const INAT_OK = ['cc0', 'cc-by', 'cc-by-sa', 'cc-by-nc', 'cc-by-nc-sa'];
 const pending = new Map();
@@ -28,11 +28,12 @@ const text = (html) => {
   return (d.textContent || '').replace(/\s+/g, ' ').trim();
 };
 
-// Merkt sich, ob das Netz überhaupt erreichbar war; offline wird kein „kein Foto“ gespeichert
+// Merkt sich, ob das Netz überhaupt erreichbar war; offline oder bei „zu viele Anfragen“
+// wird kein „kein Foto“ gespeichert, sondern beim nächsten Mal neu gesucht
 async function getJson(url, net) {
   let r;
   try { r = await fetch(url, { headers: { Accept: 'application/json' } }); } catch { net.failed = true; return null; }
-  if (!r.ok) return null;
+  if (!r.ok) { if (r.status !== 404) net.failed = true; return null; }
   try { return await r.json(); } catch { return null; }
 }
 
@@ -41,7 +42,7 @@ async function fromWikipedia(lang, title, net) {
   if (!s || s.type === 'disambiguation' || !s.originalimage?.source) return null;
   const file = decodeURIComponent(s.originalimage.source.split('/').pop());
   // Urheber und Lizenz stehen bei Commons; Dateien, die nicht dort liegen, sind nicht frei
-  const j = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640&titles=${encodeURIComponent(`File:${file}`)}`, net);
+  const j = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=500&titles=${encodeURIComponent(`File:${file}`)}`, net);
   const page = Object.values(j?.query?.pages || {})[0];
   const info = page?.imageinfo?.[0];
   if (!info || 'missing' in page) return null;
@@ -81,23 +82,27 @@ async function fromINat(name, net) {
   };
 }
 
+const keyOf = (name, alt) => String(name || alt || '').trim().toLowerCase();
+
 // Foto zu einer Art suchen (wissenschaftlicher Name, sonst ein zweiter Name)
 export function get(name, alt = '') {
-  const key = String(name || alt || '').trim().toLowerCase();
+  const key = keyOf(name, alt);
   if (!key) return Promise.resolve(null);
   const c = load();
   const hit = c[key];
   if (hit && (hit.src || Date.now() - (hit.at || 0) < TTL_MISS)) return Promise.resolve(hit.src ? hit : null);
   if (pending.has(key)) return pending.get(key);
+  const skip = new Set(hit?.broken || []);
   const p = (async () => {
     const net = { failed: false };
     let res = null;
     for (const t of [name, alt].map((x) => String(x || '').trim()).filter(Boolean)) {
-      res = await fromWikipedia('de', t, net) || await fromWikipedia('en', t, net) || await fromINat(t, net);
+      if (!skip.has('Wikimedia Commons')) res = await fromWikipedia('de', t, net) || await fromWikipedia('en', t, net);
+      if (!res && !skip.has('iNaturalist')) res = await fromINat(t, net);
       if (res) break;
     }
-    if (res) c[key] = { ...res, at: Date.now() };
-    else if (!net.failed) c[key] = { at: Date.now() };
+    if (res) c[key] = { ...res, at: Date.now(), broken: [...skip] };
+    else if (!net.failed) c[key] = { at: Date.now(), broken: [...skip] };
     save();
     return res;
   })().catch(() => null).finally(() => pending.delete(key));
@@ -105,21 +110,41 @@ export function get(name, alt = '') {
   return p;
 }
 
+// Ein gefundenes Bild ließ sich nicht laden: diese Quelle für die Art meiden und die andere versuchen
+export function broken(name, alt, res) {
+  const key = keyOf(name, alt);
+  const c = load();
+  const prev = c[key]?.broken || [];
+  c[key] = { at: 0, broken: [...new Set([...prev, res?.source].filter(Boolean))] };
+  save();
+  return c[key].broken.length < 2 ? get(name, alt) : Promise.resolve(null);
+}
+
 // Platzhalter mit data-pp="Name" (und data-pp-alt) mit Fotos füllen, sobald sie sichtbar werden
 let io = null;
 function fill(el) {
   if (el.dataset.ppDone) return;
   el.dataset.ppDone = '1';
-  get(el.dataset.pp, el.dataset.ppAlt || '').then((res) => {
+  const name = el.dataset.pp;
+  const alt = el.dataset.ppAlt || '';
+  const show = (res, retry) => {
     if (!res || !el.isConnected) return;
     const img = new Image();
     img.alt = '';
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
     img.className = 'pp-img';
-    img.onload = () => { if (el.isConnected) { el.classList.add('has-photo'); el.prepend(img); } };
+    img.onload = () => {
+      if (!el.isConnected) return;
+      el.classList.add('has-photo');
+      el.prepend(img);
+      el.dispatchEvent(new CustomEvent('pp:loaded', { detail: res }));
+    };
+    // Bild lädt nicht (z. B. von Wikimedia abgelehnt): einmal die andere Quelle versuchen
+    img.onerror = () => { if (retry) broken(name, alt, res).then((next) => show(next, false)); };
     img.src = res.src;
-  });
+  };
+  get(name, alt).then((res) => show(res, true));
 }
 export function hydrate(root = document) {
   const els = root.querySelectorAll('[data-pp]:not([data-pp-done])');

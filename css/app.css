@@ -2881,3 +2881,5 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .sug-img .pp-fig { width: 30%; height: 80%; }
 .wish-img { width: 48px; height: 48px; flex: none; border-radius: 12px; }
 .wish-img .pp-fig { width: 80%; height: 80%; }
+.cat-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -2px 0 12px; }
+.cat-sort .mini-seg button { font-size: 13px; padding: 7px 10px; }
