@@ -35,8 +35,9 @@ import * as Share from './share.js';
 import * as Friends from './friends.js';
 import * as Bulk from './bulk.js';
 import * as Out from './outdoor.js';
+import * as Mode from './mode.js';
 
-export const APP_VERSION = '2.13.1';
+export const APP_VERSION = '2.14.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -724,6 +725,8 @@ async function quickWater(plantId, btn) {
 // ---------- Ansicht: Pflanze
 
 let plantTab = 'care';
+// Einsteiger: „Alles anzeigen“ gilt nur für diese eine Pflanze, bis man sie verlässt
+let showAllFor = null;
 
 async function viewPlant(urls, id) {
   await Focus.ready();
@@ -736,6 +739,8 @@ async function viewPlant(urls, id) {
   const today = D.todayISO();
   const st = plantStatus(plant, species, events, today);
   const prog = Progress.plantProgress(plant, species, events, today);
+  if (showAllFor && showAllFor !== id) showAllFor = null;
+  const simpleView = Mode.simple() && showAllFor !== id;
   const allPlants = await db.all('plants');
   const parent = plant.parentId ? allPlants.find((x) => x.id === plant.parentId) : null;
   const children = allPlants.filter((x) => x.parentId === plant.id);
@@ -780,6 +785,7 @@ async function viewPlant(urls, id) {
     sharedNow ? ['is-shared', 'Für Freunde sichtbar'] : null,
     !Cut.isActiveCutting(plant) && (species?.propagationMonths || []).includes(Number(today.slice(5, 7))) ? ['is-season', 'Ablegerzeit'] : null,
   ].filter(Boolean);
+  if (simpleView) chipsFilter(chips);
   const aftercare = plant.aftercare && plant.aftercare.until >= today ? plant.aftercare : null;
 
   // Verlauf
@@ -822,7 +828,13 @@ async function viewPlant(urls, id) {
     </li>`;
   }));
 
-  const tabs = [['care', 'Pflege'], ['health', 'Gesundheit'], ['history', 'Verlauf'], ['ask', 'Fragen']];
+  // Neu geöffnet: immer Pflege (dort steht das Gießen). Der Reiter bleibt nur beim Auffrischen
+  // und beim Zurückkommen aus einer Unterseite dieser Pflanze (z. B. Fotos).
+  const from = lastPath || '';
+  if (from !== `/plant/${id}` && !from.startsWith(`/plant/${id}/`)) plantTab = 'care';
+  // Fragen ist ein schwebender Knopf, kein Reiter mehr
+  if (!['care', 'health', 'history'].includes(plantTab)) plantTab = 'care';
+  const tabs = [['care', 'Pflege'], ['health', 'Gesundheit'], ['history', 'Verlauf']];
 
   const titles = `<div class="p-text">
         <h1 class="p-name">${esc(plant.name)}</h1>
@@ -847,12 +859,20 @@ async function viewPlant(urls, id) {
       + `<header class="p-head"><span class="p-thumb p-thumb-fig">${Progress.figureFor(prog, species, `Figur von ${plant.name}`)}</span>${titles}</header>`;
 
   const arch = plant.archived || null;
+  const points = arch || st.state === 'nodata' ? [] : Mode.keyPoints(plant, species);
+  const rows = careRows(species || {}, plant, water);
+  const qaCount = (plant.qa || []).length;
   const html = headHtml + (arch ? `<section class="arch-card">
       <p class="arch-title">${icon.archive}<span>Im Archiv seit ${esc(D.formatFull(arch.date))}</span></p>
       <p class="arch-why">${esc(ARCHIVE_REASON[arch.reason] || 'Archiviert')}${arch.note ? `: ${esc(arch.note)}` : ''}</p>
       <p class="muted small">Verlauf, Fotos und EP bleiben erhalten. Gießen, Aufgaben und Erinnerungen ruhen.</p>
       <button type="button" class="btn ghost" id="unarchive">${icon.undo}<span>Zurückholen</span></button>
     </section>` : '') + `
+    <div class="ptabs-mark" id="ptabs-mark" aria-hidden="true"></div>
+    <div class="ptabs-wrap ${full ? 'below-mini' : ''}" id="ptabs-wrap">
+      <div class="ptabs plant-tabs" role="tablist" aria-label="Bereiche">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
+    </div>
+    <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
     ${arch || st.state !== 'nodata' ? '' : `<section class="status-card is-nodata">
       <p class="status-big">Steckbrief fehlt</p>
       <p class="status-line">Ohne Gießabstände erinnert ${esc(plant.name)} noch nicht ans Gießen. Ergänze den Steckbrief, dann rechnet die App mit.</p>
@@ -868,11 +888,11 @@ async function viewPlant(urls, id) {
     ${arch || st.state === 'nodata' ? '' : `<section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st, plant))}</p>
-        <span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
+        ${simpleView ? '' : `<span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>`}
       </div>
       ${gauge(st.fill, st.state, 'wide')}
       <p class="status-line">${esc(nextLine)}</p>
-      ${st.twin?.lastWater && st.state !== 'ok' ? `<button type="button" class="text-link link-btn moist-btn" id="moist-btn">${icon.check}<span>Nachgeschaut: Erde ist noch feucht</span></button>` : ''}
+      ${!simpleView && st.twin?.lastWater && st.state !== 'ok' ? `<button type="button" class="text-link link-btn moist-btn" id="moist-btn">${icon.check}<span>Nachgeschaut: Erde ist noch feucht</span></button>` : ''}
       <div class="care-buttons">
         <button class="btn primary" type="button" id="water-open">${icon.drop}<span>${Cut.inWater(plant) ? 'Wasserwechsel' : 'Gießen eintragen'}</span></button>
         <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
@@ -886,31 +906,33 @@ async function viewPlant(urls, id) {
       ${aftercare.watchFor?.length ? `<ul class="watch">${aftercare.watchFor.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     </details>` : ''}
     ${plant.cutting ? Cut.cuttingCard(plant, parent, today, species) : ''}
-    <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
-    <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
-      ${!arch && st.twin?.lastWater ? twinCard(st.twin) : ''}
-      ${careAccordion(careRows(species || {}, plant, water))}
-      ${arch ? '' : Climate.card(plant, species, today)}
+    ${points.length ? `<section class="key-card">
+      <h2 class="key-title">${icon.leaf}<span>Das Wichtigste</span></h2>
+      <ul class="key-list">${points.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    </section>` : ''}
+      ${!simpleView && !arch && st.twin?.lastWater ? twinCard(st.twin) : ''}
+      ${simpleView ? `<h2 class="sub-title care-sub">Pflege kurz</h2>${careAccordion(rows.filter((r) => SIMPLE_ROWS.includes(r.label)))}` : careAccordion(rows)}
+      ${arch || simpleView ? '' : Climate.card(plant, species, today)}
       ${Cut.childrenList(children)}
       <div class="care-links">
-        ${species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
-        ${Cut.isActiveCutting(plant) || arch ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
+        ${!simpleView && species ? `<a class="text-link" href="#/species/${esc(species.id)}/edit?back=${encodeURIComponent('/plant/' + id)}">Pflegewerte der Art bearbeiten</a>` : ''}
+        ${simpleView || Cut.isActiveCutting(plant) || arch ? '' : `<a class="btn ghost block" href="#/plant/${esc(id)}/ableger">${icon.scissors}<span>Ableger machen</span></a>`}
         ${Settle.canStart(plant, today) ? `<button type="button" class="btn ghost block" data-settle-start>${icon.leaf}<span>Frisch gekauft? Eingewöhnung starten</span></button>` : ''}
       </div>
-      ${Progress.gameOn() ? Progress.plantLevelCard(prog, species) : ''}
+      ${!simpleView && Progress.gameOn() ? Progress.plantLevelCard(prog, species) : ''}
+      ${Mode.simple() ? `<button type="button" class="link-btn show-all" id="show-all" data-all="${simpleView ? 'more' : 'less'}">${simpleView ? 'Alles anzeigen' : 'Weniger anzeigen'}<span class="crow-chev ${simpleView ? '' : 'up'}">${icon.chevDown}</span></button>` : ''}
     </section>
     <section class="ppanel" data-panel="health" ${plantTab === 'health' ? '' : 'hidden'}>
       ${AI.hasKey() ? `<button type="button" class="btn ghost block check-btn" id="check-open">${icon.camera}<span>Neuer Check mit Foto</span></button>` : '<p class="muted small panel-note">Für Gesundheitschecks brauchst du den KI-Schlüssel unter „Einstellungen“.</p>'}
       ${lastCheck ? `<p class="muted small panel-note">Letzter Check: ${esc(D.formatFull(lastCheck.date))}</p>${healthCard(lastCheck.health)}`
         : '<p class="muted panel-note">Noch kein Gesundheitscheck.</p>'}
     </section>
-    <section class="ppanel" data-panel="ask" ${plantTab === 'ask' ? '' : 'hidden'}>
-      ${askPanelHtml(plant)}
-    </section>
     <section class="ppanel" data-panel="history" ${plantTab === 'history' ? '' : 'hidden'}>
       <a class="gallery-link" href="#/plant/${esc(id)}/photos">${icon.image}<span>${photoCount ? `${photoCount} ${photoCount === 1 ? 'Foto' : 'Fotos'} ansehen und vergleichen` : 'Fotos und Vergleich'}</span>${icon.chevron}</a>
       ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted panel-note">Noch keine Einträge.</p>'}
-    </section>`;
+    </section>
+    <div class="fab-space" aria-hidden="true"></div>
+    <button type="button" class="terms-fab ask-fab" id="ask-fab" aria-haspopup="dialog">${icon.spark}<span>Fragen</span>${qaCount ? `<span class="tf-n" aria-label="${qaCount} gespeicherte Antworten">${qaCount}</span>` : ''}</button>`;
 
   return {
     html,
@@ -944,12 +966,22 @@ async function viewPlant(urls, id) {
       Cut.bindCuttingCard(app, plant, render);
       Climate.bindCard(app, plant, [...new Set(allPlants.map((p) => p.location).filter(Boolean))]);
       Settle.bindCard(app, plant, species, events);
-      bindAskPanel(app, plant, species, events, render);
-      app.querySelectorAll('.ptab').forEach((b) => b.addEventListener('click', () => {
+      const wrap = app.querySelector('#ptabs-wrap');
+      const mark = app.querySelector('#ptabs-mark');
+      app.querySelectorAll('.plant-tabs .ptab').forEach((b) => b.addEventListener('click', () => {
+        // Kleben die Reiter oben, beginnt der neue Bereich direkt darunter
+        const stickTop = parseFloat(getComputedStyle(wrap).top) || 0;
+        const stuck = mark.getBoundingClientRect().top < stickTop - 1;
         plantTab = b.dataset.tab;
-        app.querySelectorAll('.ptab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+        app.querySelectorAll('.plant-tabs .ptab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
         app.querySelectorAll('.ppanel').forEach((p) => { p.hidden = p.dataset.panel !== plantTab; });
+        if (stuck) window.scrollTo(0, mark.getBoundingClientRect().top + window.scrollY - stickTop);
       }));
+      app.querySelector('#ask-fab').addEventListener('click', () => openAskSheet(plant.id, species, events));
+      app.querySelector('#show-all')?.addEventListener('click', (e) => {
+        showAllFor = e.currentTarget.dataset.all === 'more' ? plant.id : null;
+        render();
+      });
       app.querySelectorAll('[data-del-event]').forEach((b) => b.addEventListener('click', async () => {
         const ev = events.find((e) => e.id === b.dataset.delEvent);
         const ok = await confirmBox(`Eintrag vom ${D.formatFull(ev.date)} löschen?`, 'Eintrag löschen');
@@ -964,6 +996,39 @@ async function viewPlant(urls, id) {
       }));
     },
   };
+}
+
+// Einsteiger: Pflege nur in Kurzform, oben nur Warnungen und der Zustand aus dem letzten Check
+const SIMPLE_ROWS = ['Gießen', 'Licht', 'Düngen'];
+function chipsFilter(list) {
+  const keep = list.filter(([cls]) => cls === 'is-pest' || /^is-(gut|mittel|kritisch)$/.test(cls));
+  list.splice(0, list.length, ...keep);
+}
+
+// ---------- Fragen an die KI (schwebender Knopf auf der Pflanzenseite)
+
+let askDirty = false;
+async function openAskSheet(plantId, species, events) {
+  const plant = await db.get('plants', plantId);
+  if (!plant) return;
+  sheet.innerHTML = `<div class="sheet-form ask-sheet">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>Frag etwas zu ${esc(plant.name)}</h2>
+    ${askPanelHtml(plant)}
+    <div class="sheet-actions ${AI.hasKey() ? 'single' : ''}">
+      ${AI.hasKey() ? '' : '<button type="button" class="btn primary" data-ai-setup>KI einrichten</button>'}
+      <button type="button" class="btn ghost" data-close>Schließen</button>
+    </div>
+  </div>`;
+  sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+  sheet.querySelector('[data-ai-setup]')?.addEventListener('click', () => { sheet.close(); go('/settings?open=ai'); });
+  bindAskPanel(sheet, plant, species, events, () => { askDirty = true; openAskSheet(plantId, species, events); }, { brief: Mode.simple() });
+  if (!sheet.open) {
+    askDirty = false;
+    // Neue Antworten zählen auf dem Knopf mit: beim Schließen die Seite auffrischen
+    sheet.addEventListener('close', () => { if (askDirty) { askDirty = false; render(); } }, { once: true });
+    sheet.showModal();
+  }
 }
 
 // ---------- Gießen eintragen (Blatt von unten)
@@ -1870,6 +1935,12 @@ async function viewSettings(urls, params) {
   const accentName = Look.ACCENTS.find(([k]) => k === look.accent)?.[1] || 'Moos';
   const html = topBar({ backTo: '/profile', backLabel: 'Profil', title: 'Einstellungen' }) + `
     <div class="set-group">
+      ${row('mode', icon.leaf, 'Ansicht', Mode.simple() ? 'Einsteiger' : 'Profi', `
+        <div class="look-line col"><span class="look-k">Wie viel die Pflanzenseite zeigt<small>Einsteiger: das Wichtigste, Gießen und Pflege in Kurzform, kurze KI-Antworten. Profi: alle Details wie Erdfeuchte-Vorhersage, Gießmenge und Raumklima.</small></span>
+          <div class="mini-seg" role="group" aria-label="Ansicht">
+            ${[['simple', 'Einsteiger'], ['pro', 'Profi']].map(([k, l]) => `<button type="button" data-mode-set="${k}" aria-pressed="${Mode.mode() === k}">${l}</button>`).join('')}
+          </div>
+        </div>`, 'mode-v')}
       ${row('look', icon.sun, 'Darstellung', `${theme === 'auto' ? 'Auto' : theme === 'dark' ? 'Dunkel' : 'Hell'}, ${esc(accentName)}`, `
         <div class="look-line"><span class="look-k">Modus</span>
           <div class="mini-seg" role="group" aria-label="Modus">
@@ -2110,6 +2181,12 @@ async function viewSettings(urls, params) {
         Out.setSplit(e.target.checked);
         toast(e.target.checked ? 'Drinnen und Draußen getrennt' : 'Alle Pflanzen in einer Liste');
       });
+      app.querySelectorAll('[data-mode-set]').forEach((b) => b.addEventListener('click', () => {
+        Mode.setMode(b.dataset.modeSet);
+        app.querySelectorAll('[data-mode-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        app.querySelector('#mode-v').textContent = Mode.simple() ? 'Einsteiger' : 'Profi';
+        toast(Mode.simple() ? 'Einsteiger: Pflanzenseiten zeigen das Wichtigste' : 'Profi: Pflanzenseiten zeigen alle Details');
+      }));
       app.querySelectorAll('[data-game-set]').forEach((b) => b.addEventListener('click', () => {
         Progress.setGameMode(b.dataset.gameSet);
         app.querySelectorAll('[data-game-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -2341,6 +2418,7 @@ function speciesFromResult(result) {
     toxicity: c.toxicity,
     problems: c.problems.map((p) => `${p.problem}: ${p.solution}`).join('\n'),
     notes: c.tips,
+    keyPoints: c.keyPoints || [],
     short: c.short,
     source: 'ki',
     updatedAt: Date.now(),
@@ -2961,6 +3039,7 @@ tabbar.innerHTML = `
 applyTheme(getTheme());
 Look.applyLook();
 Progress.applyGame();
+Mode.init();
 
 // Wetter im Hintergrund nachladen, ohne Formulare zu stören
 const calmPath = () => {

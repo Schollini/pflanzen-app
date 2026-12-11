@@ -7,7 +7,7 @@ const LAST_KEY = 'pflanzen.lastBackup';
 // Einstellungen, die mit in die Sicherung kommen. Der KI-Schlüssel bleibt bewusst draußen.
 const SETTING_KEYS = ['pflanzen.theme', 'pflanzen.look', 'pflanzen.homeCards', 'pflanzen.home', 'pflanzen.place', 'pflanzen.reminder',
   'pflanzen.twin', 'pflanzen.household', 'pflanzen.geminiModel', 'pflanzen.progressSeen', 'pflanzen.tourDone',
-  'pflanzen.split', 'pflanzen.whereTab', 'pflanzen.game', 'pflanzen.gameOpen', 'pflanzen.tasksOff'];
+  'pflanzen.split', 'pflanzen.mode', 'pflanzen.whereTab', 'pflanzen.game', 'pflanzen.gameOpen', 'pflanzen.tasksOff'];
 
 function readSettings() {
   const out = {};

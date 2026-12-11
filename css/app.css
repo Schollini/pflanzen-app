@@ -3045,3 +3045,40 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .hint-bar.is-frost svg { color: var(--water, #3b82c4); }
 .where-field + .covered-line { margin-top: -6px; }
 .bl-where { margin-top: 4px; }
+
+/* ---------- 2.14.0: Reiter direkt unter dem Foto, „Fragen“ als Knopf, Einsteiger und Profi */
+
+.ptabs-mark { height: 0; }
+.ptabs-wrap {
+  position: sticky; top: calc(var(--safe-top) + 4px); z-index: 12;
+  margin: 12px calc(var(--pad) * -1) 0; padding: 6px var(--pad) 6px;
+  background: var(--paper);
+}
+/* Mit Foto: unter dem kleinen Kopf, der beim Scrollen erscheint */
+.ptabs-wrap.below-mini { top: calc(var(--safe-top) + 48px); }
+.ptabs.plant-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+.plant-tabs .ptab { font-size: 15px; padding: 11px 0; }
+.ppanel[data-panel="care"] > .status-card:first-child { margin-top: 4px; }
+.ptabs-wrap ~ .ppanel { margin-top: 6px; }
+
+.key-card { margin-top: 14px; padding: 14px 16px 15px; border-radius: 20px; background: var(--moss-soft); }
+.key-title { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; font: 650 16px/1.2 var(--body); color: var(--moss); }
+.key-title svg { width: 18px; height: 18px; }
+.key-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.key-list li { position: relative; padding-left: 18px; font-size: 16px; line-height: 1.35; color: var(--ink); }
+.key-list li::before { content: ''; position: absolute; left: 3px; top: .55em; width: 7px; height: 7px; border-radius: 50%; background: var(--moss); }
+.care-sub { margin-top: 20px; }
+
+.show-all { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 22px auto 4px; color: var(--moss); font-weight: 600; }
+.show-all .crow-chev { display: inline-grid; transition: transform .2s ease; }
+.show-all .crow-chev svg { width: 18px; height: 18px; }
+.show-all .crow-chev.up { transform: rotate(180deg); }
+
+.fab-space { height: 64px; }
+.ask-fab .tf-n { min-width: 20px; }
+.ask-sheet .ask-form { margin-top: 4px; }
+.ask-sheet #ask-answers { margin-top: 6px; }
+
+.tour-q { margin: 4px 0 0; font-weight: 650; font-size: 17px; }
+.tour-card .tour-actions.two:has([data-mode]) { grid-template-columns: 1fr; gap: 8px; }
+.tour-actions [data-mode] { white-space: normal; }

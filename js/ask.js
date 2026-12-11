@@ -1,4 +1,4 @@
-// Reiter „Fragen“: freie Fragen zu einer Pflanze an die KI.
+// Fragen zu einer Pflanze an die KI: Fenster vom schwebenden Knopf „Fragen“ auf der Pflanzenseite.
 import { db, uid } from './db.js';
 import * as D from './dates.js';
 import { icon } from './icons.js';
@@ -40,7 +40,7 @@ export function askPanelHtml(plant) {
     <div id="ask-answers">${qa.map(qaCard).join('')}</div>`;
 }
 
-export function bindAskPanel(root, plant, species, events, rerender) {
+export function bindAskPanel(root, plant, species, events, rerender, { brief = false } = {}) {
   const form = root.querySelector('#ask-form');
   if (!form) return;
   const picker = bindPhotoPicker(root, 'qphoto');
@@ -66,7 +66,7 @@ export function bindAskPanel(root, plant, species, events, rerender) {
       const ph = await picker.result();
       const fresh = await db.get('plants', plant.id);
       const res = await AI.askPlant({
-        plant: fresh, species, history: events, question, photoBlob: ph.blobs ? ph.blobs.full : null, previous: fresh.qa || [],
+        plant: fresh, species, history: events, question, photoBlob: ph.blobs ? ph.blobs.full : null, previous: fresh.qa || [], brief,
       });
       const entry = { id: uid(), q: question, a: res.answer, steps: res.steps, followUps: res.followUps, date: D.todayISO(), withPhoto: !!ph.blobs };
       fresh.qa = [entry, ...(fresh.qa || [])].slice(0, 20);

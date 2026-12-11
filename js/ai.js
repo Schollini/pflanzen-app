@@ -121,6 +121,12 @@ const SCHEMA = {
           items: { type: 'object', properties: { problem: str('Typisches Problem'), solution: str('Was hilft') }, required: ['problem', 'solution'] },
         },
         tips: str('Ein bis zwei Profi-Tipps in kurzen Sätzen'),
+        keyPoints: {
+          type: 'array',
+          maxItems: 3,
+          description: 'Die drei wichtigsten Pflegeregeln für Einsteiger, für genau diese Pflanze an ihrem Platz. Je ein kurzer Satz mit höchstens 8 Wörtern, einfache Worte, keine Gießabstände in Tagen. Z. B. "Nur kalkarmes, zimmerwarmes Wasser nehmen." oder "Nicht direkt an die Heizung stellen."',
+          items: { type: 'string' },
+        },
         fertilizePauseUntil: str('Datum JJJJ-MM-TT, bis zu dem nach dem Umtopfen nicht gedüngt wird, sonst leer'),
         short: {
           type: 'object',
@@ -139,7 +145,7 @@ const SCHEMA = {
           required: ['water', 'light', 'temp', 'humidity', 'soil', 'fertilize', 'repot', 'propagation', 'toxicity'],
         },
       },
-      required: ['waterSummerDays', 'waterWinterDays', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'waterMethod', 'waterType', 'light', 'lightDetail', 'tempMinC', 'tempIdeal', 'humidity', 'soil', 'fertilizeMonths', 'fertilizeDetail', 'repotMonths', 'repotSigns', 'propagation', 'propagationMonths', 'toxicity', 'problems', 'tips', 'short'],
+      required: ['waterSummerDays', 'waterWinterDays', 'plantWaterSummerDays', 'plantWaterWinterDays', 'intervalReason', 'waterMethod', 'waterType', 'light', 'lightDetail', 'tempMinC', 'tempIdeal', 'humidity', 'soil', 'fertilizeMonths', 'fertilizeDetail', 'repotMonths', 'repotSigns', 'propagation', 'propagationMonths', 'toxicity', 'problems', 'tips', 'keyPoints', 'short'],
     },
     health: {
       type: 'object',
@@ -388,6 +394,7 @@ function normalize(raw) {
         .filter((p) => p.problem)
         .slice(0, 3),
       tips: s(care.tips),
+      keyPoints: (Array.isArray(care.keyPoints) ? care.keyPoints : []).map(s).filter(Boolean).slice(0, 3).map((x) => x.slice(0, 90)),
       fertilizePauseUntil: futureDate(care.fertilizePauseUntil),
       short: Object.fromEntries(['water', 'light', 'temp', 'humidity', 'soil', 'fertilize', 'repot', 'propagation', 'toxicity']
         .map((k) => [k, s(care.short?.[k]).slice(0, 48)])),
@@ -1146,7 +1153,7 @@ const ASK_SCHEMA = {
   required: ['answer', 'steps', 'followUps'],
 };
 
-export async function askPlant({ plant, species, history = [], question, photoBlob = null, previous = [] }) {
+export async function askPlant({ plant, species, history = [], question, photoBlob = null, previous = [], brief = false }) {
   const today = todayISO();
   const ctx = plant.context || {};
   const lines = [
@@ -1174,6 +1181,7 @@ export async function askPlant({ plant, species, history = [], question, photoBl
     '- Sei ehrlich, wenn etwas aus der Ferne nicht sicher zu sagen ist, und sag, woran man es erkennt.',
     '- Hat ein Haustier oder Kind etwas von einer giftigen Pflanze gegessen, rate dazu, sofort Tierarzt oder Giftnotruf anzurufen.',
     photoBlob ? '- Ein aktuelles Foto ist dabei. Nutze, was darauf zu sehen ist.' : '',
+    brief ? '- Die Person ist Einsteiger: Antworte kurz und einfach, höchstens drei kurze Sätze ohne Fachwörter, höchstens zwei Schritte.' : '',
   ].filter((l) => l !== '' || true);
   const out = await generateJson({ prompt: lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n'), schema: ASK_SCHEMA, photoBlob, timeoutMs: 90000 });
   const j = out.json || {};
