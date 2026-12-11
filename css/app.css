@@ -3034,3 +3034,14 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .gauge.is-nodata { border-style: dashed; opacity: .55; }
 .row.is-nodata .row-due, .tile.is-nodata .tile-due { color: var(--ink-2); }
 .status-card.is-nodata .status-big { color: var(--ink-2); }
+
+/* ---------- 2.13: Drinnen und Draußen */
+.ptabs.where-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 12px; }
+.where-tabs .ptab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 15px; }
+.where-tabs .count { font-weight: 500; opacity: .7; }
+.tab-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ochre); }
+button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.hint-bar.is-frost { background: var(--water-soft, #e5f0f7); color: var(--ink); border: 1px solid color-mix(in srgb, var(--water, #3b82c4) 35%, transparent); }
+.hint-bar.is-frost svg { color: var(--water, #3b82c4); }
+.where-field + .covered-line { margin-top: -6px; }
+.bl-where { margin-top: 4px; }

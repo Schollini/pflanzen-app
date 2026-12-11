@@ -9,7 +9,7 @@ const PLACE_KEY = 'pflanzen.place';
 const KEEP_DAYS = 400;
 const STALE_MS = 6 * 60 * 60 * 1000;
 
-let days = new Map(); // iso -> { sun: Stunden, tmax: °C, prec: mm, snow: cm }
+let days = new Map(); // iso -> { sun: Stunden, tmax: °C, prec: mm, snow: cm, tmin: °C }
 let norms = new Map(); // iso -> { sun, tmax } gleitender Mittelwert über ±15 Tage
 let fetchedAt = 0;
 export let version = 0;
@@ -67,9 +67,12 @@ function load(rec) {
   days = new Map();
   if (rec && p && Math.abs(rec.lat - p.lat) < 0.02 && Math.abs(rec.lon - p.lon) < 0.02) {
     for (const [iso, v] of Object.entries(rec.days || {})) {
-      if (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) days.set(iso, { sun: v[0], tmax: v[1], prec: Number.isFinite(v[2]) ? v[2] : null, snow: Number.isFinite(v[3]) ? v[3] : null });
+      if (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) days.set(iso, { sun: v[0], tmax: v[1], prec: Number.isFinite(v[2]) ? v[2] : null, snow: Number.isFinite(v[3]) ? v[3] : null, tmin: Number.isFinite(v[4]) ? v[4] : null });
     }
     fetchedAt = rec.fetchedAt || 0;
+    // Gespeichert vor 2.13 ohne Tiefstwerte: bald neu laden, damit die Frostwarnung greift
+    const today = D.todayISO();
+    if ([...days].some(([iso, v]) => iso >= today && v.tmin === null)) fetchedAt = 0;
   }
   rebuildNorms();
   version += 1;
@@ -91,7 +94,7 @@ export function stale() {
 export async function refresh(force = false) {
   const p = place();
   if (!p || (!force && !stale())) return false;
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&daily=sunshine_duration,temperature_2m_max,precipitation_sum,snowfall_sum&timezone=Europe%2FBerlin&past_days=92&forecast_days=16`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&daily=sunshine_duration,temperature_2m_max,precipitation_sum,snowfall_sum,temperature_2m_min&timezone=Europe%2FBerlin&past_days=92&forecast_days=16`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
@@ -103,10 +106,11 @@ export async function refresh(force = false) {
     const tmax = j?.daily?.temperature_2m_max || [];
     const prec = j?.daily?.precipitation_sum || [];
     const snow = j?.daily?.snowfall_sum || [];
+    const tmin = j?.daily?.temperature_2m_min || [];
     const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
     for (let i = 0; i < t.length; i += 1) {
       if (Number.isFinite(sun[i]) && Number.isFinite(tmax[i])) {
-        days.set(t[i], { sun: Math.round((sun[i] / 3600) * 10) / 10, tmax: r1(tmax[i]), prec: r1(prec[i]), snow: r1(snow[i]) });
+        days.set(t[i], { sun: Math.round((sun[i] / 3600) * 10) / 10, tmax: r1(tmax[i]), prec: r1(prec[i]), snow: r1(snow[i]), tmin: r1(tmin[i]) });
       }
     }
     // Alte Tage begrenzen
@@ -117,7 +121,7 @@ export async function refresh(force = false) {
     version += 1;
     await db.put('meta', {
       id: 'weather', lat: p.lat, lon: p.lon, fetchedAt,
-      days: Object.fromEntries([...days].map(([iso, v]) => [iso, [v.sun, v.tmax, v.prec, v.snow]])),
+      days: Object.fromEntries([...days].map(([iso, v]) => [iso, [v.sun, v.tmax, v.prec, v.snow, v.tmin]])),
     });
     return true;
   } finally {

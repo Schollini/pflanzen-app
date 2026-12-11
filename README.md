@@ -79,6 +79,14 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Drinnen und Draußen (2.13.0)
+
+- Jede Pflanze steht drinnen oder draußen (Formular, Foto-Erkennung, Liste einfügen; Feld „Standort“). Draußen kann sie „überdacht“ sein.
+- Startseite: Gibt es beides, zwei Reiter „Drinnen“ und „Draußen“ mit Anzahl und einem Punkt, wenn im anderen Reiter etwas fällig ist. Der zuletzt gewählte Reiter bleibt. Die Gießrunde gilt für den Reiter (`#/round?where=in|out`). In den Einstellungen unter Darstellung lässt sich alles zu einer Liste zusammenlegen (`pflanzen.split`).
+- Regen: Draußen und nicht überdacht zählt ein Tag mit mindestens 5 mm Regen als Gießen (aus den Open-Meteo-Tageswerten, nur mit festgelegtem Ort). Die Pflanzenseite sagt dann z. B. „zuletzt Regen gestern (8 mm)“. Aus Regen lernt die Erdfeuchte-Vorhersage nichts.
+- Frost: Die App lädt jetzt auch die Tiefsttemperatur. Fällt sie in den nächsten drei Nächten unter das, was die Art verträgt (`tempMinC`, sonst 0 °C), erscheint ganz oben eine Warnung und auf der Pflanzenseite ein Merkmal.
+- Die Erdfeuchte-Vorhersage rechnet draußen mit voller Sonne und ohne Heizperiode; die KI erfährt, dass eine Pflanze draußen steht.
+
 ## Sorte und Liste einfügen (2.12.0)
 
 - Sorte: Jede Pflanze kann eine Sorte haben (Formular und Foto-Erkennung, Feld „Sorte“). Angezeigt wird sie hinter der Art in deutschen einfachen Anführungszeichen, z. B. „Heidelbeere ‚Bluecrop‘“, aber nicht doppelt, wenn sie schon im Namen steht. Die KI bekommt die Sorte bei Ratschlägen mit, Freunde sehen sie bei geteilten Pflanzen.

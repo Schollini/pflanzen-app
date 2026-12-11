@@ -34,8 +34,9 @@ import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
 import * as Bulk from './bulk.js';
+import * as Out from './outdoor.js';
 
-export const APP_VERSION = '2.12.0';
+export const APP_VERSION = '2.13.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -128,18 +129,22 @@ function intervalFor(plant, species, iso) {
   return num(own) || num(base) || 7;
 }
 
-function plantStatus(plant, species, events, today) {
+function plantStatus(plant, species, rawEvents, today) {
   if (lacksProfile(plant, species)) {
-    const w = (events || []).find((e) => e.type === 'water' && e.date <= today);
+    const w = (rawEvents || []).find((e) => e.type === 'water' && e.date <= today);
     return { state: 'nodata', last: w ? w.date : null, next: null, daysLeft: 9999, interval: null, fill: 0 };
   }
+  // Draußen und nicht überdacht: kräftiger Regen zählt als Gießen
+  const events = Out.withRain(plant, rawEvents, today);
+  const lastEv = (events || []).find((e) => e.type === 'water' && e.date <= today);
+  const rain = lastEv?.rain ? { date: lastEv.date, mm: lastEv.rain } : null;
   if (Twin.applies(plant)) {
     const a = Twin.analyze(plant, species, events, today);
     if (!a.lastWater) return { state: 'unknown', last: null, next: today, daysLeft: 0, interval: a.expectedGap, fill: 0, twin: a };
     const daysLeft = D.diffDays(today, a.due);
     const fill = Math.max(0, Math.min(1, (a.theta - Twin.THR) / (1 - Twin.THR)));
     const state = daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : daysLeft <= 2 ? 'soon' : 'ok';
-    return { state, last: a.lastWater, next: a.due, daysLeft, interval: a.expectedGap, fill, twin: a };
+    return { state, last: a.lastWater, next: a.due, daysLeft, interval: a.expectedGap, fill, twin: a, rain };
   }
   const water = (events || []).filter((e) => e.type === 'water' && e.date <= today);
   const last = water.length ? water[0].date : null;
@@ -151,7 +156,7 @@ function plantStatus(plant, species, events, today) {
   const daysLeft = D.diffDays(today, next);
   const fill = Math.max(0, Math.min(1, daysLeft / interval));
   const state = daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : daysLeft <= 2 ? 'soon' : 'ok';
-  return { state, last, next, daysLeft, interval, fill };
+  return { state, last, next, daysLeft, interval, fill, rain };
 }
 
 function statusText(st, p = null) {
@@ -375,9 +380,34 @@ function needsWater(p, sp) { return !p.archived && !lacksProfile(p, sp); }
 // Steckt die Sorte schon im eigenen Namen der Pflanze, nicht doppelt nennen
 export const withVariety = (name, p) => [name, p?.variety && !String(p.name || '').toLowerCase().includes(p.variety.toLowerCase()) ? `‚${p.variety}‘` : ''].filter(Boolean).join(' ');
 const cleanVariety = (x) => String(x || '').trim().replace(/^['‘’‚"„“`´]+|['‘’‚"„“`´]+$/g, '').trim().slice(0, 60);
+// Drinnen oder draußen, für Formulare
+function whereField(out, covered) {
+  return `<fieldset class="seg-group where-field"><legend>Standort</legend>
+      <div class="seg">
+        <button type="button" class="seg-btn" data-where-set="in" aria-pressed="${!out}">Drinnen</button>
+        <button type="button" class="seg-btn" data-where-set="out" aria-pressed="${!!out}">Draußen</button>
+      </div>
+    </fieldset>
+    <label class="look-line check-line covered-line" ${out ? '' : 'hidden'}><span class="look-k">Überdacht<small>Kein Regen, z. B. Balkon unter dem Dach. Sonst zählt kräftiger Regen als Gießen.</small></span><input type="checkbox" class="switch" name="covered" ${covered ? 'checked' : ''}></label>`;
+}
+function bindWhereField(root, start) {
+  let out = !!start;
+  root.querySelectorAll('[data-where-set]').forEach((b) => b.addEventListener('click', () => {
+    out = b.dataset.whereSet === 'out';
+    root.querySelectorAll('[data-where-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    const cov = root.querySelector('.covered-line');
+    if (cov) cov.hidden = !out;
+  }));
+  return () => ({ outdoor: out, covered: out && !!root.querySelector('input[name="covered"]')?.checked });
+}
+function applyWhere(record, w) {
+  if (w.outdoor) record.outdoor = true; else delete record.outdoor;
+  if (w.outdoor && w.covered) record.covered = true; else delete record.covered;
+}
+
 const rowMeta = (p, sp, group) => [
   Cut.isActiveCutting(p) ? `Ableger, ${Cut.STAGES[p.cutting.stage]}` : withVariety(sp?.name, p),
-  group === 'room' ? '' : p.location,
+  group === 'room' ? '' : p.location || (Out.isOut(p) ? 'draußen' : ''),
 ].filter(Boolean).join(', ');
 const waterLabel = (p) => (Cut.inWater(p) ? 'Wasserwechsel eintragen' : 'Gießen eintragen');
 
@@ -437,10 +467,20 @@ async function viewHome(urls) {
   }));
 
   const prefs = homePrefs();
-  const due = items.filter((i) => ['overdue', 'today', 'unknown'].includes(i.st.state));
-  const soon = items.filter((i) => i.st.state === 'soon');
-  const later = items.filter((i) => i.st.state === 'ok');
-  const noData = items.filter((i) => i.st.state === 'nodata').sort((a, b) => a.p.name.localeCompare(b.p.name, 'de'));
+  // Drinnen und Draußen als zwei Reiter, wenn es beides gibt (in den Einstellungen zusammenlegbar)
+  const outItems = items.filter((i) => Out.isOut(i.p));
+  const split = outItems.length > 0 && outItems.length < items.length && Out.splitOn();
+  const where = split ? Out.tab() : null;
+  const shown = split ? items.filter((i) => Out.isOut(i.p) === (where === 'out')) : items;
+  const isDue = (i) => ['overdue', 'today', 'unknown'].includes(i.st.state);
+  const due = shown.filter(isDue);
+  const soon = shown.filter((i) => i.st.state === 'soon');
+  const later = shown.filter((i) => i.st.state === 'ok');
+  const noData = shown.filter((i) => i.st.state === 'nodata').sort((a, b) => a.p.name.localeCompare(b.p.name, 'de'));
+  const whereTabs = split ? `<div class="ptabs where-tabs" role="tablist" aria-label="Drinnen oder draußen">${[['in', 'Drinnen', items.length - outItems.length], ['out', 'Draußen', outItems.length]].map(([k, l, n]) => {
+    const dueHere = items.filter((i) => Out.isOut(i.p) === (k === 'out') && isDue(i)).length;
+    return `<button type="button" role="tab" class="ptab" data-where="${k}" aria-selected="${where === k}">${l} <span class="count">${n}</span>${dueHere && where !== k ? `<span class="tab-dot" aria-label="${dueHere} fällig"></span>` : ''}</button>`;
+  }).join('')}</div>` : '';
   const byDue = (a, b) => a.st.daysLeft - b.st.daysLeft || a.p.name.localeCompare(b.p.name, 'de');
   [due, soon, later].forEach((g) => g.sort(byDue));
 
@@ -480,7 +520,7 @@ async function viewHome(urls) {
   if (prefs.layout === 'scene') {
     // Fensterbank-Szene: immer nach Räumen, jede Pflanze als Figur
     const rooms = new Map();
-    items.forEach((i) => {
+    shown.forEach((i) => {
       const key = (i.p.location || '').trim() || 'Ohne Raum';
       if (!rooms.has(key)) rooms.set(key, []);
       rooms.get(key).push({ ...i, figure: Progress.figureFor(pr.byPlant.get(i.p.id), i.sp, `Figur von ${i.p.name}`), label: statusText(i.st, i.p) });
@@ -491,7 +531,7 @@ async function viewHome(urls) {
       .join('');
   } else if (prefs.group === 'room') {
     const rooms = new Map();
-    items.forEach((i) => {
+    shown.forEach((i) => {
       const key = (i.p.location || '').trim() || 'Ohne Raum';
       if (!rooms.has(key)) rooms.set(key, []);
       rooms.get(key).push(i);
@@ -514,8 +554,8 @@ async function viewHome(urls) {
   }
 
   const roundBtn = due.length
-    ? `<a class="btn primary block round-start" href="#/round">${icon.drop}<span>Gießrunde starten</span><span class="badge">${due.length}</span></a>`
-    : '<p class="calm">Heute ist nichts zu gießen.</p>';
+    ? `<a class="btn primary block round-start" href="#/round${split ? `?where=${where}` : ''}">${icon.drop}<span>${split ? `Gießrunde ${where === 'out' ? 'draußen' : 'drinnen'}` : 'Gießrunde starten'}</span><span class="badge">${due.length}</span></a>`
+    : `<p class="calm">${split ? `${where === 'out' ? 'Draußen' : 'Drinnen'} ist heute nichts zu gießen.` : 'Heute ist nichts zu gießen.'}</p>`;
   const tools = `<div class="home-tools">
     <div class="mini-seg" role="group" aria-label="Sortierung" ${prefs.layout === 'scene' ? 'hidden' : ''}>
       <button type="button" data-pref="group" data-v="due" aria-pressed="${prefs.group === 'due'}">Fällig</button>
@@ -542,8 +582,15 @@ async function viewHome(urls) {
     : '';
 
   const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
-  // Höchstens ein Hinweis auf einmal: neue Freunde sichern, dann KI, dann Sicherung
-  const hint = friendsUnsaved ? backupHint : aiHint || backupHint;
+  // Frost für Pflanzen draußen: wichtiger als alles andere
+  const frosty = items.map((i) => ({ i, f: Out.frostFor(i.p, i.sp, today) })).filter((x) => x.f);
+  const frostHint = frosty.length ? (() => {
+    const first = frosty.reduce((a, b) => (b.f.date < a.f.date || (b.f.date === a.f.date && b.f.tmin < a.f.tmin) ? b : a));
+    const n = frosty.length;
+    return `<button type="button" class="hint-bar is-frost" ${split ? 'data-where="out"' : ''}>${icon.alert}<span><b>Frost ${esc(Out.nightText(first.f.date, today))}: bis ${esc(Out.deg(first.f.tmin))}.</b> ${n === 1 ? `${esc(first.i.p.name)} draußen` : `${n} Pflanzen draußen`} reinholen oder abdecken.</span></button>`;
+  })() : '';
+  // Höchstens ein Hinweis auf einmal: Frost, neue Freunde sichern, dann KI, dann Sicherung
+  const hint = frostHint || (friendsUnsaved ? backupHint : aiHint || backupHint);
   // Gieß-Tipp nur, bis man es ein paar Mal gemacht hat
   let waterCount = 0;
   for (const evs of data.eventsByPlant.values()) waterCount += evs.filter((e) => e.type === 'water' && !e.estimated).length;
@@ -555,8 +602,8 @@ async function viewHome(urls) {
     settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
     sow: () => sowHtml,
     friends: () => friendsHtml,
-    round: () => roundBtn,
-    plants: () => tools + groupsHtml,
+    round: () => whereTabs + roundBtn,
+    plants: () => (cards.hidden.includes('round') ? whereTabs : '') + tools + groupsHtml,
     stats: () => statsCard(computeStats(data, today)),
     tip: () => (waterCount < 3 ? '<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>' : ''),
   };
@@ -576,6 +623,10 @@ async function viewHome(urls) {
       Bulk.bindFill(app);
       app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
         setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
+        render();
+      }));
+      app.querySelectorAll('[data-where]').forEach((b) => b.addEventListener('click', () => {
+        Out.setTab(b.dataset.where);
         render();
       }));
       if (pendingFill) {
@@ -714,12 +765,14 @@ async function viewPlant(urls, id) {
   const nextLine = st.state === 'nodata' ? ''
     : st.state === 'unknown'
     ? 'Trag das letzte Gießen ein, dann wird der Termin berechnet.'
-    : `${st.daysLeft < 0 ? 'Fällig seit' : 'Nächstes Mal'} ${D.formatShort(st.next)}, ${guessed ? 'geschätzt aus der Fingerprobe beim Kauf' : `zuletzt ${D.relativePast(D.diffDays(st.last, today))}`}`;
+    : `${st.daysLeft < 0 ? 'Fällig seit' : 'Nächstes Mal'} ${D.formatShort(st.next)}, ${st.rain ? `zuletzt Regen ${D.relativePast(D.diffDays(st.rain.date, today))} (${String(st.rain.mm).replace('.', ',')} mm)` : guessed ? 'geschätzt aus der Fingerprobe beim Kauf' : `zuletzt ${D.relativePast(D.diffDays(st.last, today))}`}`;
 
   const lastOf = (type) => events.find((e) => e.type === type);
   const lastCheck = events.find((e) => e.type === 'check' && e.health);
   // Höchstens drei Merkmale oben: Warnungen zuerst, Nebensachen stehen im Verlauf
+  const frost = Out.frostFor(plant, species, today);
   const chips = [
+    frost ? ['is-pest', `Frost ${Out.nightText(frost.date, today)}: bis ${Out.deg(frost.tmin)}`] : null,
     lastOf('pest') && D.diffDays(lastOf('pest').date, today) <= 30 ? ['is-pest', `Schädlinge ${D.relativePast(D.diffDays(lastOf('pest').date, today))}`] : null,
     Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`).length ? ['is-pest', `Giftig für ${Household.label(Household.affected(`${species?.toxicity || ''} ${species?.short?.toxicity || ''}`))}`] : null,
     lastCheck ? [`is-${lastCheck.health.status}`, HEALTH_LABEL[lastCheck.health.status]] : null,
@@ -1393,7 +1446,8 @@ async function viewPlantForm(urls, id, params, path) {
         <a href="#" class="text-link" id="new-species">Neue Art anlegen</a>
       </div>
       <label class="field"><span>Sorte <em>optional</em></span><input name="variety" value="${esc(v.variety)}" placeholder="z. B. Bluecrop" autocomplete="off" autocapitalize="words"><small>Steht oft auf dem Etikett, vor allem bei Obst, Gemüse und Rosen.</small></label>
-      <label class="field"><span>Raum <em>optional</em></span><input name="location" value="${esc(v.location)}" list="locations" placeholder="z. B. Wohnzimmer" autocomplete="off"><small>Pflanzen im selben Raum teilen sich das Raumklima. Fenster und Abstand stehen weiter unten.</small></label>
+      ${whereField(draft ? draft.where?.outdoor : plant?.outdoor, draft ? draft.where?.covered : plant?.covered)}
+      <label class="field"><span>Raum oder Platz <em>optional</em></span><input name="location" value="${esc(v.location)}" list="locations" placeholder="z. B. Wohnzimmer oder Balkon" autocomplete="off"><small>Pflanzen am selben Ort teilen sich das Raumklima. Fenster und Abstand stehen weiter unten.</small></label>
       <datalist id="locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
       <details class="more place-more" ${[...PLACE_KEYS, ...POT_KEYS].some((k) => ctxNow[k]) ? 'open' : ''}>
         <summary>Fenster, Abstand und Topf</summary>
@@ -1438,6 +1492,7 @@ async function viewPlantForm(urls, id, params, path) {
       const picker = bindPhotoPicker(app, 'pphoto', currentPhoto, () => { photoRemoved = true; });
       if (draft && draft.photoBlobs) picker.setBlobs(draft.photoBlobs);
       const getStart = Settle.bindStartField(form);
+      const getWhere = bindWhereField(form, draft ? draft.where?.outdoor : plant?.outdoor);
       const values = () => Object.fromEntries(['name', 'speciesId', 'variety', 'location', 'lastWatered', 'customSummer', 'customWinter', 'mlSummer', 'mlWinter', 'notes']
         .map((k) => [k, form[k] ? form[k].value : '']));
 
@@ -1476,7 +1531,7 @@ async function viewPlantForm(urls, id, params, path) {
       app.querySelector('#new-species').addEventListener('click', async (e) => {
         e.preventDefault();
         const ph = await picker.result();
-        plantDraft = { path, values: values(), ctx: { ...ctxNow }, photoBlobs: ph.blobs, photoRemoved: photoRemoved || ph.removed, shared: form.shared ? form.shared.checked : undefined };
+        plantDraft = { path, values: values(), ctx: { ...ctxNow }, photoBlobs: ph.blobs, photoRemoved: photoRemoved || ph.removed, shared: form.shared ? form.shared.checked : undefined, where: getWhere() };
         go(`/species/new?back=${encodeURIComponent(path)}`);
       });
 
@@ -1501,6 +1556,7 @@ async function viewPlantForm(urls, id, params, path) {
           record.variety = cleanVariety(val.variety);
           if (!record.variety) delete record.variety;
           record.location = val.location.trim();
+          applyWhere(record, getWhere());
           record.customSummer = num(val.customSummer);
           record.customWinter = num(val.customWinter);
           record.notes = val.notes.trim();
@@ -1829,6 +1885,7 @@ async function viewSettings(urls, params) {
           </div>
         </div>
         <label class="look-line check-line"><span class="look-k">Saison-Look<small>Farbton nach Jahreszeit, im Winter ein paar Schneeflocken</small></span><input type="checkbox" class="switch" id="season-set" ${look.season ? 'checked' : ''}></label>
+        <label class="look-line check-line"><span class="look-k">Drinnen und Draußen getrennt<small>Zwei Reiter auf der Startseite, sobald Pflanzen draußen stehen. Aus: alles in einer Liste.</small></span><input type="checkbox" class="switch" id="split-set" ${Out.splitOn() ? 'checked' : ''}></label>
         <div class="look-line col"><span class="look-k">Startseite<small>Ein- und ausblenden, mit den Pfeilen sortieren</small></span>
           <ul class="card-order">${homeCards.order.map((k, i) => `<li data-card="${k}">
             <span class="co-name">${esc(cardName[k])}</span>
@@ -2049,6 +2106,10 @@ async function viewSettings(urls, params) {
         app.querySelectorAll('[data-size-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       }));
       app.querySelector('#season-set')?.addEventListener('change', (e) => Look.setLook({ season: e.target.checked }));
+      app.querySelector('#split-set')?.addEventListener('change', (e) => {
+        Out.setSplit(e.target.checked);
+        toast(e.target.checked ? 'Drinnen und Draußen getrennt' : 'Alle Pflanzen in einer Liste');
+      });
       app.querySelectorAll('[data-game-set]').forEach((b) => b.addEventListener('click', () => {
         Progress.setGameMode(b.dataset.gameSet);
         app.querySelectorAll('[data-game-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -2604,7 +2665,8 @@ async function viewScan(urls, params = new URLSearchParams()) {
 
             <label class="field"><span>Name</span><input name="name" value="${esc(idn.commonName || idn.scientificName)}" autocomplete="off" required></label>
             <label class="field"><span>Sorte <em>optional</em></span><input name="variety" placeholder="z. B. Bluecrop" autocomplete="off" autocapitalize="words"></label>
-            <label class="field"><span>Raum <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer" autocomplete="off"></label>
+            ${whereField(false, false)}
+            <label class="field"><span>Raum oder Platz <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer oder Balkon" autocomplete="off"></label>
             <datalist id="scan-locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
             ${Settle.startFieldHtml(today, '', fresh)}
             <p class="form-error" role="alert"></p>
@@ -2629,6 +2691,7 @@ async function viewScan(urls, params = new URLSearchParams()) {
 
         const form = root.querySelector('#scan-save');
         const getStart = Settle.bindStartField(form);
+        const getWhere = bindWhereField(form, false);
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const err = form.querySelectorAll('.form-error');
@@ -2659,6 +2722,7 @@ async function viewScan(urls, params = new URLSearchParams()) {
               name,
               speciesId: species.id,
               ...(cleanVariety(form.variety?.value) ? { variety: cleanVariety(form.variety.value) } : {}),
+              ...(getWhere().outdoor ? { outdoor: true, ...(getWhere().covered ? { covered: true } : {}) } : {}),
               location: form.location.value.trim(),
               photoId: await savePhoto(state.blobs),
               customSummer: pSummer !== num(species.waterSummer) ? pSummer : null,
@@ -2754,7 +2818,7 @@ const routes = [
   [/^\/species\/new$/, (u, p) => viewSpeciesForm(u, null, p), null],
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
   [/^\/settings$/, viewSettings, 'profile'],
-  [/^\/round$/, (u) => viewRound(u), null],
+  [/^\/round$/, (u, p) => viewRound(u, p), null],
   [/^\/stats$/, viewStats, null],
   [/^\/profile$/, (u, p) => Progress.viewProfile(u, p), 'profile'],
   [/^\/tasks$/, Tasks.viewTasks, null],

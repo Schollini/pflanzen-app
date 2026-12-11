@@ -11,13 +11,17 @@ import {
   esc, loadAll, plantStatus, statusText, photoUrl, coverPhotoId, topBar, shortText, plural, needsWater,
 } from './app.js';
 
-export async function viewRound(urls) {
+export async function viewRound(urls, params = null) {
   const data = await loadAll();
   const today = D.todayISO();
   const items = [];
+  // Von der Startseite aus einem Reiter: nur drinnen oder nur draußen
+  const where = params?.get?.('where');
   for (const p of data.plants) {
     const sp = data.speciesById.get(p.speciesId);
     if (!needsWater(p, sp)) continue;
+    if (where === 'out' && !p.outdoor) continue;
+    if (where === 'in' && p.outdoor) continue;
     const evs = data.eventsByPlant.get(p.id) || [];
     const st = plantStatus(p, sp, evs, today);
     if (!['overdue', 'today', 'unknown'].includes(st.state)) continue;
@@ -28,7 +32,7 @@ export async function viewRound(urls) {
   const room = (x) => (x.p.location || '').trim();
   items.sort((a, b) => (!room(a)) - (!room(b)) || room(a).localeCompare(room(b), 'de') || a.st.daysLeft - b.st.daysLeft);
 
-  const shell = topBar({ backTo: '/', backLabel: 'Beenden', title: 'Gießrunde' }) + '<div id="round" class="round"></div>';
+  const shell = topBar({ backTo: '/', backLabel: 'Beenden', title: where === 'out' ? 'Gießrunde draußen' : where === 'in' ? 'Gießrunde drinnen' : 'Gießrunde' }) + '<div id="round" class="round"></div>';
   if (!items.length) {
     return {
       html: shell,

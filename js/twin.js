@@ -43,6 +43,7 @@ export function applies(plant) {
 
 // Wie stark das Wetter draußen am Platz ankommt
 function exposure(plant) {
+  if (plant.outdoor) return 1;
   const ctx = plant.context || {};
   const dir = { Süden: 0.6, Westen: 0.5, Osten: 0.4, Norden: 0.15 }[ctx.windowDir] ?? 0.35;
   const dist = (ctx.distance || '').startsWith('direkt') ? 1 : (ctx.distance || '').startsWith('1') ? 0.6 : ctx.distance ? 0.35 : 0.8;
@@ -57,7 +58,7 @@ export function weatherFactor(plant, iso) {
   if (!d || !n) return 1;
   const light = 1 + exposure(plant) * ((d.sun + 1) / (n.sun + 1) - 1);
   const m = Number(iso.slice(5, 7));
-  const heating = m >= 10 || m <= 4;
+  const heating = !plant.outdoor && (m >= 10 || m <= 4);
   const warm = 1 + (heating ? 0.008 : 0.025) * (d.tmax - n.tmax);
   return clamp(light * warm, 0.6, 1.7);
 }
@@ -79,7 +80,7 @@ function eventSig(events) {
 
 function keyOf(plant, species, events, today) {
   return [plant.id, today, eventSig(events), plant.customSummer, plant.customWinter, JSON.stringify(plant.context || {}),
-    species?.waterSummer, species?.waterWinter, Weather.version, Climate.version, plant.location || '', enabled()].join('|');
+    species?.waterSummer, species?.waterWinter, Weather.version, Climate.version, plant.location || '', enabled(), plant.outdoor ? (plant.covered ? 'ou' : 'o') : ''].join('|');
 }
 
 export function analyze(plant, species, events, today) {

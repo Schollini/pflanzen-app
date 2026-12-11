@@ -34,7 +34,7 @@ const back = (to) => (to === 'wish' ? '/discover?tab=lists' : '/');
 
 export async function viewList(urls, params) {
   const wanted = params?.get('to') === 'wish' ? 'wish' : params?.get('to') === 'plants' ? 'plants' : null;
-  if (!st || (wanted && st.to !== wanted && !st.rows)) st = { to: wanted || st?.to || 'plants', text: st?.text || '', rows: null };
+  if (!st || (wanted && st.to !== wanted && !st.rows)) st = { to: wanted || st?.to || 'plants', text: st?.text || '', rows: null, out: st?.out || false };
   const hasKey = AI.hasKey();
   const head = topBar({ backTo: back(st.to), backLabel: st.to === 'wish' ? 'Entdecken' : 'Pflanzen', title: 'Liste einfügen' });
 
@@ -44,6 +44,12 @@ export async function viewList(urls, params) {
         <div class="seg">
           <button type="button" class="seg-btn" data-to="plants" aria-pressed="${st.to === 'plants'}">In meine Sammlung</button>
           <button type="button" class="seg-btn" data-to="wish" aria-pressed="${st.to === 'wish'}">Auf die Wunschliste</button>
+        </div>
+      </fieldset>
+      <fieldset class="seg-group bl-where" ${st.to === 'plants' ? '' : 'hidden'}><legend>Wo stehen sie?</legend>
+        <div class="seg">
+          <button type="button" class="seg-btn" data-out="0" aria-pressed="${!st.out}">Drinnen</button>
+          <button type="button" class="seg-btn" data-out="1" aria-pressed="${!!st.out}">Draußen</button>
         </div>
       </fieldset>
       <label class="field"><span>Pflanzen, eine pro Zeile</span>
@@ -62,6 +68,11 @@ export async function viewList(urls, params) {
         form.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => {
           st.to = b.dataset.to;
           form.querySelectorAll('[data-to]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          form.querySelector('.bl-where').hidden = st.to !== 'plants';
+        }));
+        form.querySelectorAll('[data-out]').forEach((b) => b.addEventListener('click', () => {
+          st.out = b.dataset.out === '1';
+          form.querySelectorAll('[data-out]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
         }));
         form.list.addEventListener('input', () => { st.text = form.list.value; });
         form.addEventListener('submit', async (e) => {
@@ -119,7 +130,7 @@ export async function viewList(urls, params) {
   const unsureCount = st.rows.filter((r) => r.use && ['mittel', 'niedrig'].includes(r.confidence)).length;
   const html = head + `<p class="lead-small">${unsureCount ? `Bei ${unsureCount} ${unsureCount === 1 ? 'Zeile' : 'Zeilen'} ist die KI unsicher, die sind markiert. ` : ''}Prüf kurz die Namen und entferne Haken bei allem, was nicht dazugehört.</p>
     <ul class="bl-list">${st.rows.map(rowHtml).join('')}</ul>
-    ${plantsTo ? '<p class="muted small">Raum, Gießabstände und Foto bleiben erst mal leer. Diese Pflanzen erinnern noch nicht ans Gießen, bis ihr Steckbrief ergänzt ist.</p>' : ''}
+    ${plantsTo ? `<p class="muted small">${st.out ? 'Alle kommen nach draußen. ' : ''}Raum, Gießabstände und Foto bleiben erst mal leer. Diese Pflanzen erinnern noch nicht ans Gießen, bis ihr Steckbrief ergänzt ist.</p>` : ''}
     <p class="form-error" role="alert"></p>
     <button type="button" class="btn primary block" id="bl-save"></button>
     <button type="button" class="btn ghost block" id="bl-back">Liste ändern</button>`;
@@ -150,7 +161,7 @@ export async function viewList(urls, params) {
         if (!used.length) return;
         save.disabled = true;
         try {
-          const n = plantsTo ? await savePlants(used) : await saveWishes(used);
+          const n = plantsTo ? await savePlants(used, st.out) : await saveWishes(used);
           const to = st.to;
           st = null;
           if (to === 'wish') {
@@ -171,7 +182,7 @@ export async function viewList(urls, params) {
 
 const clean = (x) => String(x || '').trim().replace(/^['‘’‚"„“]+|['‘’‚"„“]+$/g, '').trim();
 
-async function savePlants(rows) {
+async function savePlants(rows, outdoor = false) {
   const species = await db.all('species');
   let made = 0;
   for (const r of rows) {
@@ -189,6 +200,7 @@ async function savePlants(rows) {
     for (let i = 0; i < count; i += 1) {
       const plant = { id: uid(), createdAt: Date.now(), name: count > 1 ? `${base} ${i + 1}` : base, speciesId: sp.id, location: '', photoId: null, context: {} };
       if (v) plant.variety = v;
+      if (outdoor) plant.outdoor = true;
       await db.put('plants', plant);
       made += 1;
     }
