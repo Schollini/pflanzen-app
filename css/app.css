@@ -3088,3 +3088,41 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .fab-row .terms-fab { position: static; }
 .terms-fab.is-second { background: var(--surface); color: var(--moss); box-shadow: 0 0 0 1px var(--line), 0 8px 22px -10px rgba(24, 34, 28, .45); }
 .terms-fab.is-second .tf-n { background: var(--moss-soft); }
+
+/* Aussaat: jeder Samen einzeln (2.15.0) */
+.sow-seeds { margin-top: 18px; padding: 14px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); }
+.sow-seeds .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sow-seeds .sec-title { margin: 0; }
+.sow-seeds.is-empty { display: grid; gap: 8px; }
+.sow-seeds.is-empty .muted { margin: 0; }
+.seed-stepper { display: inline-flex; align-items: center; border-radius: 99px; background: var(--moss-soft); padding: 3px; }
+.seed-stepper button { appearance: none; border: 0; width: 34px; height: 34px; border-radius: 50%; background: var(--surface); color: var(--moss); font: 700 20px/1 var(--body); cursor: pointer; }
+.seed-stepper button:disabled { opacity: .4; cursor: default; }
+.seed-n { min-width: 30px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.seed-sum { margin: 6px 0 10px; }
+.seed-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 8px; }
+.seed-card { appearance: none; position: relative; width: 100%; min-height: 84px; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 8px 4px; border-radius: 16px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.seed-num { font: 700 18px/1 var(--display); }
+.seed-ic { height: 20px; display: grid; place-items: center; color: var(--ink-2); }
+.seed-ic svg { width: 18px; height: 18px; }
+.seed-pip { display: block; width: 9px; height: 9px; border-radius: 50%; background: var(--ochre); }
+.seed-st { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.seed-card.is-up { background: var(--moss-soft); border-color: transparent; }
+.seed-card.is-up .seed-ic, .seed-card.is-up .seed-st { color: var(--moss); }
+.seed-card.is-plant { background: var(--moss-fill); border-color: transparent; color: var(--on-moss); }
+.seed-card.is-plant .seed-ic, .seed-card.is-plant .seed-st { color: var(--on-moss); }
+.seed-card.is-gone { opacity: .55; }
+.seed-card.is-gone .seed-num { text-decoration: line-through; }
+.seed-dot { position: absolute; top: 7px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--water); }
+.seed-rest { margin-top: 10px; }
+.seed-allgone { margin: 10px 0 0; font-size: 15px; color: var(--ink-2); }
+.seed-seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+.seed-plant { display: flex; gap: 8px; align-items: center; margin: 0; }
+.seed-plant svg { width: 20px; height: 20px; color: var(--moss); }
+.seed-pick { border: 0; padding: 0; margin: 0; }
+.seed-pick legend { font-size: 15px; font-weight: 600; margin-bottom: 8px; padding: 0; }
+.seed-pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.seed-chip { appearance: none; display: inline-flex; align-items: center; gap: 4px; min-width: 52px; min-height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 700 16px var(--body); cursor: pointer; }
+.seed-chip svg { width: 16px; height: 16px; opacity: .35; }
+.seed-chip[aria-pressed="true"] { background: var(--moss-soft); border-color: var(--moss); color: var(--moss); }
+.seed-chip[aria-pressed="true"] svg { opacity: 1; }

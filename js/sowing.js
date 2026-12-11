@@ -49,6 +49,89 @@ const lastIso = (list) => [...(list || [])].sort().pop() || null;
 const maxIso = (...xs) => xs.filter(Boolean).sort().pop() || null;
 export const isActive = (sw) => sw.status === 'active';
 
+// ---------- Samen einzeln (ab 2.15.0): jeder Samen mit Zustand, Datum, Foto und Notiz
+// state: waiting (liegt noch), up (gekeimt), gone (weg), plant (ist jetzt eine eigene Pflanze)
+
+export const SEED_MAX = 24;
+const SEED_LABEL = { waiting: 'Liegt', up: 'Gekeimt', gone: 'Weg', plant: 'Pflanze' };
+
+// Gespeicherte Samen, sonst aus Anzahl und „x gekeimt“ älterer Aussaaten abgeleitet
+export function seedsOf(sw) {
+  if (Array.isArray(sw.seeds)) return sw.seeds;
+  const n = sw.count || 0;
+  if (!n || n > SEED_MAX || sw.status !== 'active') return [];
+  const up = Math.min(n, sw.germinated || 0);
+  return Array.from({ length: n }, (_, i) => (i < up ? { n: i + 1, state: 'up', upAt: sw.germinatedAt || null } : { n: i + 1, state: 'waiting' }));
+}
+const isUp = (x) => x.state === 'up' || x.state === 'plant';
+const plainWaiting = (x) => x.state === 'waiting' && !x.note && !x.photoId;
+
+// Anzahl ändern: neue Samen kommen hinten dazu, weg fallen nur unberührte liegende vom Ende
+export function resizeSeeds(seeds, n, sownAt = null) {
+  const list = seeds.map((x) => ({ ...x }));
+  while (list.length < n) list.push({ n: (list.length ? Math.max(...list.map((x) => x.n)) : 0) + 1, state: 'waiting', ...(sownAt ? { sownAt } : {}) });
+  for (let i = list.length - 1; i >= 0 && list.length > n; i -= 1) if (plainWaiting(list[i])) list.splice(i, 1);
+  return list;
+}
+
+// Samen übernehmen und Anzahl, „x gekeimt“ und Keimdatum mitführen.
+// Keimt der erste Samen während der Phase „Keimen lassen“, geht es mit dem Keimling weiter.
+function applySeeds(x, seeds) {
+  const ki = x.plan.phases.findIndex((q) => q.key === 'keimen');
+  x.seeds = seeds;
+  x.count = seeds.length || x.count;
+  const ups = seeds.filter(isUp);
+  x.germinated = ups.length || null;
+  if (!ups.length) return null;
+  const first = ups.map((q) => q.upAt).filter(Boolean).sort()[0] || x.germinatedAt || D.todayISO();
+  const had = !!x.germinatedAt;
+  x.germinatedAt = had && x.germinatedAt < first ? x.germinatedAt : first;
+  if (!had && ki >= 0 && x.phaseIdx === ki && x.status === 'active') { x.phaseIdx = ki + 1; return 'germ'; }
+  return null;
+}
+
+function seedSummary(seeds) {
+  const up = seeds.filter(isUp).length;
+  const waiting = seeds.filter((x) => x.state === 'waiting').length;
+  const gone = seeds.filter((x) => x.state === 'gone').length;
+  if (waiting === seeds.length) return 'Tipp auf einen Samen, um ihn einzeln zu dokumentieren.';
+  return [up ? `${up} gekeimt` : '', waiting ? `${waiting} ${waiting === 1 ? 'liegt' : 'liegen'} noch` : '', gone ? `${gone} weg` : ''].filter(Boolean).join(', ');
+}
+
+const seedIcon = (st) => ({ up: icon.sprout, gone: icon.close, plant: icon.pot }[st] || '<i class="seed-pip" aria-hidden="true"></i>');
+
+function seedsHtml(sw, seeds, today) {
+  const canEdit = sw.status === 'active';
+  if (!seeds.length) {
+    if (!canEdit || (sw.count || 0) > SEED_MAX) return '';
+    return `<section class="sow-seeds is-empty">
+      <h2 class="sec-title">Deine Samen</h2>
+      <p class="muted small">Sag, wie viele Samen du säst. Dann dokumentierst du jeden einzeln: gekeimt, liegt noch oder weg.</p>
+      <button type="button" class="btn ghost block" data-seeds-count>${icon.sprout}<span>Anzahl festlegen</span></button>
+    </section>`;
+  }
+  const waiting = seeds.filter((x) => x.state === 'waiting').length;
+  const day = sw.sownAt ? D.diffDays(sw.sownAt, today) : 0;
+  const rest = canEdit && sw.germinatedAt && waiting && day > sw.plan.germDaysMax;
+  const allGone = canEdit && seeds.every((x) => x.state === 'gone');
+  return `<section class="sow-seeds" id="sow-seeds">
+    <div class="sec-head"><h2 class="sec-title">Deine Samen</h2>
+      ${canEdit ? `<div class="seed-stepper" role="group" aria-label="Anzahl der Samen">
+        <button type="button" data-seeds-step="-1" aria-label="Einen Samen weniger" ${seeds.length > 1 && seeds.some(plainWaiting) ? '' : 'disabled'}>−</button>
+        <span class="seed-n">${seeds.length}</span>
+        <button type="button" data-seeds-step="1" aria-label="Einen Samen mehr" ${seeds.length < SEED_MAX ? '' : 'disabled'}>+</button>
+      </div>` : `<span class="count">${seeds.length}</span>`}
+    </div>
+    <p class="muted small seed-sum">${esc(seedSummary(seeds))}</p>
+    <ul class="seed-grid">${seeds.map((x) => `<li><button type="button" class="seed-card is-${x.state}" data-seed="${x.n}" aria-label="Samen ${x.n}: ${SEED_LABEL[x.state]}">
+      <span class="seed-num">${x.n}</span><span class="seed-ic">${seedIcon(x.state)}</span><span class="seed-st">${SEED_LABEL[x.state]}</span>
+      ${x.note || x.photoId ? '<span class="seed-dot" aria-label="mit Notiz oder Foto"></span>' : ''}
+    </button></li>`).join('')}</ul>
+    ${rest ? `<button type="button" class="link-btn small seed-rest" data-seeds-rest>${waiting === 1 ? 'Den übrigen Samen' : `Die übrigen ${waiting}`} als „weg“ markieren</button>` : ''}
+    ${allGone ? `<p class="seed-allgone">Alle Samen sind weg. <button type="button" class="link-btn small" data-sow-act="fail">Aussaat beenden</button></p>` : ''}
+  </section>`;
+}
+
 // ---------- Timer für Wartezeiten in Schritten, z. B. „48 Stunden vorquellen“
 
 const WAIT_MAX_H = 24 * 7;
@@ -466,11 +549,12 @@ export async function viewSow(urls, id) {
   const plants = sw.plantIds?.length ? (await Promise.all(sw.plantIds.map((pid) => db.get('plants', pid)))).filter(Boolean) : [];
 
   const unsure = beforeSown && p.seed.confidence !== 'hoch';
+  const seeds = seedsOf(sw);
   const facts = [
     [icon.calendar, `Keimt nach ${p.germDaysMin === p.germDaysMax ? p.germDaysMin : `${p.germDaysMin} bis ${p.germDaysMax}`} Tagen`],
     p.germTemp ? [icon.thermo, `Keimtemperatur ${p.germTemp}`] : null,
     p.lightGerm ? [p.lightGerm === 'Lichtkeimer' ? icon.sun : icon.moon, p.lightGerm === 'Lichtkeimer' ? 'Lichtkeimer: Samen nicht mit Erde bedecken' : 'Dunkelkeimer: Samen mit Erde bedecken'] : null,
-    sw.count ? [icon.sprout, sw.germinated ? `${sw.germinated} von ${sw.count} Samen gekeimt` : `${sw.count} Samen`] : sw.germinated ? [icon.sprout, `${sw.germinated} gekeimt`] : null,
+    seeds.length ? null : sw.count ? [icon.sprout, sw.germinated ? `${sw.germinated} von ${sw.count} Samen gekeimt` : `${sw.count} Samen`] : sw.germinated ? [icon.sprout, `${sw.germinated} gekeimt`] : null,
   ].filter(Boolean);
 
   const today_ = [];
@@ -521,6 +605,8 @@ export async function viewSow(urls, id) {
       <button type="button" class="btn primary block" data-sow-act="again">${icon.refresh}<span>Nochmal säen</span></button>
     </section>` : ''}
 
+    ${seedsHtml(sw, seeds, today)}
+
     <section class="sow-about">
       <p class="guide-level ${levelCls}">${esc(levelText)}</p>
       ${p.verdict ? `<p class="guide-verdict">${esc(p.verdict)}</p>` : ''}
@@ -551,6 +637,27 @@ export async function viewSow(urls, id) {
       bindSowButtons(root);
       bindTerms(root, p.terms);
       root.querySelector('#sow-ask').addEventListener('click', () => openSowAsk(sw.id));
+      root.querySelectorAll('[data-seed]').forEach((b) => b.addEventListener('click', () => openSeedSheet(sw, Number(b.dataset.seed))));
+      root.querySelector('[data-seeds-count]')?.addEventListener('click', () => openCountSheet(sw));
+      root.querySelectorAll('[data-seeds-step]').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        const later = sw.sownAt && today > sw.sownAt ? today : null;
+        await updateSowing(id, (x) => {
+          const cur = seedsOf(x);
+          applySeeds(x, resizeSeeds(cur, Math.min(SEED_MAX, Math.max(1, cur.length + Number(b.dataset.seedsStep))), later));
+          return x;
+        });
+        render();
+      }));
+      root.querySelector('[data-seeds-rest]')?.addEventListener('click', async () => {
+        const n = seeds.filter((x) => x.state === 'waiting').length;
+        if (!(await confirmBox(`${n === 1 ? 'Den übrigen Samen' : `Die übrigen ${n} Samen`} als „weg“ markieren? Du kannst das bei jedem Samen wieder ändern.`, 'Als weg markieren'))) return;
+        await updateSowing(id, (x) => {
+          applySeeds(x, seedsOf(x).map((q) => (q.state === 'waiting' ? { ...q, state: 'gone', goneAt: today } : { ...q })));
+          return x;
+        });
+        render();
+      });
       startTicker();
       root.querySelectorAll('[data-timer-start]').forEach((b) => b.addEventListener('click', () => {
         const [pi, si] = b.dataset.timerStart.split(':').map(Number);
@@ -667,7 +774,8 @@ export async function viewSow(urls, id) {
         } else if (act === 'again') {
           const copy = {
             ...structuredClone(sw), id: uid(), createdAt: Date.now(), status: 'active', phaseIdx: 0, checks: {}, sownAt: null,
-            germinatedAt: null, germinated: null, moist: [], plantIds: [], endedAt: null, waitUntil: null,
+            germinatedAt: null, germinated: null, moist: [], plantIds: [], endedAt: null, waitUntil: null, qa: [],
+            seeds: seedsOf(sw).length || Array.isArray(sw.seeds) ? (sw.seeds || seedsOf(sw)).map((_, i) => ({ n: i + 1, state: 'waiting' })) : undefined,
             photos: (sw.photos || []).filter((x) => x.label !== 'Gekeimt'),
           };
           await saveAll([...(await allSowings()), copy]);
@@ -676,8 +784,10 @@ export async function viewSow(urls, id) {
           if (!(await confirmBox(`Aussaat ${sw.name} löschen? Der Plan und die Fotos dieser Aussaat sind dann weg.`, 'Löschen'))) return;
           const items = (await allSowings()).filter((x) => x.id !== id);
           await saveAll(items);
-          const keep = new Set(items.flatMap((x) => (x.photos || []).map((ph) => ph.id)));
-          for (const ph of sw.photos || []) if (!keep.has(ph.id)) await db.del('photos', ph.id);
+          const keep = new Set(items.flatMap((x) => [...(x.photos || []).map((ph) => ph.id), ...(x.seeds || []).map((q) => q.photoId)]));
+          for (const pl of await db.all('plants')) { keep.add(pl.photoId); keep.add(pl.coverPhotoId); }
+          const mine = [...(sw.photos || []).map((ph) => ph.id), ...(sw.seeds || []).map((q) => q.photoId)].filter(Boolean);
+          for (const pid of mine) if (!keep.has(pid)) await db.del('photos', pid);
           toast('Aussaat gelöscht');
           go('/discover?tab=sow');
         }
@@ -841,8 +951,13 @@ function openSownSheet(sw) {
     e.preventDefault();
     const date = form.date.value || today;
     if (date > today) { form.querySelector('.form-error').textContent = 'Das Datum darf nicht in der Zukunft liegen.'; return; }
-    const count = parseInt(form.count.value, 10) || null;
-    await updateSowing(sw.id, (x) => ({ ...x, sownAt: date, count: count || x.count, phaseIdx: x.phaseIdx + 1, moist: [date] }));
+    const count = Math.min(200, parseInt(form.count.value, 10) || 0) || null;
+    await updateSowing(sw.id, (x) => {
+      const y = { ...x, sownAt: date, count: count || x.count, phaseIdx: x.phaseIdx + 1, moist: [date] };
+      if (y.count && y.count <= SEED_MAX) applySeeds(y, resizeSeeds(seedsOf(x), y.count));
+      else if (y.count > SEED_MAX && !(x.seeds || []).some((q) => q.state !== 'waiting')) delete y.seeds;
+      return y;
+    });
     sheet.close();
     toast('Gesät. Jetzt heißt es warten');
     render();
@@ -852,26 +967,36 @@ function openSownSheet(sw) {
 
 function openGermSheet(sw) {
   const today = D.todayISO();
+  const seeds = seedsOf(sw).filter((x) => x.state === 'waiting' || x.state === 'up');
   sheet.innerHTML = sheetShell('Gekeimt!', sw.name, `
-    <label class="field"><span>Wie viele sind aufgegangen? <em>optional</em></span><input type="number" name="n" inputmode="numeric" min="1" max="${sw.count || 200}" placeholder="${sw.count ? `von ${sw.count}` : 'z. B. 4'}"></label>
+    ${seeds.length ? `<fieldset class="field seed-pick"><legend>Welche sind aufgegangen?</legend>
+      <div class="seed-pick-row">${seeds.map((x) => `<button type="button" class="seed-chip" data-pick="${x.n}" aria-pressed="${x.state === 'up'}">${icon.sprout}<span>${x.n}</span></button>`).join('')}</div>
+    </fieldset>` : `<label class="field"><span>Wie viele sind aufgegangen? <em>optional</em></span><input type="number" name="n" inputmode="numeric" min="1" max="${sw.count || 200}" placeholder="${sw.count ? `von ${sw.count}` : 'z. B. 4'}"></label>`}
     <label class="field"><span>Seit wann?</span><input type="date" name="date" value="${today}" min="${sw.sownAt || ''}" max="${today}"></label>
     ${photoPicker('gphoto', 'Foto vom Keimling')}`, 'Speichern');
   const form = sheet.querySelector('form');
   const picker = bindPhotoPicker(sheet, 'gphoto');
   const close = () => { picker.cleanup(); sheet.close(); };
   form.querySelector('[data-cancel]').addEventListener('click', close);
+  form.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'))));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = form.querySelector('.form-error');
     const date = form.date.value || today;
-    const n = parseInt(form.n.value, 10) || null;
+    const picked = new Set([...form.querySelectorAll('[data-pick][aria-pressed="true"]')].map((b) => Number(b.dataset.pick)));
+    const n = seeds.length ? picked.size : parseInt(form.n.value, 10) || null;
     if (date > today || (sw.sownAt && date < sw.sownAt)) { err.textContent = 'Das Datum muss zwischen Säen und heute liegen.'; return; }
-    if (n && sw.count && n > sw.count) { err.textContent = `Du hast ${sw.count} Samen gesät.`; return; }
+    if (seeds.length && !picked.size) { err.textContent = 'Tipp auf die Samen, die aufgegangen sind.'; return; }
+    if (!seeds.length && n && sw.count && n > sw.count) { err.textContent = `Du hast ${sw.count} Samen gesät.`; return; }
     const ph = await picker.result();
     const photoId = await savePhoto(ph.blobs);
     await updateSowing(sw.id, (x) => {
       const ki = x.plan.phases.findIndex((q) => q.key === 'keimen');
-      return { ...x, germinatedAt: date, germinated: n, phaseIdx: Math.max(x.phaseIdx, ki + 1), photos: [...(x.photos || []), ...(photoId ? [{ id: photoId, date, label: 'Gekeimt' }] : [])] };
+      const y = { ...x, germinatedAt: x.germinatedAt && x.germinatedAt < date ? x.germinatedAt : date, germinated: n, phaseIdx: Math.max(x.phaseIdx, ki + 1), photos: [...(x.photos || []), ...(photoId ? [{ id: photoId, date, label: 'Gekeimt' }] : [])] };
+      if (seeds.length) {
+        applySeeds(y, seedsOf(x).map((q) => (picked.has(q.n) && q.state !== 'up' ? { ...q, state: 'up', upAt: date } : !picked.has(q.n) && q.state === 'up' ? (({ upAt, ...rest }) => ({ ...rest, state: 'waiting' }))(q) : { ...q })));
+      }
+      return y;
     });
     close();
     toast('Gekeimt! Weiter geht es mit dem Keimling');
@@ -881,23 +1006,128 @@ function openGermSheet(sw) {
   sheet.showModal();
 }
 
+// Anzahl zum ersten Mal festlegen (laufende Aussaat ohne Anzahl)
+function openCountSheet(sw) {
+  sheet.innerHTML = sheetShell('Wie viele Samen?', sw.name, `
+    <label class="field"><span>Anzahl</span><input type="number" name="n" inputmode="numeric" min="1" max="200" value="${sw.count || ''}" placeholder="z. B. 4"></label>
+    <p class="muted small">Bis ${SEED_MAX} Samen dokumentierst du jeden einzeln. Ändern geht später mit Plus und Minus.</p>`, 'Speichern');
+  const form = sheet.querySelector('form');
+  form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const n = Math.min(200, parseInt(form.n.value, 10) || 0);
+    if (n < 1) { form.querySelector('.form-error').textContent = 'Trag mindestens einen Samen ein.'; return; }
+    await updateSowing(sw.id, (x) => {
+      x.count = n;
+      if (n <= SEED_MAX) applySeeds(x, resizeSeeds(seedsOf(x), n));
+      return x;
+    });
+    sheet.close();
+    toast(n <= SEED_MAX ? `${n} ${n === 1 ? 'Samen' : 'Samen'}, jeder einzeln` : `${n} Samen`);
+    render();
+  });
+  sheet.showModal();
+}
+
+// Ein Samen: Zustand, Datum, Foto und Notiz
+async function openSeedSheet(sw, n) {
+  const today = D.todayISO();
+  const s0 = seedsOf(sw).find((x) => x.n === n);
+  if (!s0) return;
+  const urls = [];
+  const photo = s0.photoId ? await photoUrl(s0.photoId, 'full', urls) : null;
+  const plant = s0.plantId ? await db.get('plants', s0.plantId) : null;
+  const dateOf = (st) => (st === 'gone' ? s0.goneAt : s0.upAt) || today;
+  const min = s0.sownAt || sw.sownAt || '';
+  sheet.innerHTML = sheetShell(`Samen ${n}`, sw.name, `
+    ${s0.state === 'plant' ? `<p class="seed-plant">${icon.pot}<span>Ist jetzt eine eigene Pflanze${plant ? `: <a class="text-link" href="#/plant/${esc(plant.id)}">${esc(plant.name)}</a>` : ''}</span></p>`
+    : `<div class="seg seed-seg" role="group" aria-label="Zustand">${[['waiting', 'Liegt noch'], ['up', 'Gekeimt'], ['gone', 'Weg']].map(([k, l]) => `<button type="button" class="seg-btn" data-state="${k}" aria-pressed="${s0.state === k}">${l}</button>`).join('')}</div>
+    <label class="field seed-date" ${s0.state === 'waiting' ? 'hidden' : ''}><span data-date-label>${s0.state === 'gone' ? 'Weg seit' : 'Gekeimt am'}</span><input type="date" name="date" value="${dateOf(s0.state)}" min="${min}" max="${today}"></label>`}
+    ${s0.upAt && s0.state !== 'up' ? `<p class="muted small">Gekeimt am ${esc(D.formatFull(s0.upAt))}.</p>` : ''}
+    ${s0.sownAt ? `<p class="muted small">Später dazugekommen, gesät am ${esc(D.formatFull(s0.sownAt))}.</p>` : ''}
+    ${photoPicker('sdphoto', 'Foto hinzufügen')}
+    <label class="field"><span>Notiz <em>optional</em></span><textarea name="note" rows="2" placeholder="z. B. schwimmt oben, Keimling wirkt kräftig">${esc(s0.note || '')}</textarea></label>`, 'Speichern');
+  const form = sheet.querySelector('form');
+  const picker = bindPhotoPicker(sheet, 'sdphoto', photo);
+  const close = () => { picker.cleanup(); urls.forEach(URL.revokeObjectURL); sheet.close(); };
+  let state = s0.state;
+  form.querySelector('[data-cancel]').addEventListener('click', close);
+  form.querySelectorAll('[data-state]').forEach((b) => b.addEventListener('click', () => {
+    state = b.dataset.state;
+    form.querySelectorAll('[data-state]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    const box = form.querySelector('.seed-date');
+    box.hidden = state === 'waiting';
+    box.querySelector('[data-date-label]').textContent = state === 'gone' ? 'Weg seit' : 'Gekeimt am';
+    form.date.value = dateOf(state);
+  }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = form.querySelector('.form-error');
+    const date = form.date?.value || today;
+    if (state !== 'waiting' && state !== 'plant' && (date > today || (min && date < min))) { err.textContent = 'Das Datum muss zwischen Säen und heute liegen.'; return; }
+    const ph = await picker.result();
+    let photoId = s0.photoId || null;
+    if (ph.blobs) photoId = await savePhoto(ph.blobs);
+    else if (ph.removed) photoId = null;
+    const note = form.note.value.trim();
+    let event = null;
+    await updateSowing(sw.id, (x) => {
+      const list = seedsOf(x).map((q) => ({ ...q }));
+      const t = list.find((q) => q.n === n);
+      if (!t) return x;
+      const prev = t.state;
+      t.state = state;
+      if (state === 'up') t.upAt = date;
+      else if (state === 'waiting') delete t.upAt;
+      if (state === 'gone') t.goneAt = date; else delete t.goneAt;
+      if (note) t.note = note; else delete t.note;
+      if (photoId) t.photoId = photoId; else delete t.photoId;
+      event = applySeeds(x, list);
+      // Versehentlich „Gekeimt“ getippt und zurückgenommen: wieder zurück zum Keimen
+      const ki = x.plan.phases.findIndex((q) => q.key === 'keimen');
+      if (prev === 'up' && state !== 'up' && !list.some(isUp) && x.status === 'active' && ki >= 0 && x.phaseIdx === ki + 1) {
+        x.phaseIdx = ki;
+        x.germinatedAt = null;
+        event = 'back';
+      }
+      return x;
+    });
+    if (s0.photoId && photoId !== s0.photoId) {
+      const used = (await db.all('plants')).some((pl) => pl.photoId === s0.photoId || pl.coverPhotoId === s0.photoId);
+      if (!used) await db.del('photos', s0.photoId);
+    }
+    close();
+    if (event === 'germ') { toast('Gekeimt! Weiter geht es mit dem Keimling'); G.celebrate('leaves'); }
+    else if (event === 'back') toast('Zurück bei „Keimen lassen“');
+    else toast(`Samen ${n} gespeichert`);
+    render();
+  });
+  sheet.showModal();
+}
+
 function openAdoptSheet(sw) {
   const max = Math.max(1, Math.min(12, sw.germinated || sw.count || 12));
+  const ups = seedsOf(sw).filter((x) => x.state === 'up');
   sheet.innerHTML = sheetShell('Als Pflanze übernehmen', sw.name, `
     <label class="field"><span>Name</span><input name="name" value="${esc(sw.name.replace(/[„“]/g, ''))}" autocomplete="off"></label>
-    <label class="field"><span>Wie viele Pflanzen sollen in die App?</span><input type="number" name="n" inputmode="numeric" min="1" max="${max}" value="1"></label>
+    ${ups.length ? `<fieldset class="field seed-pick"><legend>Welche Samen kommen in die App?</legend>
+      <div class="seed-pick-row">${ups.map((x) => `<button type="button" class="seed-chip" data-pick="${x.n}" aria-pressed="true">${icon.sprout}<span>${x.n}</span></button>`).join('')}</div>
+    </fieldset>` : `<label class="field"><span>Wie viele Pflanzen sollen in die App?</span><input type="number" name="n" inputmode="numeric" min="1" max="${max}" value="1"></label>`}
     <p class="muted small">Bei mehr als einer bekommen sie Nummern, zum Beispiel „Tomate 1“ und „Tomate 2“.</p>
     <label class="field"><span>Standort <em>optional</em></span><input name="location" placeholder="z. B. Küche" autocomplete="off"></label>
     <p class="muted small sow-adopt-status" role="status"></p>`, 'Übernehmen');
   const form = sheet.querySelector('form');
   form.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  form.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'))));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = form.querySelector('.form-error');
     const status = form.querySelector('.sow-adopt-status');
     const name = form.name.value.trim();
-    const n = Math.min(max, Math.max(1, parseInt(form.n.value, 10) || 1));
+    const chosen = ups.filter((x) => form.querySelector(`[data-pick="${x.n}"]`)?.getAttribute('aria-pressed') === 'true');
+    const n = ups.length ? chosen.length : Math.min(max, Math.max(1, parseInt(form.n.value, 10) || 1));
     if (!name) { err.textContent = 'Gib der Pflanze einen Namen.'; return; }
+    if (!n) { err.textContent = 'Tipp auf die Samen, die in die App sollen.'; return; }
     const submit = form.querySelector('[type=submit]');
     submit.disabled = true;
     err.textContent = '';
@@ -916,26 +1146,35 @@ function openAdoptSheet(sw) {
       const photo = [...(sw.photos || [])].reverse().find((x) => x.label === 'Gekeimt');
       const ids = [];
       for (let i = 0; i < n; i += 1) {
+        const seed = chosen[i] || null;
         const plant = {
           id: uid(),
           createdAt: Date.now() + i,
           name: n > 1 ? `${name} ${i + 1}` : name,
           speciesId: species.id,
           location: form.location.value.trim(),
-          photoId: i === 0 && photo ? photo.id : null,
+          photoId: seed?.photoId || (i === 0 && photo ? photo.id : null),
           customSummer: plantCare && plantCare.plantSummer !== species.waterSummer ? plantCare.plantSummer : null,
           customWinter: plantCare && plantCare.plantWinter !== species.waterWinter ? plantCare.plantWinter : null,
           intervalReason: plantCare?.intervalReason || '',
           context: { potSize: 'klein, bis 12 cm Durchmesser' },
           soil: '',
-          notes: `Aus Samen gezogen, gesät am ${D.formatFull(sw.sownAt || today)}.`,
+          notes: [`Aus Samen gezogen${seed ? ` (Samen ${seed.n})` : ''}, gesät am ${D.formatFull(seed?.sownAt || sw.sownAt || today)}${seed?.upAt ? `, gekeimt am ${D.formatFull(seed.upAt)}` : ''}.`, seed?.note || ''].filter(Boolean).join('\n'),
           fromSowing: sw.id,
         };
+        if (seed) seed.plantId = plant.id;
         await db.put('plants', plant);
         await db.put('events', { id: uid(), plantId: plant.id, type: 'water', date: today, note: 'Eingetopft und angegossen', photoId: null, createdAt: Date.now() + i });
         ids.push(plant.id);
       }
-      await updateSowing(sw.id, (x) => ({ ...x, status: 'done', pottedAt: today, endedAt: today, plantIds: ids, phaseIdx: x.plan.phases.length - 1, checks: { ...x.checks, [x.plan.phases.length - 1]: x.plan.phases[x.plan.phases.length - 1].steps.map((_, i) => i) } }));
+      await updateSowing(sw.id, (x) => {
+        const y = { ...x, status: 'done', pottedAt: today, endedAt: today, plantIds: ids, phaseIdx: x.plan.phases.length - 1, checks: { ...x.checks, [x.plan.phases.length - 1]: x.plan.phases[x.plan.phases.length - 1].steps.map((_, i) => i) } };
+        if (chosen.length) {
+          const by = new Map(chosen.map((q) => [q.n, q.plantId]));
+          y.seeds = seedsOf(x).map((q) => (by.has(q.n) ? { ...q, state: 'plant', plantId: by.get(q.n) } : { ...q }));
+        }
+        return y;
+      });
       requestPersistence();
       sheet.close();
       toast(n > 1 ? `${n} Pflanzen übernommen` : `${name} übernommen`);

@@ -37,7 +37,7 @@ import * as Bulk from './bulk.js';
 import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 
-export const APP_VERSION = '2.14.1';
+export const APP_VERSION = '2.15.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

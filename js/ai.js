@@ -1219,6 +1219,7 @@ export async function askSowing({ sow, question, photoBlob = null, previous = []
         : sow.sownAt ? `Gesät am ${formatFull(sow.sownAt)}, heute ist Tag ${day}.` : 'Noch nicht gesät.',
     sow.germinatedAt ? `Erste Keimlinge am ${formatFull(sow.germinatedAt)}${sow.germinated ? `, ${sow.germinated} gekeimt` : ''}.` : sow.sownAt && sow.status === 'active' ? 'Noch keine Keimlinge eingetragen.' : '',
     lastMoist ? `Zuletzt feucht gehalten am ${formatFull(lastMoist)}.` : '',
+    Array.isArray(sow.seeds) && sow.seeds.length ? `Jeder Samen einzeln: ${sow.seeds.map((x) => `Nr. ${x.n} ${{ waiting: 'liegt noch', up: `gekeimt${x.upAt ? ` am ${formatFull(x.upAt)}` : ''}`, gone: 'ist weg', plant: 'ist jetzt eine eigene Pflanze' }[x.state] || 'liegt noch'}${x.note ? ` (Notiz: ${x.note})` : ''}`).join('; ')}.` : '',
     Household.promptLine(),
     '',
     'Plan in Phasen:',

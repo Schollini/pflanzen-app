@@ -79,6 +79,15 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Jeder Samen einzeln (2.15.0)
+
+- Aussaat: Abschnitt „Deine Samen“ mit einer Karte je Samen (bis 24). Anzahl festlegen, auch bei einer laufenden Aussaat, und mit Plus und Minus ändern. Minus nimmt nur unberührte liegende Samen vom Ende weg; nach dem Säen dazugekommene Samen merken sich ihr eigenes Datum.
+- Je Samen: Zustand liegt noch, gekeimt oder weg, Datum, Foto und Notiz (`sw.seeds`: n, state waiting/up/gone/plant, upAt, goneAt, note, photoId, plantId, sownAt). Ältere Aussaaten mit Anzahl bekommen die Samen abgeleitet (`seedsOf`).
+- Keimt der erste Samen in der Phase „Keimen lassen“, geht es mit dem Keimling weiter. Wird „Gekeimt“ zurückgenommen und keiner ist mehr gekeimt, geht es zurück zum Keimen. „Gekeimt!“ fragt, welche Samen aufgegangen sind. Nach der Keimzeit lassen sich die übrigen auf einmal als weg markieren; sind alle weg, bietet die App „Aussaat beenden“ an.
+- Übernehmen: Auswahl der gekeimten Samen, je Samen eine Pflanze mit seinem Foto und seiner Notiz. Die Samen zeigen danach „Pflanze“ mit Link.
+- Die KI-Fragen kennen jeden Samen mit Zustand und Notiz. Mehr als 24 Samen: wie bisher nur die Anzahl.
+- Löschen einer Aussaat löscht keine Fotos mehr, die eine Pflanze noch nutzt.
+
 ## Fragen bei der Aussaat (2.14.1)
 
 - Aussaat-Seite: unten rechts zwei Knöpfe nebeneinander, „Begriffe“ (hell) und „Fragen“. Das Fenster ist dasselbe wie auf der Pflanzenseite (js/ask.js, `openAsk` mit einem Ziel aus load, save, ask).
