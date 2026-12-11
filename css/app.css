@@ -2996,3 +2996,41 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-news .sec-head .text-link { font-size: 15px; }
 .fr-myshare { margin-top: 20px; color: inherit; text-decoration: none; }
 .fr-hero .hero-actions { gap: 8px; }
+
+/* ---------- 2.12: Liste einfügen, Steckbrief fehlt */
+.lead-small { margin: 4px 0 14px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.note-box { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface-2, var(--surface)); border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.bl-list { list-style: none; margin: 0 0 14px; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.bl-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 12px 12px 14px; border-top: 1px solid var(--line); }
+.bl-row:first-child { border-top: 0; }
+.bl-row.is-unsure { background: var(--ochre-soft); }
+.bl-use {
+  appearance: none; -webkit-appearance: none; width: 26px; height: 26px; margin: 6px 0 0; border-radius: 50%;
+  border: 2px solid var(--dash, var(--line)); background: var(--surface); cursor: pointer; position: relative; flex: none;
+  padding: 0; box-sizing: border-box; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px;
+}
+.bl-use:checked { border-color: var(--moss-fill); background: var(--moss-fill); }
+.bl-use:checked::after { content: ''; position: absolute; left: 8px; top: 3.5px; width: 6px; height: 12px; border: solid var(--on-moss); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); box-sizing: border-box; }
+.bl-row:has(.bl-use:not(:checked)) .bl-fields { opacity: .5; }
+.bl-fields { display: grid; gap: 6px; min-width: 0; }
+.bl-fields input { width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 6px 8px; font: inherit; color: var(--ink); }
+.bl-fields input:focus { border-color: var(--line); background: var(--paper); outline: none; }
+.bl-fields .bl-name { font-weight: 650; font-size: 16px; }
+.bl-two { display: flex; gap: 8px; align-items: center; }
+.bl-two .bl-var { flex: 1; min-width: 0; }
+.bl-fields .bl-sci { font-style: italic; color: var(--ink-2); font-size: 15px; }
+.bl-fields .bl-var { font-size: 15px; border-color: var(--line); background: var(--paper); }
+.bl-src, .bl-note, .bl-known { padding: 0 8px; font-size: 13px; color: var(--ink-2); line-height: 1.35; }
+.bl-note { color: var(--ochre); }
+.bl-known { display: flex; align-items: center; gap: 4px; color: var(--moss); }
+.bl-known svg { width: 14px; height: 14px; }
+.bl-count { display: flex; align-items: center; gap: 6px; flex: none; font-size: 13px; color: var(--ink-2); }
+.bl-count input { width: 52px; padding: 7px 6px; text-align: center; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: inherit; color: var(--ink); }
+.bl-progress { display: flex; align-items: center; gap: 10px; margin: 8px 0; color: var(--ink-2); font-size: 15px; }
+.nodata-group .group-note { margin: -4px 0 10px; }
+.nodata-group .bl-fill { margin-bottom: 12px; }
+.status-card.is-nodata .care-buttons + .care-buttons { margin-top: 8px; }
+.wish-list-link { display: inline-block; margin-top: 10px; }
+.gauge.is-nodata { border-style: dashed; opacity: .55; }
+.row.is-nodata .row-due, .tile.is-nodata .tile-due { color: var(--ink-2); }
+.status-card.is-nodata .status-big { color: var(--ink-2); }

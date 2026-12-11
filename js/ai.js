@@ -567,7 +567,7 @@ export async function adviseCare({ plant, species, event, history = [], photoBlo
     `Heute ist der ${formatFull(today)} (${today}). Es ist ${isWinter(today) ? 'Winterhalbjahr (Oktober bis März)' : 'Sommerhalbjahr (April bis September)'}.`,
     'Wohnung in Deutschland, im Winter trockene Heizungsluft und wenig Licht.',
     '',
-    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}${plant.variety ? `, Sorte ‚${plant.variety}‘` : ''}.`,
     `Bisherige Gießabstände dieser Pflanze: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
     `Typische Düngemonate der Art: ${(species?.fertilizeMonths || []).join(', ') || 'unbekannt'}.`,
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
@@ -634,7 +634,7 @@ export async function estimateWater({ plant, species }) {
   const prompt = [
     'Du bist ein erfahrener Zimmerpflanzen-Gärtner. Schätze, wie viel Wasser diese Pflanze pro Gießgang braucht. Antworte auf Deutsch im vorgegebenen JSON-Format.',
     '',
-    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}${plant.variety ? `, Sorte ‚${plant.variety}‘` : ''}.`,
     `Topf: ${ctx.potSize || 'Größe unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}.`,
     `Platz: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,
     Climate.promptLine(plant),
@@ -937,6 +937,62 @@ export async function germanName(text) {
   return { name: s(out.json?.name), scientificName: s(out.json?.scientificName) };
 }
 
+// ---------- Liste von Pflanzennamen erkennen (eine Anfrage für alle)
+
+const LIST_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          input: str('Die Zeile genau so, wie sie in der Liste stand'),
+          isPlant: { type: 'boolean', description: 'false, wenn die Zeile keine Pflanze ist (z. B. Überschrift, Notiz, Zubehör)' },
+          commonName: str('Gebräuchlicher deutscher Name der Art, sonst der gängige Handelsname'),
+          scientificName: str('Botanischer Name der Art ohne Sorte, z. B. Vaccinium corymbosum'),
+          variety: str('Sortenname ohne Anführungszeichen, falls in der Zeile genannt, sonst leer'),
+          confidence: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'], description: 'Wie sicher die Zuordnung ist' },
+          note: str('Nur bei mittel oder niedrig: kurzer Hinweis, was unklar ist, z. B. „Gummibaum kann auch Ficus lyrata sein“'),
+        },
+        required: ['input', 'isPlant', 'commonName', 'scientificName', 'variety', 'confidence', 'note'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+export async function identifyList(lines) {
+  const out = await generateJson({
+    prompt: [
+      'Du bekommst eine Liste von Pflanzen, eine pro Zeile, so wie sie jemand aufgeschrieben hat: mit deutschen Trivialnamen, botanischen Namen, Sorten, Tippfehlern oder Abkürzungen.',
+      'Ordne jeder Zeile die passende Pflanzenart zu. Gib für jede Zeile genau einen Eintrag zurück, in derselben Reihenfolge, ohne Zeilen zusammenzufassen oder wegzulassen.',
+      'Steht eine Sorte in der Zeile (z. B. „Heidelbeere Bluecrop“, „Tomate Ochsenherz“, „Rose ‚Gloria Dei‘“), trenne sie als variety ab und nenne bei scientificName nur die Art.',
+      'Ist eine Zeile keine Pflanze, setze isPlant auf false. Erkennst du eine Pflanze nicht sicher, rate nicht ins Blaue: confidence niedrig und ein kurzer Hinweis.',
+      'Antworte auf Deutsch im vorgegebenen JSON-Format.',
+      '',
+      'Liste:',
+      ...lines.map((l, i) => `${i + 1}. ${l}`),
+    ].join('\n'),
+    schema: LIST_SCHEMA,
+    timeoutMs: 120000,
+  });
+  const items = Array.isArray(out.json?.items) ? out.json.items : [];
+  // Auf die Eingabe abbilden: notfalls über die Position, falls die KI den Text leicht verändert
+  return lines.map((line, i) => {
+    const it = items.find((x) => s(x?.input).toLowerCase() === line.toLowerCase()) || items[i] || {};
+    return {
+      input: line,
+      isPlant: it.isPlant !== false,
+      commonName: s(it.commonName),
+      scientificName: s(it.scientificName),
+      variety: s(it.variety).replace(/^['‘’‚"„“]+|['‘’‚"„“]+$/g, ''),
+      confidence: ['hoch', 'mittel', 'niedrig'].includes(it.confidence) ? it.confidence : 'niedrig',
+      note: s(it.note),
+    };
+  });
+}
+
 // ---------- Raumklima: Messgerät vom Foto ablesen
 
 const HYGRO_SCHEMA = {
@@ -1026,7 +1082,7 @@ export async function settlePlan({ plant, species, settle, today }) {
   const prompt = [
     'Du bist ein erfahrener Gärtner. Der Leser hat gerade eine Zimmerpflanze gekauft und nach Hause gebracht. Schreib ihm einen Plan für die Eingewöhnung in den ersten Wochen. Er ist Anfänger. Antworte auf Deutsch im vorgegebenen JSON-Format.',
     '',
-    `Art: ${species?.name || plant?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    `Art: ${species?.name || plant?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}${plant?.variety ? `, Sorte ‚${plant.variety}‘` : ''}.`,
     sh.light || species?.light ? `Licht laut Steckbrief: ${sh.light || species.light}` : '',
     sh.humidity || species?.humidity ? `Luftfeuchte laut Steckbrief: ${sh.humidity || species.humidity}` : '',
     sh.temp || species?.tempIdeal ? `Temperatur laut Steckbrief: ${sh.temp || species.tempIdeal}` : '',
@@ -1097,7 +1153,7 @@ export async function askPlant({ plant, species, history = [], question, photoBl
     'Du bist ein sehr erfahrener Zimmerpflanzen-Gärtner und beantwortest eine Frage zu genau dieser Pflanze. Antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
     '',
     `Heute ist der ${formatFull(today)}. Es ist ${isWinter(today) ? 'Winterhalbjahr' : 'Sommerhalbjahr'}. Wohnung in Deutschland.`,
-    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}.`,
+    `Pflanze: ${plant.name}, Art: ${species?.name || 'unbekannt'}${species?.scientificName ? ` (${species.scientificName})` : ''}${plant.variety ? `, Sorte ‚${plant.variety}‘` : ''}.`,
     plant.cutting && !plant.cutting.done ? `Das ist ein Ableger, aktuelles Stadium: ${plant.cutting.stage}, seit ${plant.cutting.startedAt}.` : '',
     `Gießabstände: Sommer alle ${plant.customSummer || species?.waterSummer || '?'} Tage, Winter alle ${plant.customWinter || species?.waterWinter || '?'} Tage.`,
     `Standort: ${plant.location ? `${plant.location}, ` : ''}Fenster ${ctx.windowDir || 'unbekannt'}, ${ctx.distance || 'Abstand unbekannt'}, Topf ${ctx.potSize || 'unbekannt'}, ${ctx.potMaterial || 'Material unbekannt'}, Heizung ${ctx.heating || 'unbekannt'}.`,

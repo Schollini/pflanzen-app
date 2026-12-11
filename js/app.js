@@ -33,8 +33,9 @@ import * as Focus from './focus.js';
 import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
+import * as Bulk from './bulk.js';
 
-export const APP_VERSION = '2.11.1';
+export const APP_VERSION = '2.12.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -128,6 +129,10 @@ function intervalFor(plant, species, iso) {
 }
 
 function plantStatus(plant, species, events, today) {
+  if (lacksProfile(plant, species)) {
+    const w = (events || []).find((e) => e.type === 'water' && e.date <= today);
+    return { state: 'nodata', last: w ? w.date : null, next: null, daysLeft: 9999, interval: null, fill: 0 };
+  }
   if (Twin.applies(plant)) {
     const a = Twin.analyze(plant, species, events, today);
     if (!a.lastWater) return { state: 'unknown', last: null, next: today, daysLeft: 0, interval: a.expectedGap, fill: 0, twin: a };
@@ -155,6 +160,7 @@ function statusText(st, p = null) {
     if (st.daysLeft === 0) return 'Heute Wasser wechseln';
     return `Wasser wechseln ${D.relativeDue(st.daysLeft)}`;
   }
+  if (st.state === 'nodata') return 'Steckbrief fehlt';
   if (st.state === 'unknown') return 'Noch kein Gießen eingetragen';
   if (st.daysLeft === 0) return 'Heute gießen';
   return `Gießen ${D.relativeDue(st.daysLeft)}`;
@@ -358,15 +364,25 @@ function setHomePrefs(p) {
 }
 
 // Ob eine Pflanze in Gießrunde und Fälligkeiten zählt
-function needsWater(p) { return !p.archived; }
+// Steckbrief fehlt: Art ohne Pflegewerte (z. B. aus einer eingefügten Liste) und keine eigenen Abstände.
+// Solche Pflanzen erinnern nicht ans Gießen, bis der Steckbrief ergänzt ist.
+function lacksProfile(plant, species) {
+  return !!species?.incomplete && !num(plant?.customSummer) && !Cut.isActiveCutting(plant);
+}
+function needsWater(p, sp) { return !p.archived && !lacksProfile(p, sp); }
 
+// Sorte in deutschen einfachen Anführungszeichen hinter der Art, z. B. Heidelbeere ‚Bluecrop‘
+// Steckt die Sorte schon im eigenen Namen der Pflanze, nicht doppelt nennen
+export const withVariety = (name, p) => [name, p?.variety && !String(p.name || '').toLowerCase().includes(p.variety.toLowerCase()) ? `‚${p.variety}‘` : ''].filter(Boolean).join(' ');
+const cleanVariety = (x) => String(x || '').trim().replace(/^['‘’‚"„“`´]+|['‘’‚"„“`´]+$/g, '').trim().slice(0, 60);
 const rowMeta = (p, sp, group) => [
-  Cut.isActiveCutting(p) ? `Ableger, ${Cut.STAGES[p.cutting.stage]}` : sp?.name,
+  Cut.isActiveCutting(p) ? `Ableger, ${Cut.STAGES[p.cutting.stage]}` : withVariety(sp?.name, p),
   group === 'room' ? '' : p.location,
 ].filter(Boolean).join(', ');
 const waterLabel = (p) => (Cut.inWater(p) ? 'Wasserwechsel eintragen' : 'Gießen eintragen');
 
 function tileStatus(st, p) {
+  if (st.state === 'nodata') return 'Steckbrief fehlt';
   if (st.state === 'unknown') return Cut.inWater(p) ? 'Wasser wechseln' : 'Noch nie gegossen';
   if (st.daysLeft < 0) return `${-st.daysLeft} ${st.daysLeft === -1 ? 'Tag' : 'Tage'} überfällig`;
   if (st.daysLeft === 0) return Cut.inWater(p) ? 'Heute Wasser wechseln' : 'Heute gießen';
@@ -404,6 +420,7 @@ async function viewHome(urls) {
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
         <a class="text-link" href="#/sow/new?back=/">Oder Samen aussäen</a>
         <a class="text-link" href="#/plant/new">Ohne KI von Hand anlegen</a>
+        <a class="text-link" href="#/plant/list">Viele Pflanzen? Liste einfügen</a>
         ${data.allPlants.length ? `<a class="text-link" href="#/archive">Archiv ansehen</a>` : ''}
       </div>`,
       bind() { Sow.bindSowButtons(app); Friends.bindHome(app); },
@@ -423,6 +440,7 @@ async function viewHome(urls) {
   const due = items.filter((i) => ['overdue', 'today', 'unknown'].includes(i.st.state));
   const soon = items.filter((i) => i.st.state === 'soon');
   const later = items.filter((i) => i.st.state === 'ok');
+  const noData = items.filter((i) => i.st.state === 'nodata').sort((a, b) => a.p.name.localeCompare(b.p.name, 'de'));
   const byDue = (a, b) => a.st.daysLeft - b.st.daysLeft || a.p.name.localeCompare(b.p.name, 'de');
   [due, soon, later].forEach((g) => g.sort(byDue));
 
@@ -485,6 +503,15 @@ async function viewHome(urls) {
   } else {
     groupsHtml = group('Heute gießen', due) + group('In den nächsten Tagen', soon) + group('Später', later);
   }
+  // Pflanzen ohne Steckbrief: eigene Gruppe am Ende (in der Raum-Ansicht stehen sie bei ihrem Raum)
+  if (noData.length && prefs.layout !== 'scene' && prefs.group !== 'room') {
+    groupsHtml += `<section class="group nodata-group">
+      <h2 class="group-title">Steckbrief fehlt <span class="count">${noData.length}</span></h2>
+      <p class="muted small group-note">Diese Pflanzen erinnern noch nicht ans Gießen.${AI.hasKey() ? ' Die KI kann die Steckbriefe ergänzen.' : ''}</p>
+      ${Bulk.fillButton(noData.map((i) => i.sp))}
+      ${list(noData)}
+    </section>`;
+  }
 
   const roundBtn = due.length
     ? `<a class="btn primary block round-start" href="#/round">${icon.drop}<span>Gießrunde starten</span><span class="badge">${due.length}</span></a>`
@@ -546,6 +573,7 @@ async function viewHome(urls) {
       Sow.bindSowButtons(app);
       Settle.bindHome(app, data);
       Friends.bindHome(app);
+      Bulk.bindFill(app);
       app.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
         setHomePrefs({ ...homePrefs(), [b.dataset.pref]: b.dataset.v });
         render();
@@ -683,7 +711,8 @@ async function viewPlant(urls, id) {
 
   const lastWaterEv = events.find((e) => e.type === 'water' && e.date <= today);
   const guessed = !!lastWaterEv?.estimated && lastWaterEv.date === st.last;
-  const nextLine = st.state === 'unknown'
+  const nextLine = st.state === 'nodata' ? ''
+    : st.state === 'unknown'
     ? 'Trag das letzte Gießen ein, dann wird der Termin berechnet.'
     : `${st.daysLeft < 0 ? 'Fällig seit' : 'Nächstes Mal'} ${D.formatShort(st.next)}, ${guessed ? 'geschätzt aus der Fingerprobe beim Kauf' : `zuletzt ${D.relativePast(D.diffDays(st.last, today))}`}`;
 
@@ -744,7 +773,7 @@ async function viewPlant(urls, id) {
 
   const titles = `<div class="p-text">
         <h1 class="p-name">${esc(plant.name)}</h1>
-        <p class="p-meta">${esc([species?.name, plant.location].filter(Boolean).join(', '))}</p>
+        <p class="p-meta">${esc([withVariety(species?.name, plant), plant.location].filter(Boolean).join(', '))}</p>
         ${species?.scientificName ? `<p class="sci">${esc(species.scientificName)}</p>` : ''}
       </div>`;
   const headHtml = full
@@ -771,7 +800,19 @@ async function viewPlant(urls, id) {
       <p class="muted small">Verlauf, Fotos und EP bleiben erhalten. Gießen, Aufgaben und Erinnerungen ruhen.</p>
       <button type="button" class="btn ghost" id="unarchive">${icon.undo}<span>Zurückholen</span></button>
     </section>` : '') + `
-    ${arch ? '' : `<section class="status-card is-${st.state}">
+    ${arch || st.state !== 'nodata' ? '' : `<section class="status-card is-nodata">
+      <p class="status-big">Steckbrief fehlt</p>
+      <p class="status-line">Ohne Gießabstände erinnert ${esc(plant.name)} noch nicht ans Gießen. Ergänze den Steckbrief, dann rechnet die App mit.</p>
+      ${Bulk.filling() ? Bulk.fillButton([species]) : `<div class="care-buttons">
+        ${AI.hasKey() ? `<button class="btn primary" type="button" data-fill-profiles="${esc(species.id)}">${icon.scan}<span>Mit KI ergänzen</span></button>` : ''}
+        <a class="btn ${AI.hasKey() ? 'ghost' : 'primary'}" href="#/species/${esc(species.id)}/edit">${icon.edit}<span>Selbst eintragen</span></a>
+      </div>`}
+      <div class="care-buttons">
+        <button class="btn ghost" type="button" id="water-open">${icon.drop}<span>Gießen eintragen</span></button>
+        <button class="btn ghost" type="button" id="care-open">${icon.plus}<span>Pflege</span></button>
+      </div>
+    </section>`}
+    ${arch || st.state === 'nodata' ? '' : `<section class="status-card is-${st.state}">
       <div class="status-row">
         <p class="status-big">${esc(statusText(st, plant))}</p>
         <span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>
@@ -835,6 +876,7 @@ async function viewPlant(urls, id) {
         });
       }
       app.querySelector('#water-open')?.addEventListener('click', () => openCareSheet(plant, 'water'));
+      Bulk.bindFill(app);
       app.querySelector('#moist-btn')?.addEventListener('click', (e) => markMoist(plant.id, e.currentTarget));
       app.querySelector('#care-open')?.addEventListener('click', () => openCareSheet(plant, 'fertilize'));
       app.querySelector('#unarchive')?.addEventListener('click', async () => {
@@ -1289,7 +1331,7 @@ async function viewArchive(urls) {
       <span class="thumb">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${G.plantFigure({ level: 2, seed: p.id, kind: G.leafKind(sp) })}</span>`}</span>
       <span class="row-text">
         <span class="row-name">${esc(p.name)}</span>
-        <span class="row-meta">${esc([sp?.name, ARCHIVE_REASON[p.archived.reason]].filter(Boolean).join(', '))}</span>
+        <span class="row-meta">${esc([withVariety(sp?.name, p), ARCHIVE_REASON[p.archived.reason]].filter(Boolean).join(', '))}</span>
         <span class="row-due">Seit ${esc(D.formatFull(p.archived.date))}</span>
       </span>
     </a></li>`;
@@ -1314,6 +1356,7 @@ async function viewPlantForm(urls, id, params, path) {
   const v = draft ? draft.values : {
     name: plant?.name || '',
     speciesId: plant?.speciesId || '',
+    variety: plant?.variety || '',
     location: plant?.location || '',
     lastWatered: '',
     customSummer: plant?.customSummer || '',
@@ -1349,6 +1392,7 @@ async function viewPlantForm(urls, id, params, path) {
         </select>
         <a href="#" class="text-link" id="new-species">Neue Art anlegen</a>
       </div>
+      <label class="field"><span>Sorte <em>optional</em></span><input name="variety" value="${esc(v.variety)}" placeholder="z. B. Bluecrop" autocomplete="off" autocapitalize="words"><small>Steht oft auf dem Etikett, vor allem bei Obst, Gemüse und Rosen.</small></label>
       <label class="field"><span>Raum <em>optional</em></span><input name="location" value="${esc(v.location)}" list="locations" placeholder="z. B. Wohnzimmer" autocomplete="off"><small>Pflanzen im selben Raum teilen sich das Raumklima. Fenster und Abstand stehen weiter unten.</small></label>
       <datalist id="locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
       <details class="more place-more" ${[...PLACE_KEYS, ...POT_KEYS].some((k) => ctxNow[k]) ? 'open' : ''}>
@@ -1394,7 +1438,7 @@ async function viewPlantForm(urls, id, params, path) {
       const picker = bindPhotoPicker(app, 'pphoto', currentPhoto, () => { photoRemoved = true; });
       if (draft && draft.photoBlobs) picker.setBlobs(draft.photoBlobs);
       const getStart = Settle.bindStartField(form);
-      const values = () => Object.fromEntries(['name', 'speciesId', 'location', 'lastWatered', 'customSummer', 'customWinter', 'mlSummer', 'mlWinter', 'notes']
+      const values = () => Object.fromEntries(['name', 'speciesId', 'variety', 'location', 'lastWatered', 'customSummer', 'customWinter', 'mlSummer', 'mlWinter', 'notes']
         .map((k) => [k, form[k] ? form[k].value : '']));
 
       let kiMl = plant?.waterMl?.source === 'ki' ? { ...plant.waterMl } : null;
@@ -1454,6 +1498,8 @@ async function viewPlantForm(urls, id, params, path) {
           const record = plant ? { ...plant } : { id: uid(), createdAt: Date.now(), photoId: null };
           record.name = val.name.trim();
           record.speciesId = val.speciesId;
+          record.variety = cleanVariety(val.variety);
+          if (!record.variety) delete record.variety;
           record.location = val.location.trim();
           record.customSummer = num(val.customSummer);
           record.customWinter = num(val.customWinter);
@@ -1713,6 +1759,7 @@ async function viewSpeciesForm(urls, id, params) {
           problems: form.problems.value.trim(),
         };
         if (!Number.isFinite(record.tempMinC)) record.tempMinC = null;
+        delete record.incomplete;
         try {
           await db.put('species', record);
           requestPersistence();
@@ -2257,6 +2304,7 @@ async function viewScan(urls, params = new URLSearchParams()) {
         <p>Für die Erkennung per Foto braucht die App einen kostenlosen KI-Schlüssel von Google. Das Einrichten dauert etwa zwei Minuten.</p>
         <a class="btn primary" href="#/settings">KI einrichten</a>
         <a class="text-link" href="#/plant/new${fresh ? '?fresh=1' : ''}">Ohne KI von Hand anlegen</a>
+        <a class="text-link" href="#/plant/list">Viele Pflanzen auf einmal? Liste einfügen</a>
       </div>`,
       title: 'Neue Pflanze',
     };
@@ -2345,7 +2393,8 @@ async function viewScan(urls, params = new URLSearchParams()) {
           </section>
           <p class="form-error" role="alert">${esc(state.error)}</p>
           <button type="button" class="btn primary block" id="analyze" ${state.blobs ? '' : 'disabled'}>${icon.scan}<span>Pflanze analysieren</span></button>
-          <a class="text-link center" href="#/plant/new${fresh ? '?fresh=1' : ''}">Ohne KI von Hand anlegen</a>`;
+          <a class="text-link center" href="#/plant/new${fresh ? '?fresh=1' : ''}">Ohne KI von Hand anlegen</a>
+          <a class="text-link center" href="#/plant/list">Viele Pflanzen auf einmal? Liste einfügen</a>`;
 
         const status = root.querySelector('.photo-status');
         // Nur die beiden Knöpfe fürs Hauptfoto. Die Zusatzfotos (Blatt, Unterseite, Blüte) haben eigene Felder
@@ -2554,6 +2603,7 @@ async function viewScan(urls, params = new URLSearchParams()) {
             </div>` : ''}
 
             <label class="field"><span>Name</span><input name="name" value="${esc(idn.commonName || idn.scientificName)}" autocomplete="off" required></label>
+            <label class="field"><span>Sorte <em>optional</em></span><input name="variety" placeholder="z. B. Bluecrop" autocomplete="off" autocapitalize="words"></label>
             <label class="field"><span>Raum <em>optional</em></span><input name="location" list="scan-locations" placeholder="z. B. Wohnzimmer" autocomplete="off"></label>
             <datalist id="scan-locations">${locations.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
             ${Settle.startFieldHtml(today, '', fresh)}
@@ -2608,6 +2658,7 @@ async function viewScan(urls, params = new URLSearchParams()) {
               createdAt: Date.now(),
               name,
               speciesId: species.id,
+              ...(cleanVariety(form.variety?.value) ? { variety: cleanVariety(form.variety.value) } : {}),
               location: form.location.value.trim(),
               photoId: await savePhoto(state.blobs),
               customSummer: pSummer !== num(species.waterSummer) ? pSummer : null,
@@ -2692,6 +2743,7 @@ const routes = [
   [/^\/$/, viewHome, 'home'],
   [/^\/plant\/new$/, (u, p, path) => viewPlantForm(u, null, p, path), null],
   [/^\/plant\/scan$/, (u, p) => viewScan(u, p), null],
+  [/^\/plant\/list$/, (u, p) => Bulk.viewList(u, p), null],
   [/^\/plant\/([^/]+)\/photos$/, (u, id, p) => viewPhotos(u, id, p), null],
   [/^\/plant\/([^/]+)\/ableger$/, (u, id) => viewGuide(u, id), null],
   [/^\/plant\/([^/]+)\/edit$/, (u, id, p, path) => viewPlantForm(u, id, p, path), null],
@@ -2832,7 +2884,7 @@ document.addEventListener('visibilitychange', () => {
   // aber nie in einem Formular (die Kamera-App würde sonst Eingaben löschen).
   if (document.visibilityState !== 'visible' || sheet.open || confirmDlg.open) return;
   const path = (location.hash.slice(1) || '/').split('?')[0];
-  if (path === '/' || path === '/species' || path === '/plan' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan'].includes(path))) render();
+  if (path === '/' || path === '/species' || path === '/plan' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan', '/plant/list'].includes(path))) render();
 });
 
 tabbar.innerHTML = `
@@ -2850,7 +2902,7 @@ Progress.applyGame();
 const calmPath = () => {
   if (sheet.open || confirmDlg.open) return false;
   const path = (location.hash.slice(1) || '/').split('?')[0];
-  return path === '/' || path === '/plan' || path === '/profile' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan'].includes(path));
+  return path === '/' || path === '/plan' || path === '/profile' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan', '/plant/list'].includes(path));
 };
 async function refreshWeather() {
   try {

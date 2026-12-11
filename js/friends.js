@@ -104,7 +104,8 @@ async function avatar(owner, profile, urls, size = '') {
 const nameOf = (f) => (f?.profile?.name || '').trim() || 'Ohne Namen';
 // Name einer geteilten Pflanze: den eigenen Namen nur, wenn der Besitzer ihn teilt, sonst die Art
 const ownName = (p) => (p?.name || '').trim();
-const plantTitle = (p) => ownName(p) || p?.species?.name || p?.species?.sci || 'Pflanze';
+const withVariety = (name, p) => [name, p?.variety ? `‚${p.variety}‘` : ''].filter(Boolean).join(' ');
+const plantTitle = (p) => ownName(p) || withVariety(p?.species?.name || p?.species?.sci, p) || 'Pflanze';
 // „Lenas“, aber „Jonas’“
 const genitive = (name) => (/[sßxz]$/i.test(name) ? `${name}’` : `${name}s`);
 
@@ -600,7 +601,7 @@ export async function viewFriend(urls, fid, asFid = null) {
       <span class="fr-tile-img">${await pic(owner, pl.cover, urls, pl)}${pl.status ? `<span class="fr-st is-${esc(pl.status.state)}" aria-hidden="true"></span>` : ''}</span>
       <span class="fr-tile-name">${esc(plantTitle(pl))}</span>
       ${pl.archived ? '<span class="fr-tile-sp">Im Archiv</span>'
-    : ownName(pl) ? `<span class="fr-tile-sp">${esc([pl.species?.name, pl.room].filter(Boolean).join(', '))}</span>`
+    : ownName(pl) ? `<span class="fr-tile-sp">${esc([withVariety(pl.species?.name, pl), pl.room].filter(Boolean).join(', '))}</span>`
       : `${pl.species?.sci ? `<span class="fr-tile-sp is-sci">${esc(pl.species.sci)}</span>` : ''}${pl.room ? `<span class="fr-tile-sp">${esc(pl.room)}</span>` : ''}`}
     </a></li>`);
   }
@@ -701,7 +702,7 @@ export async function viewFriendPlant(urls, fid, pid) {
     + `<div class="fp-hero">${hero}</div>
     <header class="fp-head">
       <h1 class="p-name">${esc(plantTitle(pl))}</h1>
-      ${ownName(pl) && sp.name ? `<p class="p-meta">${esc(sp.name)}</p>` : ''}
+      ${ownName(pl) && sp.name ? `<p class="p-meta">${esc(withVariety(sp.name, pl))}</p>` : ''}
       ${sp.sci ? `<p class="sci">${esc(sp.sci)}</p>` : ''}
       ${pl.room ? `<p class="p-meta">${esc(pl.room)}</p>` : ''}
       <p class="fp-owner">${isMe ? 'Bei dir' : `Bei ${esc(nameOf(f))}`} ${esc(sinceText(pl.since || today))}${Progress.gameOn() ? `, Stufe ${esc(pl.level || 1)}` : ''}</p>

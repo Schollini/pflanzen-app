@@ -93,6 +93,7 @@ export async function viewDiscover(urls = [], params = null) {
         </div>
       </li>`).join('')}</ul>` : '<p class="muted">Noch leer. Leg Vorschläge hier ab oder trag selbst etwas ein.</p>'}
       <div class="add-row"><input id="wish-new" placeholder="Pflanze hinzufügen" autocomplete="off"><button type="button" class="btn ghost" id="wish-add">${icon.plus}</button></div>
+      <a class="text-link small wish-list-link" href="#/plant/list?to=wish">Mehrere auf einmal? Liste einfügen</a>
     </section>
 
     <section class="block-sec">

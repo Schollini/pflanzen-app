@@ -16,8 +16,8 @@ export async function viewRound(urls) {
   const today = D.todayISO();
   const items = [];
   for (const p of data.plants) {
-    if (!needsWater(p)) continue;
     const sp = data.speciesById.get(p.speciesId);
+    if (!needsWater(p, sp)) continue;
     const evs = data.eventsByPlant.get(p.id) || [];
     const st = plantStatus(p, sp, evs, today);
     if (!['overdue', 'today', 'unknown'].includes(st.state)) continue;

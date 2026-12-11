@@ -260,6 +260,7 @@ export async function buildSnapshot({ force = false, share: forShare = null } = 
     plants.push({
       id: p.id,
       name: share.names ? (p.name || '').trim() : '',
+      variety: (p.variety || '').trim(),
       species: sp ? {
         name: sp.name || '',
         sci: sp.scientificName || '',

@@ -38,8 +38,8 @@ export async function viewPlan(urls) {
   const thumbs = new Map();
 
   for (const p of data.plants) {
-    if (!needsWater(p)) continue;
     const sp = data.speciesById.get(p.speciesId);
+    if (!needsWater(p, sp)) continue;
     const evs = data.eventsByPlant.get(p.id) || [];
     const st = plantStatus(p, sp, evs, today);
     thumbs.set(p.id, await photoUrl(coverPhotoId(p, evs), 'thumb', urls));

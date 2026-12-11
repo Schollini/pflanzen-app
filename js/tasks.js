@@ -39,6 +39,8 @@ export function computeTasks(data, pr, today) {
     const p = r.plant;
     if (p.archived) continue;
     const sp = data.speciesById.get(p.speciesId);
+    // Ohne Steckbrief noch keine Aufgaben, sonst wird eine eingefügte Liste sofort zur Hausaufgabe
+    if (sp?.incomplete && !p.customSummer) continue;
     const start = r.facts.start;
     const cutting = Cut.isActiveCutting(p);
     const add = (kind) => { if (!off.has(kind)) tasks.push({ id: `${kind}-${p.id}`, kind, plant: p, xp: TASK_RULES[kind].xp, ...KINDS[kind] }); };
@@ -65,6 +67,8 @@ export function upcoming(data, pr, today, end) {
     const p = r.plant;
     if (p.archived) continue;
     const sp = data.speciesById.get(p.speciesId);
+    // Ohne Steckbrief noch keine Aufgaben, sonst wird eine eingefügte Liste sofort zur Hausaufgabe
+    if (sp?.incomplete && !p.customSummer) continue;
     const start = r.facts.start;
     const cutting = Cut.isActiveCutting(p);
     const next = (kind) => {

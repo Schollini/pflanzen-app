@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Sorte und Liste einfügen (2.12.0)
+
+- Sorte: Jede Pflanze kann eine Sorte haben (Formular und Foto-Erkennung, Feld „Sorte“). Angezeigt wird sie hinter der Art in deutschen einfachen Anführungszeichen, z. B. „Heidelbeere ‚Bluecrop‘“, aber nicht doppelt, wenn sie schon im Namen steht. Die KI bekommt die Sorte bei Ratschlägen mit, Freunde sehen sie bei geteilten Pflanzen.
+- Liste einfügen (`#/plant/list`, `?to=wish` für die Wunschliste): Namen eine pro Zeile oder mit Kommas, „2x“ legt mehrere an. Mit KI-Schlüssel erkennt eine einzige Anfrage alle Zeilen (Art, botanischer Name, Sorte, Sicherheit). Danach eine Prüfliste: Unsichere Zeilen sind markiert, Nicht-Pflanzen ohne Haken. Ohne Schlüssel werden die Namen übernommen. Erreichbar über „Viele Pflanzen auf einmal? Liste einfügen“ beim Hinzufügen und auf der Wunschliste.
+- Steckbrief fehlt: Arten aus einer Liste haben noch keine Pflegewerte (`incomplete`). Ihre Pflanzen stehen auf der Startseite in einer eigenen Gruppe, erinnern nicht ans Gießen, tauchen nicht im Plan, in der Gießrunde oder bei den Aufgaben auf. Ergänzen per Knopf „… Steckbriefe mit KI ergänzen“ (eine Art nach der anderen, bei erschöpftem Kontingent Pause) oder selbst über „Art bearbeiten“; wer Gießwerte einträgt, macht den Steckbrief vollständig.
+
 ## Freunde neu aufgebaut (2.11.0)
 
 - Keine Reiter mehr. Die Seite „Freunde“ zeigt von oben nach unten: die Karte „Teilen einrichten“ (nur solange du nichts teilst), deine Freundesliste, „Neu bei deinen Freunden“, „Dein Teilen“ und die Knöpfe Einladen und Annehmen. Das Zahnrad oben ist weg, „Dein Teilen“ führt zu den Einstellungen.
