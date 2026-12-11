@@ -66,6 +66,19 @@ function apply(force = false) {
 }
 
 let retryTimer = null;
+// Verbinden darf nicht ewig hängen (2.19.1): nach 20 Sekunden gilt es als fehlgeschlagen und wird später neu versucht
+const CONNECT_LIMIT = 20000;
+const STEP_TEXT = { start: 'beim Laden', load: 'beim Laden', auth: 'bei der Anmeldung', identity: 'beim Schlüssel' };
+let connecting = null;
+export const connectStep = () => (connecting?.step ? connecting.step() : 'load');
+function withLimit(promise, ms, onLimit) {
+  let t;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(t)),
+    new Promise((_, reject) => { t = setTimeout(() => { onLimit(); reject(Object.assign(new Error('Zeit abgelaufen'), { limit: true })); }, ms); }),
+  ]);
+}
+
 async function applyNow(force) {
   const s = await Share.getSocial();
   const want = s.server && SERVERS[s.server.type] ? 'server' : 'off';
@@ -79,9 +92,14 @@ async function applyNow(force) {
   if (want === 'server') {
     status = 'connecting';
     notify();
+    let a = null;
+    let where = 'load';
     try {
-      const a = await SERVERS[s.server.type](s.server);
-      await a.connect({ onUpdate: (info) => { notify(info); friendsMaybeChanged(); }, onPhoto: (owner, ref, url) => photoListeners.forEach((fn) => fn(owner, ref, url)) });
+      a = await withLimit(Promise.resolve(SERVERS[s.server.type](s.server)), CONNECT_LIMIT, () => {});
+      connecting = a;
+      await withLimit(a.connect({ onUpdate: (info) => { notify(info); friendsMaybeChanged(); }, onPhoto: (owner, ref, url) => photoListeners.forEach((fn) => fn(owner, ref, url)) }),
+        CONNECT_LIMIT, () => { where = connectStep(); a.disconnect(); });
+      connecting = null;
       adapter = a;
       mode = 'server';
       status = 'online';
@@ -89,8 +107,11 @@ async function applyNow(force) {
       publishSoon(0);
     } catch (ex) {
       console.warn('Server nicht erreichbar', ex);
+      connecting = null;
       status = 'error';
-      lastError = navigator.onLine === false ? 'Keine Internetverbindung.' : 'Der Server ist gerade nicht erreichbar.';
+      lastError = navigator.onLine === false ? 'Keine Internetverbindung.'
+        : ex?.limit ? `Der Server antwortet gerade nicht (${STEP_TEXT[where] || 'beim Verbinden'}). Neuer Versuch in einer Minute.`
+          : 'Der Server ist gerade nicht erreichbar.';
       // Später erneut versuchen
       retryTimer = setTimeout(() => apply(true), 60000);
     }

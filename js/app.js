@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.19.0';
+export const APP_VERSION = '2.19.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

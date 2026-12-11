@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Freunde: kein endloses „Verbinde …“ mehr (2.19.1)
+
+- Beim Verbinden wartet die App nicht mehr darauf, dass der Server das eigene Dokument bestätigt. Antwortet er nicht (Netz, aufgebrauchtes Tageskontingent bei Firebase), blieb sonst „Verbinde …“ für immer stehen. Die Änderung liegt im Speicher auf dem iPhone und geht raus, sobald der Server wieder antwortet; Freunde und ihr letzter Stand erscheinen aus dem Speicher.
+- Hängt das Verbinden trotzdem länger als 20 Sekunden (z. B. bei der Anmeldung), erscheint „Der Server antwortet gerade nicht (bei der Anmeldung). Neuer Versuch in einer Minute.“ mit „Nochmal versuchen“. Ein abgebrochener Versuch hängt keine Beobachter mehr an (`connectGen`).
+- Die Freunde-Seite zeichnet sich neu, wenn sich der Verbindungsstand ändert (vorher nur, wenn sich Inhalte änderten).
+
 ## Aussaat-Ansicht wählbar, Pflanzen im Profil (2.19.0)
 
 - Aussaat: Über „Laufend N“ lässt sich die Ansicht wählen (`pflanzen.sowView`): große Karten zum Wischen (Standard), kleine Karten im Raster (zwei Spalten, Vorschaubilder) oder Kreise (rundes Bild, Ring = Phase im Plan, gelb wenn heute etwas zu tun ist). Im Raster und bei Kreisen steht „Heute“ über den Aussaaten, damit es bei vielen nicht nach unten rutscht.

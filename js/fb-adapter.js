@@ -49,6 +49,9 @@ export async function createFirebaseAdapter(config) {
   let notify = () => {};
   let onPhoto = () => {};
   let connected = false;
+  // Wo das Verbinden gerade steht (für die Anzeige, wenn es hängt) und welcher Versuch gilt (2.19.1)
+  let step = 'start';
+  let connectGen = 0;
   const friends = new Map(); // id → Freund (mit uid, key, pub, name, status)
   const snaps = new Map(); // id → entschlüsselter Stand (der für dich bestimmte, sonst der alte gemeinsame)
   const mainSnaps = new Map(); // id → Stand aus dem Hauptdokument (ältere App-Versionen) oder leer
@@ -343,17 +346,30 @@ export async function createFirebaseAdapter(config) {
     id: 'firebase',
     label: 'Firebase, verschlüsselt',
 
+    step: () => step,
+
     async connect({ onUpdate, onPhoto: photoCb }) {
+      const gen = ++connectGen;
+      const stale = () => gen !== connectGen;
       notify = onUpdate || (() => {});
       onPhoto = photoCb || (() => {});
+      step = 'auth';
       ({ auth, fs } = setup(F, config));
       const user = await waitForUser();
+      if (stale()) return;
       uid = user.uid;
+      step = 'identity';
       ident = await Share.identity();
       const movedFrom = ident.uid && ident.uid !== uid ? ident.uid : null;
       if (ident.uid !== uid) { ident = { ...ident, uid }; await Share.saveSocial({ identity: ident }); }
       for (const f of await Share.getFriends()) friends.set(f.id, f);
-      await F.setDoc(meRef(), { pub: ident.pub, friends: [...friends.values()].map((f) => f.uid) }, { merge: true });
+      if (stale()) return;
+      // Eigenes Dokument im Hintergrund schreiben. Nicht auf die Bestätigung des Servers warten:
+      // Antwortet er nicht (Netz, Tageskontingent), hing sonst „Verbinde …“ für immer (2.19.1).
+      // Die Änderung liegt im Speicher auf dem iPhone und geht raus, sobald der Server wieder antwortet.
+      step = 'online';
+      F.setDoc(meRef(), { pub: ident.pub, friends: [...friends.values()].map((f) => f.uid) }, { merge: true })
+        .catch((err) => console.warn('Eigenes Dokument', err));
       connected = true;
       // Neues iPhone mit eingespielter Sicherung: Freunden die neue Kennung mitteilen
       if (movedFrom) {
@@ -375,6 +391,7 @@ export async function createFirebaseAdapter(config) {
     },
 
     disconnect() {
+      connectGen += 1;
       connected = false;
       ownUnsubs.splice(0).forEach((u) => u());
       [...listeners.keys()].forEach(stopFriend);

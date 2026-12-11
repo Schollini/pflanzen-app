@@ -366,6 +366,8 @@ let renderedSig = '';
 async function contentSig() {
   const { friends, items, own } = await Social.feed();
   return JSON.stringify([
+    // Verbindungsstand gehört dazu, sonst bliebe „Verbinde …“ stehen, obwohl es längst einen Fehler gibt (2.19.1)
+    [Social.getMode(), Social.getStatus(), Social.getError()],
     friends.map((f) => [f.id, f.updatedAt, f.status, f.sharing]),
     Social.pending().map((w) => w.id),
     own ? [own.updatedAt, own.sharing] : null,
@@ -388,7 +390,8 @@ function serverIntro(sharing) {
       <li>${icon.user}<span>Kein Konto, kein Passwort. Ihr verbindet euch mit einem Code.</span></li>
     </ul>
     ${st === 'connecting' ? '<p class="fr-status" role="status"><span class="spinner" aria-hidden="true"></span>Verbinde …</p>' : ''}
-    ${st === 'error' ? `<p class="fr-status is-error" role="alert">${icon.alert}<span>${esc(Social.getError())}</span></p>` : ''}
+    ${st === 'error' ? `<p class="fr-status is-error" role="alert">${icon.alert}<span>${esc(Social.getError())}</span></p>
+      <button type="button" class="btn ghost block" data-retry>${icon.refresh}<span>Nochmal versuchen</span></button>` : ''}
     <button type="button" class="btn primary block" data-invite>${icon.userPlus}<span>Freunde einladen</span></button>
     <button type="button" class="btn ghost block" data-accept>${icon.link}<span>Einladung annehmen</span></button>
     <a class="text-link fr-intro-share" href="#/friends/share">${sharing ? 'Was du teilst, ändern' : 'Erst festlegen, was du teilst'}</a>
@@ -457,6 +460,13 @@ export async function viewFriends(urls, params) {
       bind() {
         app.querySelector('[data-invite]')?.addEventListener('click', openInvite);
         app.querySelector('[data-accept]')?.addEventListener('click', () => openAccept());
+        app.querySelector('[data-retry]')?.addEventListener('click', async (e) => {
+          e.currentTarget.disabled = true;
+          const r = Social.reload();
+          await render();
+          await r;
+          render();
+        });
       },
     };
   }
