@@ -3082,3 +3082,9 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .tour-q { margin: 4px 0 0; font-weight: 650; font-size: 17px; }
 .tour-card .tour-actions.two:has([data-mode]) { grid-template-columns: 1fr; gap: 8px; }
 .tour-actions [data-mode] { white-space: normal; }
+
+/* Aussaat: „Begriffe“ und „Fragen“ nebeneinander unten rechts */
+.fab-row { position: fixed; z-index: 30; right: max(16px, calc((100vw - 640px) / 2 + 16px)); bottom: calc(18px + var(--safe-bottom)); display: flex; gap: 8px; align-items: center; }
+.fab-row .terms-fab { position: static; }
+.terms-fab.is-second { background: var(--surface); color: var(--moss); box-shadow: 0 0 0 1px var(--line), 0 8px 22px -10px rgba(24, 34, 28, .45); }
+.terms-fab.is-second .tf-n { background: var(--moss-soft); }

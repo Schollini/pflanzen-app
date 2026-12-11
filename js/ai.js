@@ -1194,6 +1194,59 @@ export async function askPlant({ plant, species, history = [], question, photoBl
   };
 }
 
+// Frage zu einer Aussaat: kennt Samen, Plan, aktuelle Phase und Verlauf
+const SOW_ASK_SCHEMA = {
+  ...ASK_SCHEMA,
+  properties: { ...ASK_SCHEMA.properties, answer: str('Antwort in höchstens vier kurzen Sätzen, konkret für diese Aussaat') },
+};
+
+export async function askSowing({ sow, question, photoBlob = null, previous = [], brief = false }) {
+  const today = todayISO();
+  const p = sow.plan;
+  const pi = Math.min(sow.phaseIdx || 0, p.phases.length - 1);
+  const ph = p.phases[pi];
+  const day = sow.sownAt ? Math.round((Date.parse(today) - Date.parse(sow.sownAt)) / 864e5) : null;
+  const lastMoist = [...(sow.moist || [])].sort().pop();
+  const done = (sow.checks?.[pi] || []).length;
+  const lines = [
+    'Du bist ein erfahrener Gärtner und beantwortest eine Frage zu genau dieser Aussaat. Der Leser zieht Samen drinnen in Deutschland an und ist eher Anfänger. Antworte ausschließlich auf Deutsch im vorgegebenen JSON-Format.',
+    '',
+    `Heute ist der ${formatFull(today)}.`,
+    `Samen: ${sow.name}${p.seed?.scientificName ? ` (${p.seed.scientificName})` : ''}${sow.count ? `, ${sow.count} Stück` : ''}.`,
+    `Laut Plan: keimt nach ${p.germDaysMin} bis ${p.germDaysMax} Tagen${p.germTemp ? `, Keimtemperatur ${p.germTemp}` : ''}${p.lightGerm ? `, ${p.lightGerm}` : ''}${p.coverDaily ? ', mit Haube, täglich lüften' : ''}.`,
+    sow.status === 'done' ? 'Die Aussaat ist abgeschlossen, die Pflanzen stehen in eigenen Töpfen.'
+      : sow.status === 'failed' ? 'Die Aussaat wurde aufgegeben.'
+        : sow.sownAt ? `Gesät am ${formatFull(sow.sownAt)}, heute ist Tag ${day}.` : 'Noch nicht gesät.',
+    sow.germinatedAt ? `Erste Keimlinge am ${formatFull(sow.germinatedAt)}${sow.germinated ? `, ${sow.germinated} gekeimt` : ''}.` : sow.sownAt && sow.status === 'active' ? 'Noch keine Keimlinge eingetragen.' : '',
+    lastMoist ? `Zuletzt feucht gehalten am ${formatFull(lastMoist)}.` : '',
+    Household.promptLine(),
+    '',
+    'Plan in Phasen:',
+    ...p.phases.map((x, i) => `- ${i === pi && sow.status === 'active' ? '(JETZT) ' : ''}${x.title}, ${x.duration}: ${x.steps.map((st) => st.title || st.text).join('; ')}`),
+    sow.status === 'active' && ph ? `Aktuelle Phase: ${ph.title}, ${done} von ${ph.steps.length} Schritten erledigt.` : '',
+    ...(previous.length ? ['', 'Frühere Fragen dazu:', ...previous.slice(0, 3).map((q) => `- Frage: ${q.q} Antwort: ${q.a}`)] : []),
+    '',
+    `Frage: ${question}`,
+    '',
+    'Regeln:',
+    '- Beziehe dich auf diese Samen, die aktuelle Phase und den Plan. Keine allgemeinen Textbausteine.',
+    '- Fragt der Leser nach Erde, Töpfen oder Zubehör, sag klar, ob es passt und worauf er achten muss.',
+    '- Sei ehrlich, wenn etwas aus der Ferne nicht sicher zu sagen ist, und sag, woran man es erkennt.',
+    '- Haben Kinder oder Tiere Samen gegessen, rate dazu, sofort Tierarzt oder Giftnotruf anzurufen.',
+    photoBlob ? '- Ein aktuelles Foto ist dabei. Nutze, was darauf zu sehen ist.' : '',
+    brief ? '- Die Person ist Einsteiger: Antworte kurz und einfach, höchstens drei kurze Sätze ohne Fachwörter, höchstens zwei Schritte.' : '',
+  ];
+  const out = await generateJson({ prompt: lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n'), schema: SOW_ASK_SCHEMA, photoBlob, timeoutMs: 90000 });
+  const j = out.json || {};
+  return {
+    answer: s(j.answer),
+    steps: (Array.isArray(j.steps) ? j.steps : []).map(s).filter(Boolean).slice(0, 3),
+    followUps: (Array.isArray(j.followUps) ? j.followUps : []).map(s).filter(Boolean).slice(0, 3),
+    usedModel: out.usedModel,
+    fallbackFrom: out.fallbackFrom,
+  };
+}
+
 // ---------- Entdecken: Pflanzenvorschläge für einen Platz
 
 const SUGGEST_SCHEMA = {

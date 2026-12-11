@@ -5,6 +5,8 @@ import * as AI from './ai.js';
 import * as G from './game.js';
 import { icon } from './icons.js';
 import { termsButton, bindTerms } from './terms.js';
+import * as Ask from './ask.js';
+import * as Mode from './mode.js';
 import * as Cal from './calendar.js';
 import {
   app, esc, topBar, render, sheet, toast, go, confirmBox, photoUrl, savePhoto, photoPicker, bindPhotoPicker,
@@ -480,7 +482,7 @@ export async function viewSow(urls, id) {
   }
   if (sw.status === 'active' && st.germ === 'window') today_.push(`<p class="sow-today-line">${icon.sprout}<span>Jetzt können die ersten Keimlinge kommen. Schau jeden Tag nach.</span></p>`);
 
-  const html = head + `<div class="sow-page ${p.terms.length ? 'has-fab' : ''}">
+  const html = head + `<div class="sow-page has-fab">
     <section class="sow-hero">
       ${await sowThumb(sw, urls, 'sow-hero-img')}
       <div>
@@ -536,9 +538,9 @@ export async function viewSow(urls, id) {
       <ul class="guide-mistakes">${p.mistakes.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     </section>` : ''}
 
-    <p class="muted small guide-foot">Plan von der KI${sw.model ? ` (${esc(AI.modelName(sw.model))})` : ''}, erstellt am ${esc(D.formatFull(D.toISO(new Date(sw.createdAt))))}. Bei Fragen hilft der Tab „Fragen“ bei deinen Pflanzen.
+    <p class="muted small guide-foot">Plan von der KI${sw.model ? ` (${esc(AI.modelName(sw.model))})` : ''}, erstellt am ${esc(D.formatFull(D.toISO(new Date(sw.createdAt))))}.
       <button type="button" class="link-btn small danger-link" data-sow-act="delete">Aussaat löschen</button></p>
-    ${termsButton(p.terms)}
+    <div class="fab-row">${termsButton(p.terms, 'is-second')}${Ask.askButton((sw.qa || []).length, 'sow-ask')}</div>
   </div>`;
 
   return {
@@ -548,6 +550,7 @@ export async function viewSow(urls, id) {
       const root = app.querySelector('.sow-page');
       bindSowButtons(root);
       bindTerms(root, p.terms);
+      root.querySelector('#sow-ask').addEventListener('click', () => openSowAsk(sw.id));
       startTicker();
       root.querySelectorAll('[data-timer-start]').forEach((b) => b.addEventListener('click', () => {
         const [pi, si] = b.dataset.timerStart.split(':').map(Number);
@@ -689,6 +692,21 @@ const looksLatin = (sw) => {
   const sci = (sw.plan.seed.scientificName || '').trim().toLowerCase();
   return !!n && (n === sci || /^[a-z]+ [a-z-]+$/.test(n) && /[a-z]+(um|us|a|is|ii|ae|ensis|ii)$/.test(n.split(' ')[1]));
 };
+// Fragen zu dieser Aussaat: die KI kennt Samen, Plan, Phase und Verlauf
+const SOW_QUESTIONS = [
+  'Ist meine Erde dafür geeignet?',
+  'Ist das Schimmel oder normal?',
+  'Wann setze ich die Keimlinge um?',
+];
+function openSowAsk(id) {
+  return Ask.openAsk({
+    load: () => getSowing(id),
+    save: (rec) => updateSowing(id, (x) => { x.qa = rec.qa; return x; }),
+    ask: (rec, question, photoBlob) => AI.askSowing({ sow: rec, question, photoBlob, previous: rec.qa || [], brief: Mode.simple() }),
+    defaults: SOW_QUESTIONS,
+  }, render);
+}
+
 async function fixLatinName(sw) {
   if (sw.nameChecked || !AI.hasKey() || !looksLatin(sw)) return;
   const id = sw.id;

@@ -8,7 +8,7 @@ import * as Cal from './calendar.js';
 import { emptyArt, seasonInfo } from './art.js';
 import { viewRound } from './round.js';
 import * as Cut from './cuttings.js';
-import { askPanelHtml, bindAskPanel } from './ask.js';
+import * as Ask from './ask.js';
 import { viewPhotos, plantPhotos } from './gallery.js';
 import { viewStats, computeStats, statsCard } from './stats.js';
 import { startTour, tourDone } from './tour.js';
@@ -37,7 +37,7 @@ import * as Bulk from './bulk.js';
 import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 
-export const APP_VERSION = '2.14.0';
+export const APP_VERSION = '2.14.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -932,7 +932,7 @@ async function viewPlant(urls, id) {
       ${events.length ? `<ol class="timeline">${historyItems.join('')}</ol>` : '<p class="muted panel-note">Noch keine Einträge.</p>'}
     </section>
     <div class="fab-space" aria-hidden="true"></div>
-    <button type="button" class="terms-fab ask-fab" id="ask-fab" aria-haspopup="dialog">${icon.spark}<span>Fragen</span>${qaCount ? `<span class="tf-n" aria-label="${qaCount} gespeicherte Antworten">${qaCount}</span>` : ''}</button>`;
+    ${Ask.askButton(qaCount)}`;
 
   return {
     html,
@@ -1007,28 +1007,16 @@ function chipsFilter(list) {
 
 // ---------- Fragen an die KI (schwebender Knopf auf der Pflanzenseite)
 
-let askDirty = false;
-async function openAskSheet(plantId, species, events) {
-  const plant = await db.get('plants', plantId);
-  if (!plant) return;
-  sheet.innerHTML = `<div class="sheet-form ask-sheet">
-    <div class="sheet-grip" aria-hidden="true"></div>
-    <h2 class="sheet-title" tabindex="-1" autofocus>Frag etwas zu ${esc(plant.name)}</h2>
-    ${askPanelHtml(plant)}
-    <div class="sheet-actions ${AI.hasKey() ? 'single' : ''}">
-      ${AI.hasKey() ? '' : '<button type="button" class="btn primary" data-ai-setup>KI einrichten</button>'}
-      <button type="button" class="btn ghost" data-close>Schließen</button>
-    </div>
-  </div>`;
-  sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
-  sheet.querySelector('[data-ai-setup]')?.addEventListener('click', () => { sheet.close(); go('/settings?open=ai'); });
-  bindAskPanel(sheet, plant, species, events, () => { askDirty = true; openAskSheet(plantId, species, events); }, { brief: Mode.simple() });
-  if (!sheet.open) {
-    askDirty = false;
-    // Neue Antworten zählen auf dem Knopf mit: beim Schließen die Seite auffrischen
-    sheet.addEventListener('close', () => { if (askDirty) { askDirty = false; render(); } }, { once: true });
-    sheet.showModal();
-  }
+function openAskSheet(plantId, species, events) {
+  return Ask.openAsk({
+    load: () => db.get('plants', plantId),
+    save: (rec) => db.put('plants', rec),
+    ask: (rec, question, photoBlob) => AI.askPlant({ plant: rec, species, history: events, question, photoBlob, previous: rec.qa || [], brief: Mode.simple() }),
+    note: (rec, q) => {
+      const note = `${D.formatFull(q.date)}: ${q.q}\n${q.a}${q.steps?.length ? `\n${q.steps.map((x) => `- ${x}`).join('\n')}` : ''}`;
+      rec.notes = rec.notes ? `${rec.notes}\n\n${note}` : note;
+    },
+  }, render);
 }
 
 // ---------- Gießen eintragen (Blatt von unten)

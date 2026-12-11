@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Fragen bei der Aussaat (2.14.1)
+
+- Aussaat-Seite: unten rechts zwei Knöpfe nebeneinander, „Begriffe“ (hell) und „Fragen“. Das Fenster ist dasselbe wie auf der Pflanzenseite (js/ask.js, `openAsk` mit einem Ziel aus load, save, ask).
+- Die KI kennt Samen, Anzahl, Plan mit allen Phasen, die aktuelle Phase, den Tag seit dem Säen, Keimung und das letzte Feuchthalten (`AI.askSowing`). Einsteiger bekommen kurze Antworten.
+- Antworten bleiben bei der Aussaat (`qa`, steckt damit in der Datensicherung). Eigene Vorschläge: Erde, Schimmel, Umsetzen. Ohne Notiz-Funktion, die gibt es nur bei Pflanzen.
+
 ## Einsteiger und Profi, Reiter oben (2.14.0)
 
 - Pflanzenseite: Die Reiter Pflege, Gesundheit und Verlauf stehen direkt unter Foto und Namen und kleben beim Scrollen oben (mit Foto unter dem kleinen Kopf). Wechselt man den Reiter, während sie kleben, beginnt der neue Bereich direkt darunter. Gießen-Karte, Merkmale, Nachsorge und Ableger stehen im Reiter Pflege.

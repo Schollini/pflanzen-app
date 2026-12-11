@@ -2,8 +2,8 @@
 import { icon } from './icons.js';
 import { esc, sheet } from './app.js';
 
-export const termsButton = (terms) => (terms?.length
-  ? `<button type="button" class="terms-fab" data-terms aria-haspopup="dialog">${icon.note}<span>Begriffe</span><span class="tf-n">${terms.length}</span></button>`
+export const termsButton = (terms, cls = '') => (terms?.length
+  ? `<button type="button" class="terms-fab ${cls}" data-terms aria-haspopup="dialog">${icon.note}<span>Begriffe</span><span class="tf-n">${terms.length}</span></button>`
   : '');
 
 function openTerms(terms) {
