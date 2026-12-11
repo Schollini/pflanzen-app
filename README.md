@@ -79,6 +79,16 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Gemeinsamer Haushalt (2.20.0)
+
+- Einstellungen → „Gemeinsamer Haushalt“: Haushalt gründen (danach erscheint gleich die Einladung) (Link, QR-Code, Code wie bei Freunden) oder eine Einladung annehmen. Der Einladungslink trägt `&k=h`; das Annehmen-Fenster unter „Freunde“ erkennt Haushalts-Einladungen selbst.
+- Gemeinsam sind Pflanzen, Arten, Gießen und alle Einträge, Fotos, Aussaaten, Wunsch- und Einkaufsliste, Raumklima und Bildausschnitte. Jeder für sich bleiben Profil, Punkte, Stufen und Abzeichen, Freunde, alle Einstellungen und der KI-Schlüssel.
+- Beim Beitreten wird zusammengelegt: die Pflanzen beider kommen in den Haushalt, nichts geht verloren.
+- Wer gegossen oder eingetragen hat, steht im Verlauf („von Anna“). Einträge der anderen bringen dir keine Punkte und Abzeichen und erscheinen nicht als deine Neuigkeit bei Freunden, zählen aber für den Zustand der Pflanze.
+- Technik (`js/hhsync.js`): je Datensatz ein Dokument `households/{hid}/recs/{rid}`, verschlüsselt mit dem Haushaltsschlüssel aus der Einladung. Hochgeladen wird nur, was sich laut Fingerabdruck geändert hat; Gelöschtes geht als leerer Datensatz raus. Listen (Aussaaten, Wunsch- und Einkaufsliste) werden je Eintrag abgeglichen, damit gleichzeitiges Hinzufügen nichts überschreibt; sonst gilt der zuletzt angekommene Stand. Fotos gehen verkleinert (1080 px) nach `households/{hid}/photos`, das Vorschaubild entsteht beim Empfänger. Der Beobachter liest nur, was seit dem letzten Abgleich neu ist. Stand und Fingerabdrücke liegen in `meta 'hh'` und `meta 'hh-sync'` (kommen mit in die Sicherung).
+- Verlassen: Alles bleibt auf dem iPhone, es wird nur nicht mehr abgeglichen.
+- **Wichtig:** Die neuen Regeln aus `firestore.rules` müssen in der Firebase-Konsole unter Firestore Database → Regeln eingefügt und veröffentlicht werden, sonst meldet die App „In Firebase müssen die neuen Regeln veröffentlicht werden“.
+
 ## Fensterbank-Ansicht entfernt (2.19.2)
 
 - Die Startseiten-Ansicht „Fensterbank“ (gezeichnetes Fenster je Raum) ist weg, samt `js/scene.js`, Stilen und Symbol. Die Namen darin waren seit 2.18.0 riesig und überlappten (Klassenname `.sc-name` doppelt vergeben). Wer sie gewählt hatte, sieht jetzt „Kreise“; die Sortierung nach Räumen bleibt.

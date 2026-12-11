@@ -3477,3 +3477,12 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .pf-more { display: block; margin: 12px auto 0; padding: 8px 14px; border: 0; background: none; color: var(--moss); font: inherit; font-weight: 650; font-size: 15px; cursor: pointer; }
 .sow-grid .sow-card { width: auto; min-width: 0; }
 .plants-head.sow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* =========================================================
+   2.20.0: gemeinsamer Haushalt
+   ========================================================= */
+.tl-who { display: block; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.tg-who { margin: 0 0 6px; font-size: 16px; }
+.tg-status { margin: 0 0 14px; font-size: 14px; color: var(--ink-2); }
+.tg-status.is-error { color: var(--alarm); }
+.set-body #tg-create, .set-body #tg-invite { margin-top: 6px; }

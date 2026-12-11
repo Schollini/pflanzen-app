@@ -32,12 +32,13 @@ import * as Focus from './focus.js';
 import * as Social from './social.js';
 import * as Share from './share.js';
 import * as Friends from './friends.js';
+import * as Together from './hhsync.js';
 import * as Bulk from './bulk.js';
 import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.19.2';
+export const APP_VERSION = '2.20.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -879,7 +880,7 @@ async function viewPlant(urls, id) {
     return `<li class="tl-item is-${esc(e.type)}">
       <div class="tl-dot">${TL_ICON[e.type] || icon.dropFilled}</div>
       <div class="tl-body">
-        <p class="tl-head"><span class="tl-title">${esc(tlTitle(e))}</span><span class="tl-when">${esc(D.formatDayMonth(e.date))}</span></p>
+        <p class="tl-head"><span class="tl-title">${esc(tlTitle(e))}${Together.whoOf(e) ? `<small class="tl-who">von ${esc(Together.whoOf(e))}</small>` : ''}</span><span class="tl-when">${esc(D.formatDayMonth(e.date))}</span></p>
         ${details.length ? `<p class="tl-note">${esc(details.join('\n'))}</p>` : ''}
         ${tn ? `<button class="tl-photo" type="button" data-photo="${esc(e.photoId)}" aria-label="Foto vergrößern"><img src="${tn}" alt="Foto vom ${esc(D.formatFull(e.date))}"></button>` : ''}
       </div>
@@ -1959,6 +1960,76 @@ async function viewSpeciesForm(urls, id, params) {
   };
 }
 
+// ---------- Gemeinsamer Haushalt in den Einstellungen (ab 2.20.0)
+
+function togetherShort() {
+  const t = Together.info();
+  if (!t.on) return 'Aus';
+  return t.others.length ? `Mit ${t.others.join(', ')}` : 'Wartet auf Mitglieder';
+}
+function togetherStatus() {
+  const t = Together.info();
+  if (t.status === 'error') return { text: t.error, error: true };
+  if (t.status === 'connecting' || t.status === 'off') return { text: 'Verbinde …' };
+  const parts = [];
+  if (t.pending) parts.push(`${t.pending} ${t.pending === 1 ? 'Änderung' : 'Änderungen'}`);
+  if (t.photosUp) parts.push(`${t.photosUp} ${t.photosUp === 1 ? 'Foto' : 'Fotos'} hochladen`);
+  if (t.photosDown) parts.push(`${t.photosDown} ${t.photosDown === 1 ? 'Foto' : 'Fotos'} laden`);
+  if (parts.length) return { text: `Wird abgeglichen: ${parts.join(', ')}` };
+  if (!t.lastSync) return { text: 'Verbunden, alles abgeglichen' };
+  const min = Math.round((Date.now() - t.lastSync) / 60000);
+  return { text: `Abgeglichen ${min < 1 ? 'gerade eben' : min < 60 ? `vor ${min} Min.` : `vor ${Math.round(min / 60)} Std.`}` };
+}
+function togetherBody() {
+  const t = Together.info();
+  if (!t.on) {
+    return `<p class="prose small">Teile alles mit jemandem, mit dem du zusammenwohnst: Pflanzen, Gießen und Pflege, Fotos, Aussaaten, Wunsch- und Einkaufsliste. Ihr seht beide dasselbe und könnt beide eintragen. Profil, Punkte, Abzeichen, Freunde und Einstellungen bleiben bei jedem selbst.</p>
+      <button type="button" class="btn primary block" id="tg-create">${icon.userPlus}<span>Haushalt gründen</span></button>
+      <button type="button" class="btn ghost block" id="tg-accept">${icon.link}<span>Einladung annehmen</span></button>
+      <p class="muted small">Alles ist verschlüsselt, der Server kann nichts lesen. Fotos werden verkleinert geteilt.</p>`;
+  }
+  const st = togetherStatus();
+  return `<p class="tg-who">${t.others.length ? `Gemeinsam mit <b>${esc(t.others.join(', '))}</b>` : 'Noch niemand beigetreten. Schick eine Einladung.'}</p>
+    <p class="tg-status ${st.error ? 'is-error' : ''}" id="tg-status" role="status">${esc(st.text)}</p>
+    <button type="button" class="btn primary block" id="tg-invite">${icon.userPlus}<span>Jemanden einladen</span></button>
+    <button type="button" class="btn ghost block" id="tg-leave">Haushalt verlassen</button>
+    <p class="muted small">Beim Verlassen bleibt alles auf deinem iPhone, es wird nur nicht mehr abgeglichen.</p>`;
+}
+let togetherOff = null;
+function bindTogether(root) {
+  togetherOff?.();
+  togetherOff = Together.onUpdate(() => {
+    const el = document.getElementById('tg-status');
+    const v = document.getElementById('tg-v');
+    if (!el && !v) { togetherOff?.(); togetherOff = null; return; }
+    if (el) { const st = togetherStatus(); el.textContent = st.text; el.classList.toggle('is-error', !!st.error); }
+    if (v) v.textContent = togetherShort();
+  });
+  root.querySelector('#tg-create')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await Together.create();
+      toast('Haushalt gegründet');
+      await render();
+      Friends.openHouseholdInvite();
+    } catch (ex) {
+      toast(ex.message);
+      btn.disabled = false;
+    }
+  });
+  root.querySelector('#tg-accept')?.addEventListener('click', () => Friends.openAccept());
+  root.querySelector('#tg-invite')?.addEventListener('click', () => Friends.openHouseholdInvite());
+  root.querySelector('#tg-leave')?.addEventListener('click', async () => {
+    const t = Together.info();
+    const ok = await confirmBox(`Haushalt verlassen? Alles bleibt auf deinem iPhone, wird aber nicht mehr${t.others.length ? ` mit ${t.others.join(', ')}` : ''} abgeglichen.`, 'Verlassen', 'danger');
+    if (!ok) return;
+    await Together.leave();
+    toast('Haushalt verlassen');
+    render();
+  });
+}
+
 // ---------- Ansicht: Einstellungen
 
 async function viewSettings(urls, params) {
@@ -2094,13 +2165,14 @@ async function viewSettings(urls, params) {
     </div>
 
     <div class="set-group">
+      ${row('together', icon.friends, 'Gemeinsamer Haushalt', esc(togetherShort()), togetherBody(), 'tg-v')}
       ${row('household', icon.user, 'Haushalt', esc(Household.label() || 'Keine Angabe'), `
         <p class="muted small">Wer lebt bei dir? Dann warnt die App bei giftigen Pflanzen, schlägt unter „Entdecken“ ungiftige vor und die KI achtet bei Antworten darauf.</p>
         <div class="seg" role="group" aria-label="Im Haushalt">${Household.MEMBERS.map(([k, l]) => `<button type="button" class="seg-btn" data-hh="${k}" aria-pressed="${Household.get().includes(k)}">${esc(l)}</button>`).join('')}</div>`, 'hh-state')}
     </div>
 
     <div class="set-group">
-      ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', '<p class="prose small">Pflanzen, Fotos und Einträge bleiben auf diesem iPhone. Nur bei KI-Funktionen wird das jeweilige Foto mit den nötigen Angaben an Google Gemini geschickt. Der Schlüssel liegt nur auf diesem Gerät.</p>')}
+      ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', `<p class="prose small">Pflanzen, Fotos und Einträge bleiben auf diesem iPhone.${Together.inHousehold() ? ' Im gemeinsamen Haushalt gehen sie verschlüsselt an die anderen Mitglieder, der Server kann sie nicht lesen.' : ''} Nur bei KI-Funktionen wird das jeweilige Foto mit den nötigen Angaben an Google Gemini geschickt. Der Schlüssel liegt nur auf diesem Gerät.</p>`)}
       <div class="set-row static"><span class="set-k">${icon.spark}<span>Anleitung</span></span><button type="button" class="link-btn small" id="tour-again">Erneut anzeigen</button></div>
       <div class="set-row static"><span class="set-k">${icon.leaf}<span>Version</span></span><span class="set-v">${APP_VERSION}</span></div>
     </div>`;
@@ -2210,6 +2282,7 @@ async function viewSettings(urls, params) {
       bindReminder(reminder, seasonItems);
       app.querySelector('#tour-again').addEventListener('click', startTour);
       if (openParam) app.querySelector(`.set-row[data-sec="${CSS.escape(openParam)}"]`)?.scrollIntoView({ block: 'start' });
+      bindTogether(app);
       app.querySelectorAll('.set-row[data-sec]').forEach((d) => d.addEventListener('toggle', () => {
         if (d.open) openSettings.add(d.dataset.sec); else openSettings.delete(d.dataset.sec);
       }));
@@ -3131,6 +3204,8 @@ Climate.init();
 Friends.installLive();
 // Freunde im Hintergrund verbinden, ohne den Start aufzuhalten
 Social.init().catch((ex) => console.error(ex));
+// Gemeinsamer Haushalt: Abgleich im Hintergrund (ab 2.20.0)
+Together.init().catch((ex) => console.error(ex));
 Focus.install();
 Weather.init().catch(() => {}).then(() => render()).then(() => {
   if (!tourDone()) setTimeout(startTour, 500);

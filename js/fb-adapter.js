@@ -466,14 +466,66 @@ export async function createFirebaseAdapter(config) {
       return { code, days: INVITE_DAYS, name: payload.name };
     },
 
-    // Vor dem Annehmen: von wem ist die Einladung?
+    // Vor dem Annehmen: von wem ist die Einladung? Freund oder gemeinsamer Haushalt (ab 2.20.0)
     async peekInvite(code) {
       const p = await readInvite(code);
-      return { name: p.name || '', own: p.uid === uid || p.id === ident.id, already: friends.get(p.id)?.status === 'ok', friendId: p.id };
+      if (p.kind === 'household') return { kind: 'household', name: p.name || '', own: p.uid === uid || p.id === ident.id, hid: p.hid };
+      return { kind: 'friend', name: p.name || '', own: p.uid === uid || p.id === ident.id, already: friends.get(p.id)?.status === 'ok', friendId: p.id };
+    },
+
+    // ---------- Gemeinsamer Haushalt (ab 2.20.0)
+    // households/{hid}: Besitzer und Geheimnis; members/{uid}: wer das Geheimnis kennt, ist Mitglied;
+    // recs/{rid}: je Datensatz ein verschlüsseltes Dokument; photos/{id}: verkleinerte Fotos, verschlüsselt.
+    myUid: () => uid,
+    async readInvitePayload(code) { return readInvite(code); },
+    async createHouseholdInvite(payload) {
+      const code = C.newInviteCode();
+      const full = { ...payload, kind: 'household', uid, id: ident.id, name: await Share.profileName() };
+      await F.setDoc(F.doc(fs, 'invites', await C.inviteId(code)), {
+        owner: uid, data: Bytes(await C.sealJson(await C.codeKey(code), full)), expires: F.Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86400000),
+      });
+      return { code, days: INVITE_DAYS, name: full.name };
+    },
+    async hhCreate(hid, secret) {
+      await F.setDoc(F.doc(fs, 'households', hid), { owner: uid, secret, at: F.serverTimestamp() });
+      await F.setDoc(F.doc(fs, 'households', hid, 'members', uid), { proof: secret, at: F.serverTimestamp() });
+    },
+    async hhJoin(hid, secret) {
+      await F.setDoc(F.doc(fs, 'households', hid, 'members', uid), { proof: secret, at: F.serverTimestamp() });
+    },
+    async hhLeave(hid) {
+      await F.deleteDoc(F.doc(fs, 'households', hid, 'members', uid));
+    },
+    hhWrite(hid, docId, bytes) {
+      return F.setDoc(F.doc(fs, 'households', hid, 'recs', docId), { t: F.serverTimestamp(), by: uid, data: Bytes(bytes) });
+    },
+    // Nur, was seit „since“ (ms) angekommen ist; die Liste kommt in Teilen, wie Firestore sie liefert
+    hhListen(hid, since, onDocs, onError) {
+      const q = F.query(F.collection(fs, 'households', hid, 'recs'), F.where('t', '>', F.Timestamp.fromMillis(Math.max(0, since))));
+      return F.onSnapshot(q, (snap) => {
+        const out = [];
+        for (const c of snap.docChanges()) {
+          if (c.type === 'removed') continue;
+          const d = c.doc.data();
+          out.push({ id: c.doc.id, by: d.by, t: d.t && typeof d.t.toMillis === 'function' ? d.t.toMillis() : null, data: bytesOf(d.data) });
+        }
+        if (out.length) onDocs(out);
+      }, (err) => { if (onError) onError(err); });
+    },
+    hhPhotoPut(hid, pid, bytes) {
+      return F.setDoc(F.doc(fs, 'households', hid, 'photos', pid), { by: uid, data: Bytes(bytes) });
+    },
+    async hhPhotoGet(hid, pid) {
+      const d = await F.getDoc(F.doc(fs, 'households', hid, 'photos', pid));
+      return d.exists() ? bytesOf(d.data().data) : null;
+    },
+    hhPhotoDel(hid, pid) {
+      return F.deleteDoc(F.doc(fs, 'households', hid, 'photos', pid));
     },
 
     async acceptInvite(code) {
       const p = await readInvite(code);
+      if (p.kind === 'household') throw new Error('Das ist eine Einladung in einen gemeinsamen Haushalt.');
       if (p.uid === uid || p.id === ident.id) throw new Error('Das ist deine eigene Einladung. Schick sie an einen Freund.');
       const known = friends.get(p.id);
       if (known && known.status === 'ok') return { friendId: p.id, name: known.name || p.name, already: true };

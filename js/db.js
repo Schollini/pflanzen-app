@@ -53,6 +53,8 @@ const after = (store, id = null) => (r) => { bump(store, id); return r; };
 export const db = {
   all: (store) => run(store, 'readonly', (s) => s.getAll()),
   get: (store, id) => run(store, 'readonly', (s) => s.get(id)),
+  // Nur die Schlüssel, ohne die Daten (für Fotos: keine Bilder in den Speicher laden)
+  keys: (store) => run(store, 'readonly', (s) => s.getAllKeys()),
   put: (store, value) => run(store, 'readwrite', (s) => s.put(value)).then(after(store, value?.id ?? null)).then(() => value),
   del: (store, id) => run(store, 'readwrite', (s) => s.delete(id)).then(after(store, id)),
   byIndex: (store, index, value) => run(store, 'readonly', (s) => s.index(index).getAll(value)),

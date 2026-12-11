@@ -38,3 +38,21 @@ export async function processPhoto(file) {
     URL.revokeObjectURL(url);
   }
 }
+
+// Gemeinsamer Haushalt (ab 2.20.0): Fotos verkleinert teilen, beim anderen daraus wieder ein Vorschaubild machen
+export async function shrinkBlob(blob, maxSide = 1080, quality = 0.72) {
+  const { img, url } = await loadImage(blob);
+  try {
+    return await resize(img, maxSide, quality);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+export async function photoFromShared(blob) {
+  const { img, url } = await loadImage(blob);
+  try {
+    return { full: blob, thumb: await resize(img, 400, 0.8) };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

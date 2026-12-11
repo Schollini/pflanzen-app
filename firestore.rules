@@ -71,6 +71,44 @@ service cloud.firestore {
       }
     }
 
+    // Gemeinsamer Haushalt (ab 2.20.0): alle Mitglieder lesen und schreiben, alles ist auf dem iPhone verschlüsselt.
+    // Mitglied wird, wer das Geheimnis aus der Einladung kennt (es steht nur im Haushaltsdokument).
+    function member(hid) {
+      return exists(/databases/$(database)/documents/households/$(hid)/members/$(me()));
+    }
+    match /households/{hid} {
+      allow get: if signedIn() && member(hid);
+      allow create: if signedIn() && request.resource.data.owner == me()
+        && request.resource.data.keys().hasOnly(['owner', 'secret', 'at'])
+        && request.resource.data.secret is string && request.resource.data.secret.size() >= 20;
+      allow delete: if signedIn() && resource.data.owner == me();
+
+      match /members/{mid} {
+        allow get, list: if signedIn() && member(hid);
+        allow create, update: if signedIn() && mid == me()
+          && request.resource.data.keys().hasOnly(['proof', 'at'])
+          && request.resource.data.proof == get(/databases/$(database)/documents/households/$(hid)).data.secret;
+        allow delete: if signedIn() && (mid == me()
+          || get(/databases/$(database)/documents/households/$(hid)).data.owner == me());
+      }
+      // Je Datensatz ein Dokument; by ist immer der Schreibende
+      match /recs/{rid} {
+        allow get, list: if signedIn() && member(hid);
+        allow create, update: if signedIn() && member(hid)
+          && request.resource.data.keys().hasOnly(['t', 'by', 'data'])
+          && request.resource.data.by == me() && small('data');
+        allow delete: if signedIn() && member(hid);
+      }
+      // Verkleinerte Fotos
+      match /photos/{pid} {
+        allow get: if signedIn() && member(hid);
+        allow create, update: if signedIn() && member(hid)
+          && request.resource.data.keys().hasOnly(['by', 'data'])
+          && request.resource.data.by == me() && small('data');
+        allow delete: if signedIn() && member(hid);
+      }
+    }
+
     // Einladungen: verschlüsselt mit dem Code, abrufbar nur mit der genauen Kennung und solange sie gilt
     match /invites/{id} {
       allow get: if signedIn() && (resource == null || resource.data.expires > request.time);

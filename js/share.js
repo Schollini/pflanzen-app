@@ -113,6 +113,7 @@ export async function identity() {
 // ---------- Freunde (mit ihren Schlüsseln), unabhängig vom Server
 
 const FRIENDS_ID = 'social-friends';
+const selfId = () => { try { return localStorage.getItem('pflanzen.selfId') || ''; } catch { return ''; } };
 export async function getFriends() {
   return ((await db.get('meta', FRIENDS_ID))?.items || []).filter((f) => f && f.id);
 }
@@ -298,6 +299,8 @@ export async function buildSnapshot({ force = false, share: forShare = null } = 
     if (share.care) {
       for (const e of events) {
         if (e.date < since || e.date > today || e.estimated) continue;
+        // Gemeinsamer Haushalt: Gießen und Pflege der anderen erscheinen nicht als deine Neuigkeit
+        if (e.by && e.by !== selfId()) continue;
         if (CARE_TYPES.includes(e.type)) activity.push({ id: `ev:${e.id}`, type: e.type, plantId: p.id, date: e.date, ts: tsOf(e.date, e.createdAt) });
         if (e.type === 'stage' && ['bewurzelt', 'fertig'].includes(e.stage)) {
           activity.push({ id: `ev:${e.id}`, type: 'cutting', stage: e.stage, plantId: p.id, date: e.date, ts: tsOf(e.date, e.createdAt) });

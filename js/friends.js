@@ -14,6 +14,7 @@ import * as Share from './share.js';
 import * as Progress from './progress.js';
 import * as Focus from './focus.js';
 import * as Household from './household.js';
+import * as Together from './hhsync.js';
 import { scrollLocked } from './keyboard.js';
 
 const DAY = 86400000;
@@ -1072,6 +1073,49 @@ export async function openInvite() {
   });
 }
 
+// Einladung in den gemeinsamen Haushalt (ab 2.20.0): Link, QR-Code und Code wie bei Freunden
+export async function openHouseholdInvite() {
+  if (!(await ensureName())) return;
+  sheet.innerHTML = `<div class="sheet-form inv-form">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>In den Haushalt einladen</h2>
+    <div class="advice-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>Einladung wird erstellt …</p></div>
+  </div>`;
+  if (!sheet.open) sheet.showModal();
+  let inv;
+  try {
+    inv = await Together.invite();
+  } catch (ex) {
+    sheet.querySelector('.advice-loading').outerHTML = `<p class="form-error" role="alert">${esc(ex.message)}</p><button type="button" class="btn ghost block" data-cancel>Schließen</button>`;
+    sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+    return;
+  }
+  const pretty = prettyCode(inv.code);
+  const text = `Lass uns unsere Pflanzen zusammen in Pflanzpate pflegen! Tipp auf den Link und dann auf „Beitreten“. Falls nötig, der Code: ${pretty}`;
+  sheet.innerHTML = `<div class="sheet-form inv-form">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 class="sheet-title" tabindex="-1" autofocus>In den Haushalt einladen</h2>
+    <p class="muted">Schick den Link an die Person, mit der du zusammenwohnst, oder lass sie den QR-Code in Pflanzpate unter „Einladung annehmen“ scannen. Danach seht ihr beide alle Pflanzen. Die Einladung gilt ${esc(inv.days || 7)} Tage.</p>
+    <div class="qr-box">${await qrSvg(inv.url)}</div>
+    <p class="inv-code">Code <b>${esc(pretty)}</b></p>
+    <div class="btn-row">
+      <button type="button" class="btn primary" id="inv-share">${icon.share}<span>Teilen</span></button>
+      <button type="button" class="btn ghost" id="inv-copy">${icon.link}<span>Kopieren</span></button>
+    </div>
+    <button type="button" class="link-btn" data-cancel>Schließen</button>
+  </div>`;
+  sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(`${text} ${inv.url}`); toast('Einladung kopiert'); } catch { toast('Kopieren hat nicht geklappt'); }
+  };
+  sheet.querySelector('#inv-share').addEventListener('click', async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Pflanzpate', text, url: inv.url }); } catch { /* abgebrochen */ }
+    } else copy();
+  });
+  sheet.querySelector('#inv-copy').addEventListener('click', copy);
+}
+
 // Neue Verbindung: Sie steckt erst nach der nächsten Sicherung in der Sicherungsdatei.
 // Beim ersten Freund einmal deutlich fragen, danach erinnert der Hinweis auf der Startseite.
 function friendsChanged() {
@@ -1196,6 +1240,7 @@ async function confirmInvite(code) {
     return;
   }
   const who = info.name || 'Jemand';
+  if (info.kind === 'household') { confirmHousehold(code, info, who); return; }
   const body = info.own
     ? '<p class="form-error" role="alert">Das ist deine eigene Einladung. Schick sie an einen Freund.</p>'
     : info.already
@@ -1220,6 +1265,37 @@ async function confirmInvite(code) {
       friendsChanged();
       toast(`Einladung von ${r.name || who} angenommen`);
       go(`/friends/u/${r.friendId}`);
+    } catch (ex) {
+      const err = sheet.querySelector('#acc-err');
+      if (err) err.textContent = ex.message; else toast(ex.message);
+      btn.disabled = false;
+    }
+  });
+}
+
+// Einladung in einen gemeinsamen Haushalt annehmen
+function confirmHousehold(code, info, who) {
+  const blocked = info.own ? 'Das ist deine eigene Einladung. Schick sie an die Person, mit der du zusammenwohnst.'
+    : Together.inHousehold() ? 'Du bist schon in einem gemeinsamen Haushalt. Verlass ihn zuerst unter Einstellungen → Gemeinsamer Haushalt.' : '';
+  const body = blocked ? `<p class="form-error" role="alert">${esc(blocked)}</p>`
+    : `<p class="acc-who"><b>${esc(who)}</b> lädt dich in einen gemeinsamen Haushalt ein.</p>
+       <p class="muted small">Ihr seht dann beide dieselben Pflanzen und könnt beide gießen und eintragen, auch Fotos, Aussaaten und Listen. Deine eigenen Pflanzen kommen dazu, nichts geht verloren. Profil, Punkte, Freunde und Einstellungen bleiben bei dir.</p>`;
+  sheet.querySelector('.advice-loading').outerHTML = `${body}
+    <p class="form-error" role="alert" id="acc-err"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-cancel>${blocked ? 'Schließen' : 'Abbrechen'}</button>
+      ${blocked ? '' : '<button type="button" class="btn primary" id="acc-yes">Beitreten</button>'}
+    </div>`;
+  sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
+  sheet.querySelector('#acc-yes')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    if (!(await Share.profileName()) && !(await ensureName())) { btn.disabled = false; return; }
+    try {
+      const r = await Together.join(code);
+      sheet.close();
+      toast(`Du bist jetzt im Haushalt mit ${r.name || who}. Die Pflanzen kommen gleich.`);
+      go('/');
     } catch (ex) {
       const err = sheet.querySelector('#acc-err');
       if (err) err.textContent = ex.message; else toast(ex.message);
@@ -1374,7 +1450,7 @@ export async function viewJoin(urls, params) {
   }
   const inApp = standalone();
   const ios = isIOS();
-  const title = `${esc(name || 'Jemand')} möchte mit dir Pflanzen teilen`;
+  const title = params?.get('k') === 'h' ? `${esc(name || 'Jemand')} lädt dich in einen gemeinsamen Haushalt ein` : `${esc(name || 'Jemand')} möchte mit dir Pflanzen teilen`;
   const html = head + `<section class="join">
     <span class="empty-mark">${icon.userPlus}</span>
     <h1 class="join-title">${title}</h1>

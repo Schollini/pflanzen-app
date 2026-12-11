@@ -139,7 +139,16 @@ export function plantLevel(xp) {
 
 // ---------- EP einer Pflanze
 
+// Gemeinsamer Haushalt (ab 2.20.0): Einträge anderer Mitglieder (by ≠ ich) bringen mir keine Punkte und Abzeichen.
+// Für den Zustand der Pflanze (wann zuletzt gegossen, überfällig, gesund) zählen sie trotzdem.
+function selfId() {
+  try { return localStorage.getItem('pflanzen.selfId') || ''; } catch { return ''; }
+}
+
 export function plantProgress(plant, species, events, today) {
+  const self = selfId();
+  const foreignOf = (e) => !!(e && e.by && e.by !== self);
+  let muted = false;
   // Im Archiv: Verlauf und EP bleiben, ab dem Archivtag läuft nichts mehr weiter
   const archived = !!plant.archived;
   if (archived && plant.archived.date && plant.archived.date < today) today = plant.archived.date;
@@ -201,6 +210,7 @@ export function plantProgress(plant, species, events, today) {
   if (plant.fromSowing && (!stressUntil || D.addDays(start, 28) > stressUntil)) { stressUntil = D.addDays(start, 28); stressWhy = 'nach dem Eintopfen'; }
   const mult = () => (debuff && status ? HEALTH_MULT[status] : 1);
   const add = (date, xp, text, opts = {}) => {
+    if (muted) return;
     total += xp;
     log.push({ date, xp, text, plantId: plant.id, plantName: plant.name, debuff: !!opts.debuff });
     const lv = plantLevel(total).level;
@@ -215,15 +225,21 @@ export function plantProgress(plant, species, events, today) {
 
   const fertMonths = species?.fertilizeMonths || [];
   const cuttingInWater = Cut.isActiveCutting(plant) && Cut.inWater(plant);
+  const own = facts;
+  const side = {
+    onTime: [], recoveries: [], rooted: [], repots: [], checks: [], seasonFert: [], blooms: [], nightDates: [], comebacks: [], waterOutcomes: [], tasksDone: [],
+  };
 
   for (const it of items) {
     const { date } = it;
+    muted = !!it.ev && foreignOf(it.ev);
+    const fx = muted ? side : own;
     if (it.tick === 'week') { gain(date, 5, 'Eine Woche bei dir'); continue; }
     if (it.tick === 'year') { gain(date, 100, it.years === 1 ? 'Ein Jahr bei dir' : `${it.years} Jahre bei dir`); continue; }
     if (it.settle === 'step') { gain(date, 5, `Eingewöhnung: ${it.title}`); continue; }
     if (it.settle === 'done') { gain(date, 20, 'Eingewöhnung geschafft'); facts.settled = date; continue; }
     const e = it.ev;
-    if (e.createdAt && new Date(e.createdAt).getHours() < 4 && e.type !== 'move') facts.nightDates.push(date);
+    if (e.createdAt && new Date(e.createdAt).getHours() < 4 && e.type !== 'move') fx.nightDates.push(date);
 
     // Gesundheit: jede Beobachtung kann den Zustand ändern
     const hs = e.health?.status;
@@ -241,8 +257,8 @@ export function plantProgress(plant, species, events, today) {
         if (hs === 'gut') {
           debuff = false;
           gain(date, 40, 'Wieder gesund');
-          facts.recoveries.push(date);
-          if (worstSinceGut === 'kritisch') facts.comebacks.push(date);
+          fx.recoveries.push(date);
+          if (worstSinceGut === 'kritisch') fx.comebacks.push(date);
         } else gain(date, 15, 'Auf dem Weg der Besserung');
       }
       status = hs;
@@ -265,7 +281,7 @@ export function plantProgress(plant, species, events, today) {
         if (saidDry && gap < interval - 1) {
           // Du hast nachgefühlt und die Erde war trocken: dann lag die Vorhersage daneben, nicht du
           gain(date, 10, 'Gegossen, als die Erde trocken war');
-          facts.onTime.push(date);
+          fx.onTime.push(date);
           ok = true;
         } else if (gap < tooEarly && interval >= 3 && !cuttingInWater) {
           lose(date, 5, 'Viel zu früh gegossen');
@@ -273,7 +289,7 @@ export function plantProgress(plant, species, events, today) {
           add(date, 0, 'Etwas zu früh gegossen, keine EP');
         } else if (gap <= interval + 1) {
           gain(date, 10, 'Pünktlich gegossen');
-          facts.onTime.push(date);
+          fx.onTime.push(date);
           ok = true;
         } else if (gap <= interval + 3) {
           gain(date, 3, 'Etwas spät gegossen');
@@ -283,14 +299,14 @@ export function plantProgress(plant, species, events, today) {
           facts.late.push(D.addDays(prevWater, interval + 2));
         }
         if (gap > interval + 1) facts.overdueSpans.push([D.addDays(prevWater, interval + 2), D.addDays(date, -1)]);
-        facts.waterOutcomes.push({ date, ok });
+        fx.waterOutcomes.push({ date, ok });
         prevWater = date;
         break;
       }
       case 'check':
-        facts.checks.push(date);
+        fx.checks.push(date);
         if (!lastCheckXp || D.diffDays(lastCheckXp, date) >= 7) { gain(date, 15, 'Gesundheitscheck'); lastCheckXp = date; }
-        if (isDue('check', { last: lastCheckEv, start, date })) { gain(date, TASK_RULES.check.xp, 'Aufgabe erledigt: Gesundheitscheck'); facts.tasksDone.push(date); }
+        if (isDue('check', { last: lastCheckEv, start, date })) { gain(date, TASK_RULES.check.xp, 'Aufgabe erledigt: Gesundheitscheck'); fx.tasksDone.push(date); }
         lastCheckEv = date;
         break;
       case 'fertilize': {
@@ -301,8 +317,8 @@ export function plantProgress(plant, species, events, today) {
         if (lastFertXp && D.diffDays(lastFertXp, date) < 14) { add(date, 0, 'Kurz hintereinander gedüngt, keine EP'); break; }
         gain(date, fertMonths.length ? 15 : 10, 'Gedüngt');
         lastFertXp = date;
-        if (fertMonths.length) facts.seasonFert.push(date);
-        if (fertMonths.length && !cutting && isDue('fertilize', { last: prevFert, start, date })) { gain(date, TASK_RULES.fertilize.xp, 'Aufgabe erledigt: Düngen'); facts.tasksDone.push(date); }
+        if (fertMonths.length) fx.seasonFert.push(date);
+        if (fertMonths.length && !cutting && isDue('fertilize', { last: prevFert, start, date })) { gain(date, TASK_RULES.fertilize.xp, 'Aufgabe erledigt: Düngen'); fx.tasksDone.push(date); }
         break;
       }
       case 'repot':
@@ -310,7 +326,7 @@ export function plantProgress(plant, species, events, today) {
         else gain(date, 20, 'Umgetopft');
         lastRepot = date;
         if (!stressUntil || D.addDays(date, 28) > stressUntil) { stressUntil = D.addDays(date, 28); stressWhy = 'nach Umtopfen oder Umzug'; }
-        facts.repots.push(date);
+        fx.repots.push(date);
         break;
       case 'pest':
         gain(date, 10, 'Schädlinge behandelt');
@@ -319,7 +335,7 @@ export function plantProgress(plant, species, events, today) {
         gain(date, 15, 'Ableger genommen');
         break;
       case 'stage':
-        if (e.stage === 'bewurzelt') { gain(date, 40, 'Ableger hat Wurzeln'); facts.rooted.push(date); }
+        if (e.stage === 'bewurzelt') { gain(date, 40, 'Ableger hat Wurzeln'); fx.rooted.push(date); }
         if (e.stage === 'fertig') {
           gain(date, 20, 'Ableger eingetopft');
           // Frisch eingetopft: wie nach dem Umtopfen erst einmal nicht düngen
@@ -332,23 +348,24 @@ export function plantProgress(plant, species, events, today) {
         break;
       case 'photo':
         if (!lastPhotoXp || D.diffDays(lastPhotoXp, date) >= 7) { gain(date, 5, 'Fortschrittsfoto'); lastPhotoXp = date; }
-        if (isDue('photo', { last: lastPhotoEv, start, date })) { gain(date, TASK_RULES.photo.xp, 'Aufgabe erledigt: Fortschrittsfoto'); facts.tasksDone.push(date); }
+        if (isDue('photo', { last: lastPhotoEv, start, date })) { gain(date, TASK_RULES.photo.xp, 'Aufgabe erledigt: Fortschrittsfoto'); fx.tasksDone.push(date); }
         lastPhotoEv = date;
         break;
       case 'clean':
         if (lastClean && D.diffDays(lastClean, date) < 14) add(date, 0, 'Kurz hintereinander abgestaubt, keine EP');
         else gain(date, 5, 'Blätter abgestaubt');
-        if (!cutting && isDue('clean', { last: lastClean, start, date })) { gain(date, TASK_RULES.clean.xp, 'Aufgabe erledigt: Abstauben'); facts.tasksDone.push(date); }
+        if (!cutting && isDue('clean', { last: lastClean, start, date })) { gain(date, TASK_RULES.clean.xp, 'Aufgabe erledigt: Abstauben'); fx.tasksDone.push(date); }
         lastClean = date;
         break;
       case 'bloom':
-        facts.blooms.push(date);
+        fx.blooms.push(date);
         if (!lastBloomXp || D.diffDays(lastBloomXp, date) >= 60) { gain(date, 25, 'Blüte entdeckt'); lastBloomXp = date; }
         break;
       default:
         break;
     }
   }
+  muted = false;
 
   // Gießen gerade überfällig
   let overdueDays = 0;

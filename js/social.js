@@ -128,7 +128,7 @@ export async function init() {
   if (await db.get('meta', 'social-cache')) await db.del('meta', 'social-cache');
   // Eigene Änderungen nach kurzer Pause hochladen. Freundesliste und Foto-Merkliste zählen nicht.
   onChange((store, id) => {
-    if (store === 'meta' && ['social-friends', 'social-uploads'].includes(id)) return;
+    if (store === 'meta' && ['social-friends', 'social-uploads', 'hh', 'hh-sync'].includes(id)) return;
     if (store === 'meta' && id === 'social') apply();
     if (mode !== 'off') publishSoon();
   });
@@ -348,9 +348,9 @@ export async function unseenCount() {
 // ---------- Einladen, entfernen, löschen
 
 // Der Name steht nur zur Anzeige im Link. Vor dem Annehmen zeigt die App den Namen aus der verschlüsselten Einladung.
-export function inviteLink(code, name = '') {
+export function inviteLink(code, name = '', kind = '') {
   const n = String(name || '').trim().slice(0, 40);
-  return `${location.origin}${location.pathname}#/friends/join?c=${encodeURIComponent(code)}${n ? `&n=${encodeURIComponent(n)}` : ''}`;
+  return `${location.origin}${location.pathname}#/friends/join?c=${encodeURIComponent(code)}${n ? `&n=${encodeURIComponent(n)}` : ''}${kind === 'household' ? '&k=h' : ''}`;
 }
 
 export async function createInvite() {
