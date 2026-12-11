@@ -79,6 +79,11 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Wischen zum Schließen (2.15.1)
+
+- Fenster von unten (Gießen, Pflege, Fragen, Begriffe, Samen usw.) schließen sich auch, wenn man sie nach unten wischt (js/swipe.js). Das Fenster folgt dem Finger; kurz gezogen springt es zurück, weit oder schnell gewischt schließt es wie „Abbrechen“ bzw. „Schließen“.
+- Gezogen wird nur, wenn der Inhalt ganz oben steht. Ist das Fenster nach unten gescrollt, scrollt der Finger wie gewohnt. In Eingabefeldern startet kein Wischen.
+
 ## Jeder Samen einzeln (2.15.0)
 
 - Aussaat: Abschnitt „Deine Samen“ mit einer Karte je Samen (bis 24). Anzahl festlegen, auch bei einer laufenden Aussaat, und mit Plus und Minus ändern. Minus nimmt nur unberührte liegende Samen vom Ende weg; nach dem Säen dazugekommene Samen merken sich ihr eigenes Datum.

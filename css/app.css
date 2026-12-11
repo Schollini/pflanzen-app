@@ -3126,3 +3126,6 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .seed-chip svg { width: 16px; height: 16px; opacity: .35; }
 .seed-chip[aria-pressed="true"] { background: var(--moss-soft); border-color: var(--moss); color: var(--moss); }
 .seed-chip[aria-pressed="true"] svg { opacity: 1; }
+
+/* Fenster folgt beim Wischen dem Finger */
+.sheet.is-dragging { will-change: transform; }
