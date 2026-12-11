@@ -417,16 +417,14 @@ function lastLine(f) {
   return a ? `${shortTitle(a, f)}, ${ago(a.ts)}` : '';
 }
 
+// Freunde als Reihe runder Profilbilder (2.18.0); Stufe und Letztes stehen für Vorlesehilfen dabei
 async function friendRow(f, urls) {
   const live = (f.activity || [])[0] && Date.now() - f.activity[0].ts < 15 * 60000;
+  const game = Progress.gameOn();
   return `<li><a class="fr-row" href="#/friends/u/${esc(f.id)}">
-    <span class="fr-row-av ${live ? 'is-live' : ''}">${await avatar(f.id, f.profile, urls, 'is-mid')}</span>
-    <span class="fr-row-text">
-      <span class="fr-row-name">${esc(nameOf(f))}</span>
-      <span class="fr-row-lv"><span class="lv-pill">Stufe ${esc(f.profile.level)}</span><span>${esc(f.profile.title || '')}</span></span>
-      <span class="fr-row-last">${esc(plural(f.profile.plantCount || 0, 'Pflanze', 'Pflanzen'))}${lastLine(f) ? `. Zuletzt: ${esc(lastLine(f))}` : ''}</span>
-    </span>
-    <span class="row-chevron">${icon.chevron}</span>
+    <span class="fr-row-av ${live ? 'is-live' : ''}">${await avatar(f.id, f.profile, urls, 'is-strip')}</span>
+    <span class="fr-row-name">${esc(nameOf(f))}</span>
+    <span class="visually-hidden">${game ? `, Stufe ${esc(f.profile.level)} ${esc(f.profile.title || '')}` : ''}, ${esc(plural(f.profile.plantCount || 0, 'Pflanze', 'Pflanzen'))}${lastLine(f) ? `. Zuletzt: ${esc(lastLine(f))}` : ''}</span>
   </a></li>`;
 }
 
@@ -443,10 +441,10 @@ function sharedSummary(share) {
 export async function viewFriends(urls, params) {
   noteRendered();
   const mode = Social.getMode();
-  const head = `<header class="hero fr-hero"><div><h1 class="display">Freunde</h1>${mode === 'off' ? '<p class="hero-date">Pflanzen teilen und anschauen</p>' : ''}</div>
+  const head = `<header class="hero page-hero fr-hero"><div><h1 class="display">Freunde</h1>${mode === 'off' ? '<p class="hero-sub">Pflanzen teilen und anschauen</p>' : ''}</div>
     <div class="hero-actions">
-      ${mode !== 'off' ? `<button type="button" class="round-btn ghost" data-accept aria-label="Einladung annehmen">${icon.link}</button>
-        <button type="button" class="round-btn ghost" id="fr-invite" aria-label="Freunde einladen">${icon.userPlus}</button>` : ''}
+      ${mode !== 'off' ? `<button type="button" class="round-btn" data-accept aria-label="Einladung annehmen">${icon.link}</button>
+        <button type="button" class="round-btn" id="fr-invite" aria-label="Freunde einladen">${icon.userPlus}</button>` : ''}
     </div>
   </header>`;
 
@@ -481,13 +479,14 @@ export async function viewFriends(urls, params) {
   for (const f of friends) rows.push(await friendRow(f, urls));
   const waiting = Social.pending();
   const pendRows = waiting.map((w) => `<li><a class="fr-row is-pending" href="#/friends/u/${esc(w.id)}">
-    <span class="fr-row-av"><span class="av-frame is-mid"><span class="avatar is-empty">${w.name ? esc(w.name.slice(0, 1).toUpperCase()) : icon.user}</span></span></span>
-    <span class="fr-row-text"><span class="fr-row-name">${esc(w.name || 'Neuer Freund')}</span><span class="fr-row-last">${w.lost ? 'Gerade nicht verbunden' : 'Wartet auf Bestätigung'}</span></span>
-    <span class="row-chevron">${icon.chevron}</span>
+    <span class="fr-row-av"><span class="av-frame is-strip"><span class="avatar is-empty">${w.name ? esc(w.name.slice(0, 1).toUpperCase()) : icon.user}</span></span></span>
+    <span class="fr-row-name">${esc(w.name || 'Neuer Freund')}</span>
+    <span class="fr-row-last" aria-hidden="true">${w.lost ? 'Getrennt' : 'Wartet'}</span>
+    <span class="visually-hidden">: ${w.lost ? 'Gerade nicht verbunden' : 'Wartet auf Bestätigung'}</span>
   </a></li>`).join('');
   const listHtml = `<section class="fr-sec">
       <h2 class="sub-title">Deine Freunde <span class="count">${friends.length || ''}</span></h2>
-      ${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : `<p class="muted fr-none">Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p>
+      ${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}<li><button type="button" class="fr-add" data-invite><span class="fr-add-ic">${icon.plus}</span><span>Einladen</span></button></li></ul>` : `<p class="muted fr-none">Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p>
         <div class="btn-row fr-list-actions">
           <button type="button" class="btn primary" data-invite>${icon.userPlus}<span>Einladen</span></button>
           <button type="button" class="btn ghost" data-accept>${icon.link}<span>Annehmen</span></button>

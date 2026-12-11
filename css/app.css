@@ -3307,3 +3307,188 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .home-hero .hero-actions { grid-column: 2; grid-row: 1; padding-top: 0; }
 .home-hero .display, .home-hero .hero-sub { grid-column: 1 / -1; }
 .home-hero .display { margin-top: 8px; }
+
+/* =========================================================
+   2.18.0: neues Aussehen für Aussaat und Plan
+   ========================================================= */
+
+/* Kopf der Hauptseiten: großer Titel, rechts runder weißer Knopf, darunter eine Zeile */
+.hero.page-hero { padding-top: 22px; align-items: flex-end; }
+.page-hero .display { font-size: 46px; }
+.page-hero .hero-sub { margin-top: 6px; }
+.page-hero .round-btn, .home-hero .round-btn { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(23, 36, 28, .12); }
+[data-theme="dark"] .page-hero .round-btn, [data-theme="dark"] .home-hero .round-btn { box-shadow: 0 2px 10px rgba(0, 0, 0, .4); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .page-hero .round-btn, :root:not([data-theme="light"]) .home-hero .round-btn { box-shadow: 0 2px 10px rgba(0, 0, 0, .4); } }
+
+/* Abschnittstitel klein und ruhig */
+.sub-title { font-size: 15px; font-weight: 650; color: var(--ink-2); }
+.sub-title .count { font-size: 15px; }
+
+/* Umrandeter Knopf über die volle Breite */
+.pill-line { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin-top: 20px; border-radius: 99px; border: 1.5px solid var(--line); color: var(--ink); font-weight: 650; font-size: 16px; text-decoration: none; }
+.pill-line svg { width: 19px; height: 19px; }
+
+/* Runder Haken zum Abhaken; gedrückt = erledigt */
+.tick-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); background: none; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.tick-btn svg { width: 20px; height: 20px; stroke-width: 2.4; }
+.tick-btn[aria-pressed="true"] { border-color: transparent; background: var(--moss-fill); color: var(--on-moss); }
+.tick-btn:active { transform: scale(.94); }
+
+/* Aussaat: große Karten */
+.sow-cards { list-style: none; margin: 20px calc(var(--pad) * -1) 0; padding: 0 var(--pad) 6px; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--pad); scrollbar-width: none; }
+.sow-cards::-webkit-scrollbar { display: none; }
+.sow-card { flex: none; width: min(320px, 82vw); scroll-snap-align: start; }
+.sow-cards > .sow-card:only-child { width: 100%; }
+.sc-link { position: relative; display: block; height: 290px; border-radius: 30px; overflow: hidden; background: var(--moss-soft); color: var(--ink); text-decoration: none; }
+.sc-link > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.has-img .sc-link::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 14, 10, .8), rgba(8, 14, 10, 0) 60%); }
+.sc-art { position: absolute; right: 2px; top: 6px; width: 168px; height: 168px; color: var(--moss); }
+.sc-chip { position: absolute; z-index: 1; left: 20px; top: 20px; display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 99px; background: var(--surface); color: var(--moss); font-size: 13px; font-weight: 700; }
+.sc-chip svg { width: 15px; height: 15px; }
+.is-ready .sc-chip { background: var(--sun); color: #2E1F00; }
+.sc-info { position: absolute; z-index: 1; left: 20px; right: 20px; bottom: 20px; display: grid; }
+.has-img .sc-info { color: #FFFFFF; }
+.sc-name { font-family: var(--display); font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-line { margin-top: 6px; font-size: 15px; color: var(--ink-2); }
+.has-img .sc-line { color: rgba(255, 255, 255, .85); }
+.sc-seeds { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.sd { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--moss); display: grid; place-items: center; }
+.sd.is-up { border: 0; background: var(--moss-fill); color: var(--on-moss); }
+.sd.is-up svg { width: 16px; height: 16px; }
+.sd.is-gone { border: 2px dashed var(--ink-2); opacity: .6; }
+.has-img .sd { border-color: #FFFFFF; }
+.has-img .sd.is-gone { border-color: rgba(255, 255, 255, .7); }
+.sc-seeds.is-many { gap: 5px; }
+.sc-seeds.is-many .sd { width: 20px; height: 20px; border-width: 1.5px; }
+.sc-seeds.is-many .sd.is-up svg { width: 12px; height: 12px; }
+
+/* Aussaat: Heute zum Abhaken */
+.sow-todo .sub-title { margin: 22px 0 10px; }
+.sd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sd-row { display: flex; align-items: center; gap: 14px; }
+.sd-ic { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--water-soft); color: var(--water); display: grid; place-items: center; }
+.sd-ic svg { width: 22px; height: 22px; }
+.sd-t { flex: 1; min-width: 0; display: grid; font-size: 17px; font-weight: 600; line-height: 1.25; }
+.sd-t small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+.sd-row.is-done .sd-t { color: var(--ink-2); }
+.sow-new-btn.pill-line { margin-top: 22px; }
+
+/* Plan: Tage ohne Kästen, gewählter Tag als dunkler Kreis */
+.plan-strip { grid-auto-columns: minmax(46px, calc(100% / 7)); gap: 0; margin-top: 18px; padding-bottom: 4px; }
+.ps-day { gap: 6px; padding: 0 0 2px; border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; }
+.ps-day.is-today { background: none; color: var(--ink); }
+.ps-dow { font-size: 12.5px; color: var(--ink-2); }
+.ps-num { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-family: var(--body); font-size: 17px; font-weight: 700; color: var(--ink); }
+.ps-day:not(.is-today) .ps-num { color: var(--ink); }
+.ps-day.is-today .ps-num { color: var(--moss); box-shadow: inset 0 0 0 1.5px var(--moss); }
+.ps-day[aria-selected="true"] .ps-num { background: var(--ink); color: var(--paper); box-shadow: none; }
+.ps-dots { gap: 3px; height: 6px; }
+.ps-dots i, .ps-day.is-today .ps-dots i { width: 6px; height: 6px; background: var(--water); }
+.ps-dots i.is-other, .ps-day.is-today .ps-dots i.is-other { background: var(--moss); }
+.plan-day { margin-top: 24px; }
+.plan-title { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 4px; }
+.plan-title .count { font-family: var(--body); font-size: 15px; font-weight: 500; letter-spacing: 0; }
+
+/* Plan: Einträge als ruhige Zeilen mit runden Bildern */
+.plan-items { background: none; border: 0; border-radius: 0; overflow: visible; }
+.pi { gap: 10px; border-bottom: 1px solid var(--line); }
+.pi + .pi { border-top: 0; }
+.pi-link { gap: 14px; padding: 10px 0; }
+.pi.is-season { gap: 14px; padding: 10px 0; }
+.pi-ring { position: relative; flex: none; width: 54px; height: 54px; }
+.pi-ring .ring-track, .pi-ring .ring-val { stroke-width: 5; }
+.pi-ring > img, .pi-fig { position: absolute; left: 6px; top: 6px; width: 42px; height: 42px; border-radius: 50%; object-fit: cover; }
+.pi-fig { background: var(--moss-soft); display: grid; place-items: center; overflow: hidden; }
+.pi-fig .figure { width: 32px; height: 32px; }
+.pi-ic { width: 54px; height: 54px; border-radius: 50%; }
+.pi-ic svg { width: 22px; height: 22px; }
+.pi.is-season .pi-ic { background: var(--ochre-soft); color: var(--ochre); }
+.pi-name { font-size: 17px; font-weight: 650; }
+.pi-sub { font-size: 14.5px; }
+.pi-water { margin-right: 0; width: 44px; height: 44px; border: 2px solid var(--line); background: none; color: var(--ink-2); }
+.pi-water svg { width: 20px; height: 20px; }
+.plan-next { display: block; width: 100%; margin: 16px 0 0; padding: 4px 0; border: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: var(--ink-2); cursor: pointer; }
+.plan-empty { margin: 8px 0 0; color: var(--ink-2); }
+
+/* =========================================================
+   2.18.0: neues Aussehen für Freunde
+   ========================================================= */
+.fr-list { display: flex; gap: 14px; overflow-x: auto; margin: 6px calc(var(--pad) * -1) 0; padding: 2px var(--pad) 6px; background: none; border: 0; border-radius: 0; scrollbar-width: none; }
+.fr-list::-webkit-scrollbar { display: none; }
+.fr-list li + li { border-top: 0; }
+.fr-list .fr-row { display: grid; grid-template-columns: none; justify-items: center; align-content: start; gap: 6px; width: 72px; padding: 0; }
+.av-frame.is-strip { padding: 3.5px; }
+.av-frame.is-strip .avatar { width: 56px; height: 56px; font-size: 22px; box-shadow: 0 0 0 2.5px var(--paper); }
+.av-frame.is-strip .frame-decor { display: none; }
+.fr-list .fr-row-av.is-live::after { right: 1px; bottom: 1px; box-shadow: 0 0 0 2.5px var(--paper); }
+.fr-list .fr-row-name { max-width: 100%; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr-list .fr-row.is-pending .av-frame { background: none; box-shadow: inset 0 0 0 2px var(--line); }
+.fr-list .fr-row.is-pending .avatar { box-shadow: none; }
+.fr-list .fr-row-last { margin-top: -4px; font-size: 12px; color: var(--ink-2); }
+.fr-add { display: grid; justify-items: center; gap: 6px; width: 72px; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fr-add-ic { width: 63px; height: 63px; box-sizing: border-box; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; }
+.fr-add-ic svg { width: 22px; height: 22px; }
+
+/* Neuigkeiten ohne Kasten */
+.fr-feed { background: none; border: 0; border-radius: 0; }
+.fr-item { padding: 12px 0; }
+.fr-item + .fr-item { border-top: 1px solid var(--line); }
+.fr-thumb { border-radius: 50%; }
+.fr-pthumb { border-radius: 16px; }
+.fr-media { border-radius: 22px; width: min(70%, 240px); }
+.fr-tier-row.fr-myshare { background: none; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; }
+
+/* =========================================================
+   2.18.0: neues Aussehen für das Profil
+   ========================================================= */
+.bar-action { gap: 10px; }
+.bar-action .round-btn { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(23, 36, 28, .12); }
+.me-card.pf-head { margin-top: 0; padding: 4px 0 6px; background: none; border: 0; border-radius: 0; }
+.pf-head .me-big-name { margin-top: 12px; font-size: 32px; font-weight: 700; }
+.pf-head .me-big-level { margin-top: 6px; font-size: 15px; }
+.pf-head .me-xp-line { max-width: 300px; margin: 14px auto 0; }
+.pf-tabs { margin-top: 18px; }
+
+/* Reiter als unterstrichene Wörter: Profil, Entdecken */
+.ptabs.pf-tabs, .ptabs.disc-tabs { display: flex; gap: 22px; padding: 0; border-radius: 0; background: var(--paper); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.pf-tabs .ptab, .disc-tabs .ptab { flex: none; padding: 10px 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink-2); font-size: 16px; font-weight: 600; }
+.pf-tabs .ptab[aria-selected="true"], .disc-tabs .ptab[aria-selected="true"] { color: var(--ink); background: none; box-shadow: inset 0 -2.5px 0 var(--ink); font-weight: 700; }
+
+/* Zahlen ohne Kästen */
+.kpis { gap: 0; margin-top: 18px; text-align: center; }
+.kpi { background: none; border: 0; border-radius: 0; padding: 6px 4px; justify-items: center; font: inherit; color: inherit; cursor: pointer; }
+.kpi-v { font-size: 32px; letter-spacing: -0.03em; color: var(--ink); }
+.kpi-k { font-size: 13.5px; }
+
+/* =========================================================
+   2.18.0: neues Aussehen für Entdecken
+   ========================================================= */
+.disc-tabs { margin-top: 14px; }
+.cat-search { display: flex; align-items: center; gap: 10px; height: 48px; margin: 16px 0 12px; padding: 0 16px; border-radius: 99px; background: var(--surface); box-shadow: 0 2px 10px rgba(23, 36, 28, .08); color: var(--ink-2); }
+.cat-search svg { width: 20px; height: 20px; flex: none; }
+.cat-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); outline: none; box-shadow: none; -webkit-appearance: none; appearance: none; }
+.cat-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.cat-search:focus-within { box-shadow: 0 0 0 2px var(--moss); }
+.cat-filters { gap: 8px; }
+.cat-filters .chip-btn { height: 38px; padding: 0 14px; border: 1.5px solid var(--line); background: none; color: var(--ink); font-size: 14.5px; }
+.cat-filters .chip-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.cat-grid { gap: 18px 12px; }
+.cat-img { border: 0; border-radius: 24px; }
+.cat-name { font-family: var(--display); font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin-top: 2px; }
+.cat-sort select { border: 0; background-color: transparent; padding-right: 26px; }
+/* Runde Knöpfe in Köpfen ohne Rand */
+.page-hero .round-btn, .bar-action .round-btn, .home-hero .round-btn { border: 0; }
+.cat-sort select { border: 1.5px solid var(--line); background-color: transparent; padding: 8px 30px 8px 12px; color: var(--ink); }
+/* Profil: Serie ohne Kasten */
+.pf-panel .streak-card { background: none; border: 0; border-radius: 0; padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
+.goals { background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+.goals li { padding: 12px 0; }
+.pf-panel .sp-card { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.pf-panel .sp-main, .pf-panel .sp-plants a { padding-left: 0; padding-right: 0; }
+.pf-panel .sp-facts { padding: 0; }
+.pf-panel .sp-facts span { background: var(--surface); }
+.pf-panel .sp-img { border-radius: 50%; }
+.ptabs.pf-tabs { gap: 16px; }
+.pf-tabs .ptab { font-size: 15px; }
+.sc-seedtext { margin-top: 8px; font-size: 13.5px; font-weight: 600; color: var(--moss); }
+.has-img .sc-seedtext { color: #FFFFFF; }

@@ -79,6 +79,15 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Neues Aussehen, Teil 2: Aussaat, Plan, Entdecken, Freunde, Profil (2.18.0)
+
+- Gemeinsamer Kopf der Hauptseiten (`.page-hero`): großer Titel, darunter eine Zeile, rechts runde weiße Knöpfe ohne Rand. Abschnittstitel (`.sub-title`) klein und grau. Reiter auf Profil und Entdecken als unterstrichene Wörter.
+- Aussaat: jede laufende Aussaat als große Karte (Foto oder Keimling-Zeichnung, „Phase 3 von 6“, Tag, jeder Samen als Punkt: voll gekeimt, Kreis liegt noch, gestrichelt weg, darunter „1 von 4 gekeimt“). Mehrere Karten lassen sich wischen. Darunter „Heute“: jede Aufgabe einzeln mit rundem Haken (`dayTasks`), erledigte bleiben grün stehen und lassen sich durch nochmal Tippen zurücknehmen. „Samen aussäen“ als umrandeter Knopf, Abgeschlossenes zugeklappt wie bisher.
+- Plan: Tage ohne Kästen, der gewählte Tag als dunkler Kreis, heute grün umrandet. Pflanzen als runde Bilder mit Wasserstand-Ring, runde Haken zum Gießen, Aussaat-Aufgaben von heute ebenfalls mit Haken. Unter „Heute“ ein Ausblick „Morgen: …“, der zum nächsten Tag springt. Oben steht, wie viele Aufgaben in den nächsten 7 Tagen anstehen.
+- Entdecken: Suchfeld im Katalog (deutscher, wissenschaftlicher oder alter Name, ohne Akzente), Filter als umrandete Pillen (gewählt dunkel), Karten ohne Rahmen mit größerem Namen.
+- Freunde: Freunde als Reihe runder Profilbilder mit Namen (wischbar), am Ende „Einladen“. Wartende Freunde mit gestricheltem Rand und „Wartet“ bzw. „Getrennt“. Stufe, Pflanzenzahl und Letztes stehen für Vorlesehilfen dabei. Neuigkeiten und „Du teilst“ ohne Kasten.
+- Profil: Profilbild groß in der Mitte, Name als Titel, Stufe und EP darunter; Bearbeiten und Einstellungen oben rechts neben „Pflanzen“. Zahlen, Serie, Ziele und Steckbriefe ohne Kästen.
+
 ## Startseite ohne doppeltes „Heute“ (2.17.1)
 
 - Ist nichts fällig, heißt der Titel „Alles versorgt“ und darunter steht nur „Als Nächstes: … morgen“. Der Satz „Heute ist nichts zu gießen.“ entfällt. Bei getrennten Reitern Drinnen/Draußen steht im leeren Reiter „Drinnen ist alles versorgt.“, solange im anderen etwas fällig ist.

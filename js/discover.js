@@ -65,7 +65,7 @@ export async function viewDiscover(urls = [], params = null) {
     </article>`).join('')}</div>` : '';
 
   const panel = (k, inner) => `<div class="ppanel disc-panel" data-dpanel="${k}" ${discTab === k ? '' : 'hidden'}>${inner}</div>`;
-  const html = `<header class="hero"><div><h1 class="display">Entdecken</h1></div></header>
+  const html = `<header class="hero page-hero"><div><h1 class="display">Entdecken</h1></div></header>
     <div class="ptabs disc-tabs" role="tablist">${DTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-dtab="${k}" aria-selected="${discTab === k}">${l}</button>`).join('')}</div>
     ${panel('catalog', Catalog.sectionHtml({ species, wish, pets: Household.hasPets() }))}
     ${panel('ideas', `<section class="block-sec disc-ideas">

@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.17.1';
+export const APP_VERSION = '2.18.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -236,7 +236,7 @@ function topBar({ backTo, backLabel = 'Zurück', title = '', action = '' }) {
 }
 
 // Wasserstand als Ring um ein rundes Bild (2.17.0); Umfang bei r = 34: 213,6
-function ringSvg(fill) {
+export function ringSvg(fill) {
   const off = (213.6 * (1 - Math.max(0, Math.min(1, fill || 0)))).toFixed(1);
   return `<svg class="ring-svg" viewBox="0 0 74 74" aria-hidden="true"><circle class="ring-track" cx="37" cy="37" r="34"/><circle class="ring-val" cx="37" cy="37" r="34" style="stroke-dashoffset:${off}"/></svg>`;
 }

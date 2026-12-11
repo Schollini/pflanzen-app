@@ -823,18 +823,14 @@ export async function viewProfile(urls, params = null) {
   const weekXp = pr.log.filter((l) => D.diffDays(l.date, today) < 7).reduce((sum, l) => sum + l.xp, 0);
 
   // Seit 2.16.0 kein eigener Reiter mehr: man kommt über das Profilbild auf „Pflanzen“ hierher
-  const html = `${topBar({ backTo: '/', backLabel: 'Pflanzen' })}<header class="hero pf-hero"><div><h1 class="display">Profil</h1></div>
-      <div class="hero-actions">
-        <button type="button" class="round-btn ghost" id="profile-edit" aria-label="Profil bearbeiten">${icon.edit}</button>
-        <a class="round-btn ghost" href="#/settings" aria-label="Einstellungen">${icon.gear}</a>
-      </div>
-    </header>
-    <section class="me-card is-compact">
-      <button type="button" class="me-photo" id="profile-photo" aria-label="Profilbild und Rahmen ändern">${await avatarHtml(profile, urls, 'is-mid', activeFrame(profile, pr))}</button>
-      <div class="me-info">
-        <p class="me-big-name">${esc(profile.name || 'Dein Profil')}</p>
-        ${game ? `<p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span><span>${esc(activeTitle(profile, pr))}</span></p>` : `<p class="me-big-level"><span>${data.plants.length} ${data.plants.length === 1 ? 'Pflanze' : 'Pflanzen'}, ${pr.speciesCount} ${pr.speciesCount === 1 ? 'Art' : 'Arten'}</span></p>`}
-      </div>
+  // Neues Aussehen (2.18.0): Profilbild groß in der Mitte, Name darunter, ohne Kasten
+  const actions = `<button type="button" class="round-btn" id="profile-edit" aria-label="Profil bearbeiten">${icon.edit}</button>
+        <a class="round-btn" href="#/settings" aria-label="Einstellungen">${icon.gear}</a>`;
+  const html = `${topBar({ backTo: '/', backLabel: 'Pflanzen', action: actions })}
+    <section class="me-card pf-head">
+      <button type="button" class="me-photo" id="profile-photo" aria-label="Profilbild und Rahmen ändern">${await avatarHtml(profile, urls, 'is-big', activeFrame(profile, pr))}</button>
+      <h1 class="me-big-name">${esc(profile.name || 'Dein Profil')}</h1>
+      ${game ? `<p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span><span>${esc(activeTitle(profile, pr))}</span></p>` : `<p class="me-big-level"><span>${data.plants.length} ${data.plants.length === 1 ? 'Pflanze' : 'Pflanzen'}, ${pr.speciesCount} ${pr.speciesCount === 1 ? 'Art' : 'Arten'}</span></p>`}
       ${game ? `<div class="me-xp-line">${xpBar(lv.pct)}<p class="me-big-xp"><b>${lv.xp} EP</b><span>noch ${Math.max(0, lv.to - lv.xp)} bis ${esc(nextName)}</span></p></div>` : ''}
     </section>
     ${PTABS.length > 1 ? `<div class="ptabs pf-tabs" role="tablist">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-ptab="${k}" aria-selected="${profileTab === k}">${l}</button>`).join('')}</div>` : ''}`

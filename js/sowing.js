@@ -309,6 +309,16 @@ export function todayTasks(sw, today) {
   return out;
 }
 
+// Für die Aussaat-Seite: fällige und heute schon erledigte Aufgaben (erledigte lassen sich zurücknehmen)
+export function dayTasks(sw, today) {
+  const open = todayTasks(sw, today).map((t) => ({ ...t, done: false }));
+  if (!isActive(sw) || !sw.sownAt || sw.pottedAt) return open;
+  const rs = routinesOf(sw);
+  const done = rs.filter((r) => routineLast(sw, r) === today).map((r) => ({ key: r.key, text: r.st.title, moist: r.moist, done: true }));
+  if (!rs.some((r) => r.moist) && lastIso(sw.moist) === today) done.unshift({ key: 'moist', text: 'Erde prüfen und feucht halten', moist: true, done: true });
+  return [...open, ...done.filter((d) => !open.some((o) => o.key === d.key))];
+}
+
 // Eine Aufgabe als erledigt eintragen (key 'moist' oder 'pi:si'), wieder austragen mit undo
 function markTask(x, key, today, undo = false) {
   const add = (list) => [...(list || []).filter((d) => d !== today), ...(undo ? [] : [today])].slice(-60);
@@ -426,18 +436,22 @@ export async function viewSowList(urls) {
   const active = all.filter(isActive);
   const ended = all.filter((x) => !isActive(x)).sort((a, b) => ((b.endedAt || '') < (a.endedAt || '') ? -1 : 1));
   if (active.length) startTicker();
-  const due = active.filter((sw) => sowState(sw, today).moistDue).length;
-  const html = `<header class="hero">
+  const days = active.map((sw) => ({ sw, tasks: dayTasks(sw, today) }));
+  const open = days.some((x) => x.tasks.some((t) => !t.done)) || active.some((sw) => timerInfo(sw)?.state === 'over');
+  const n = active.length;
+  // Neues Aussehen (2.18.0): große Karte je Aussaat, darunter die Aufgaben von heute zum Abhaken
+  const html = `<header class="hero page-hero">
       <div><h1 class="display">Aussaat</h1>
-        <p class="hero-date">${active.length ? `${active.length} ${active.length === 1 ? 'Aussaat läuft' : 'Aussaaten laufen'}${due ? `, heute ${due === 1 ? 'ist eine dran' : `sind ${due} dran`}` : ''}` : 'Vom Samen zur eigenen Pflanze'}</p></div>
+        <p class="hero-sub">${n ? `${n} ${n === 1 ? 'läuft' : 'laufen'}${open ? ', heute ist etwas zu tun' : ''}` : 'Vom Samen zur eigenen Pflanze'}</p></div>
       <div class="hero-actions"><a class="round-btn" href="#/sow/new?back=/sow" aria-label="Samen aussäen">${icon.plus}</a></div>
     </header>
-    ${active.length ? await sowListHtml(active, today, urls) : `<div class="empty sow-empty">
+    ${n ? await sowCardsHtml(active, today, urls) : `<div class="empty sow-empty">
       <span class="empty-mark">${icon.sprout}</span>
       <p>Hast du Samen oder einen Kern? Die KI erkennt sie per Foto und führt dich Schritt für Schritt bis zur eigenen Pflanze.</p>
       <a class="btn primary" href="#/sow/new?back=/sow">${icon.sprout}<span>Samen aussäen</span></a>
     </div>`}
-    ${active.length ? `<a class="btn ghost block sow-new-btn" href="#/sow/new?back=/sow">${icon.sprout}<span>Samen aussäen</span></a>` : ''}
+    ${sowDayHtml(days)}
+    ${n ? `<a class="pill-line sow-new-btn" href="#/sow/new?back=/sow">${icon.sprout}<span>Samen aussäen</span></a>` : ''}
     ${ended.length ? `<details class="sow-ended">
       <summary><span>Abgeschlossen</span><span class="count">${ended.length}</span><span class="crow-chev">${icon.chevDown}</span></summary>
       ${await sowListHtml(ended, today, urls)}
@@ -449,11 +463,68 @@ export async function viewSowList(urls) {
   };
 }
 
-export async function markMoistSow(id, key = null) {
+// Große Karten der laufenden Aussaaten: Foto oder Keimling, Phase, Tag und jeder Samen als Punkt
+const SPROUT_ART = '<svg class="sc-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 56h44"/><path d="M32 56V30"/><path d="M32 34c-10 0-16-6-16-16 10 0 16 6 16 16z"/><path d="M32 38c8 0 13-5 13-13-8 0-13 5-13 13z"/><path d="M24 56c2-3 5-4 8-4s6 1 8 4"/></svg>';
+
+function seedDots(seeds) {
+  if (!seeds.length) return '';
+  const label = seedLine(seeds);
+  const dot = (x) => (x.state === 'up' ? `<i class="sd is-up">${icon.sprout}</i>`
+    : x.state === 'plant' ? `<i class="sd is-up">${icon.pot}</i>`
+      : x.state === 'gone' ? '<i class="sd is-gone"></i>' : '<i class="sd"></i>');
+  return `<span class="sc-seeds ${seeds.length > 12 ? 'is-many' : ''}" aria-hidden="true">${seeds.map(dot).join('')}</span><span class="sc-seedtext">${esc(label)}</span>`;
+}
+
+async function sowCardsHtml(list, today, urls) {
+  const cards = await Promise.all(list.map(async (sw) => {
+    const st = sowState(sw, today);
+    const over = st.timer?.state === 'over' ? st.timer : null;
+    const run = st.timer?.state === 'running' ? st.timer.t : null;
+    const id = lastIso((sw.photos || []).map((x) => `${x.date}|${x.id}`))?.split('|')[1];
+    const img = id ? await photoUrl(id, 'full', urls) : null;
+    const phases = sw.plan.phases.length;
+    const chip = over ? `${waitLabel(over.t.hours)} sind um` : `Phase ${Math.min(sw.phaseIdx, phases - 1) + 1} von ${phases}`;
+    const line = over ? `Jetzt: ${esc(over.next?.title || 'weiter im Plan')}`
+      : run ? `${esc(run.step.title)}: <span data-until="${run.end}">${esc(remainText(run.end - Date.now()))}</span>`
+        : esc(st.line);
+    const seeds = sw.sownAt ? seedsOf(sw) : [];
+    return `<li class="sow-card ${img ? 'has-img' : 'no-img'} ${over ? 'is-ready' : ''}">
+      <a class="sc-link" href="#/sow/${esc(sw.id)}" aria-label="${esc(sw.name)} öffnen">
+        ${img ? `<img src="${img}" alt="">` : SPROUT_ART}
+        <span class="sc-chip">${over ? icon.check : ''}${esc(chip)}</span>
+        <span class="sc-info">
+          <span class="sc-name">${esc(sw.name)}</span>
+          <span class="sc-line">${line}</span>
+          ${seedDots(seeds)}
+        </span>
+      </a>
+    </li>`;
+  }));
+  return `<ul class="sow-cards">${cards.join('')}</ul>`;
+}
+
+// Heute: jede Aufgabe einzeln mit rundem Haken; bei mehreren Aussaaten steht der Name darunter
+function sowDayHtml(days) {
+  const rows = [];
+  const many = days.length > 1;
+  for (const { sw, tasks } of days) {
+    for (const t of tasks) {
+      rows.push(`<li class="sd-row ${t.done ? 'is-done' : ''}">
+        <span class="sd-ic">${t.moist ? icon.drop : icon.refresh}</span>
+        <span class="sd-t">${esc(t.text)}${many ? `<small>${esc(sw.name)}</small>` : ''}</span>
+        <button type="button" class="tick-btn" data-sow-done="${esc(sw.id)}" data-key="${esc(t.key)}" aria-pressed="${t.done}" aria-label="${esc(`${t.text}${many ? ` (${sw.name})` : ''}: ${t.done ? 'erledigt, zurücknehmen' : 'erledigt'}`)}">${icon.check}</button>
+      </li>`);
+    }
+  }
+  if (!rows.length) return '';
+  return `<section class="sow-todo"><h2 class="sub-title">Heute</h2><ul class="sd-list">${rows.join('')}</ul></section>`;
+}
+
+export async function markMoistSow(id, key = null, undo = false) {
   const today = D.todayISO();
   await updateSowing(id, (sw) => {
     const keys = key ? [key] : todayTasks(sw, today).map((t) => t.key);
-    for (const k of keys.length ? keys : ['moist']) markTask(sw, k, today);
+    for (const k of keys.length ? keys : ['moist']) markTask(sw, k, today, undo);
     return sw;
   });
   updateTabDot();
@@ -461,6 +532,15 @@ export async function markMoistSow(id, key = null) {
 
 // Ein Klick-Handler für alle „Feucht gehalten“-Knöpfe
 export function bindSowButtons(root) {
+  // Aussaat-Seite: jede Aufgabe einzeln abhaken, nochmal tippen nimmt es zurück
+  root.querySelectorAll('[data-sow-done]').forEach((b) => b.addEventListener('click', async (e) => {
+    e.preventDefault();
+    b.disabled = true;
+    const undo = b.getAttribute('aria-pressed') === 'true';
+    await markMoistSow(b.dataset.sowDone, b.dataset.key, undo);
+    if (!undo) toast('Eingetragen');
+    render();
+  }));
   root.querySelectorAll('[data-sow-moist]').forEach((b) => b.addEventListener('click', async (e) => {
     e.preventDefault();
     b.disabled = true;

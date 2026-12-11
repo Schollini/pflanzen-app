@@ -96,6 +96,10 @@ export function isWished(c, wish) {
 
 let active = new Set();
 let expanded = false;
+// Suche im Katalog (2.18.0): Name, wissenschaftlicher Name oder zweiter Name
+let query = '';
+const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const matches = (c, q) => !q || [c.name, c.sci, c.alt].some((n) => norm(n).includes(q));
 let sortBy = 'popular';
 const SORTS = [['popular', 'Beliebt'], ['az', 'A bis Z'], ['easy', 'Pflegeleicht zuerst']];
 const LEVEL_RANK = { leicht: 0, mittel: 1, anspruchsvoll: 2 };
@@ -108,9 +112,10 @@ const sorted = (list) => {
 export function sectionHtml({ species, wish, pets }) {
   if (!active.size && pets && !sectionHtml.inited) active.add('pet');
   sectionHtml.inited = true;
-  const list = sorted(CATALOG.filter((c) => FILTERS.every(([k, , test]) => !active.has(k) || test(c))));
-  const fold = !active.size && !expanded && list.length > SHOW_FIRST;
-  const cards = list.map((c, i) => `<li ${fold && i >= SHOW_FIRST ? 'hidden' : ''}><button type="button" class="cat-card" data-cat="${c.id}">
+  const q = norm(query.trim());
+  const list = sorted(CATALOG.filter((c) => FILTERS.every(([k, , test]) => !active.has(k) || test(c)) && matches(c, q)));
+  const fold = !active.size && !q && !expanded && list.length > SHOW_FIRST;
+  const cards = list.map((c, i) => `<li data-i="${i}" ${fold && i >= SHOW_FIRST ? 'hidden' : ''}><button type="button" class="cat-card" data-cat="${c.id}">
       <span class="cat-img" data-pp="${esc(c.sci)}" data-pp-alt="${esc(c.alt)}">${fig(c)}
         ${isOwned(c, species) ? `<span class="cat-badge">${icon.check}<span>Hast du</span></span>` : isWished(c, wish) ? `<span class="cat-badge is-wish">${icon.heart}<span>Wunsch</span></span>` : ''}</span>
       <span class="cat-name">${esc(c.name)}</span>
@@ -118,17 +123,30 @@ export function sectionHtml({ species, wish, pets }) {
     </button></li>`).join('');
   return `<section class="block-sec disc-cat" id="catalog">
       <h2 class="visually-hidden">Katalog</h2>
+      <label class="cat-search">${icon.search}<span class="visually-hidden">Pflanze suchen</span><input type="search" id="cat-search" value="${esc(query)}" placeholder="Pflanze suchen" autocomplete="off" enterkeyhint="search"></label>
       <div class="cat-head"><p class="cat-count">${list.length} ${list.length === 1 ? 'Pflanze' : 'Pflanzen'}</p>
         <label class="cat-sort"><span class="visually-hidden">Sortieren</span><select id="cat-sort">${SORTS.map(([k, l]) => `<option value="${k}" ${sortBy === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       </div>
       <div class="cat-filters" role="group" aria-label="Katalog filtern">${FILTERS.map(([k, l]) => `<button type="button" class="chip-btn" data-catf="${k}" aria-pressed="${active.has(k)}">${esc(l)}</button>`).join('')}</div>
-      ${list.length ? `<ul class="cat-grid">${cards}</ul>` : '<p class="muted">Keine Pflanze passt zu allen Filtern. Nimm einen weg.</p>'}
+      ${list.length ? `<ul class="cat-grid">${cards}</ul>` : `<p class="muted cat-none">${q ? 'Keine Pflanze mit diesem Namen im Katalog.' : 'Keine Pflanze passt zu allen Filtern. Nimm einen weg.'}</p>`}
       ${fold ? `<button type="button" class="btn ghost block cat-more" id="cat-more">Alle ${list.length} Pflanzen zeigen</button>` : ''}
       <p class="muted small cat-note">Fotos von Wikimedia Commons und iNaturalist. Giftigkeit nach gängigen Listen, im Zweifel den Tierarzt fragen.</p>
     </section>`;
 }
 
 export function bind(root, { onWish, rerender }) {
+  const search = root.querySelector('#cat-search');
+  let tmr = null;
+  search?.addEventListener('input', () => {
+    clearTimeout(tmr);
+    tmr = setTimeout(async () => {
+      query = search.value;
+      const pos = search.selectionStart;
+      await rerender();
+      const again = document.querySelector('#cat-search');
+      if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch { /* egal */ } }
+    }, 220);
+  });
   root.querySelectorAll('[data-catf]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.catf;
     if (active.has(k)) active.delete(k); else active.add(k);

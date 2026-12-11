@@ -9,7 +9,7 @@ import * as Settle from './settle.js';
 import * as Sow from './sowing.js';
 import * as Tasks from './tasks.js';
 import {
-  esc, loadAll, plantStatus, intervalFor, needsWater, photoUrl, coverPhotoId,
+  esc, loadAll, plantStatus, intervalFor, needsWater, photoUrl, coverPhotoId, ringSvg, app,
 } from './app.js';
 import { computeProgress, figureFor } from './progress.js';
 
@@ -36,12 +36,14 @@ export async function viewPlan(urls) {
   const byDay = new Map();
   const add = (iso, item) => { if (!byDay.has(iso)) byDay.set(iso, []); byDay.get(iso).push(item); };
   const thumbs = new Map();
+  const states = new Map();
 
   for (const p of data.plants) {
     const sp = data.speciesById.get(p.speciesId);
     if (!needsWater(p, sp)) continue;
     const evs = data.eventsByPlant.get(p.id) || [];
     const st = plantStatus(p, sp, evs, today);
+    states.set(p.id, st);
     thumbs.set(p.id, await photoUrl(coverPhotoId(p, evs), 'thumb', urls));
     let next = st.state === 'unknown' || st.next < today ? today : st.next;
     const overdue = st.state === 'overdue' ? -st.daysLeft : 0;
@@ -97,10 +99,11 @@ export async function viewPlan(urls) {
       return `<li class="pi is-season"><span class="pi-ic">${icon.spark}</span><span class="pi-text"><span class="pi-name">${esc(it.text)}</span><span class="pi-sub">${esc(it.sub)}</span></span></li>`;
     }
     if (it.kind === 'sow') {
+      const tick = it.what === 'moist' && it.iso === today;
       return `<li class="pi is-sow"><a class="pi-link" href="#/sow/${esc(it.sow.id)}">
         <span class="pi-ic">${it.what === 'timer' ? icon.clock : icon.sprout}</span>
         <span class="pi-text"><span class="pi-name">${esc(it.sow.name)}</span><span class="pi-sub">${esc(`Aussaat: ${it.text}`)}</span></span>
-      </a></li>`;
+      </a>${tick ? `<button type="button" class="tick-btn" data-sow-moist="${esc(it.sow.id)}" aria-label="${esc(`${it.sow.name}: ${it.text} erledigt`)}">${icon.check}</button>` : ''}</li>`;
     }
     if (it.kind === 'task') {
       const names = it.names.sort((a, b) => a.localeCompare(b, 'de'));
@@ -120,14 +123,28 @@ export async function viewPlan(urls) {
     const img = thumbs.get(p.id);
     const what = it.kind === 'change' ? 'Wasser wechseln' : 'Gießen';
     const note = it.unknown ? 'noch nie eingetragen' : it.overdue ? `seit ${it.overdue} ${it.overdue === 1 ? 'Tag' : 'Tagen'} fällig` : '';
-    return `<li class="pi ${it.overdue ? 'is-overdue' : ''}">
+    // Rundes Foto mit Wasserstand-Ring wie auf der Startseite (2.18.0)
+    const st = states.get(p.id);
+    return `<li class="pi is-plant is-${st?.state || 'ok'} ${it.overdue ? 'is-overdue' : ''}">
       <a class="pi-link" href="#/plant/${esc(p.id)}">
-        <span class="pi-img">${img ? `<img src="${img}" alt="">` : `<span class="thumb-fig">${figureFor(pr.byPlant.get(p.id), data.speciesById.get(p.speciesId))}</span>`}</span>
+        <span class="pi-ring">${ringSvg(st?.fill || 0)}${img ? `<img src="${img}" alt="">` : `<span class="pi-fig">${figureFor(pr.byPlant.get(p.id), data.speciesById.get(p.speciesId))}</span>`}</span>
         <span class="pi-text"><span class="pi-name">${esc(p.name)}</span><span class="pi-sub">${esc([what, note, p.location].filter(Boolean).join(', '))}</span></span>
       </a>
-      ${it.today ? `<button type="button" class="pi-water" data-water="${esc(p.id)}" aria-label="${esc(what)} eintragen: ${esc(p.name)}">${icon.check}</button>` : ''}
+      ${it.today ? `<button type="button" class="tick-btn pi-water" data-water="${esc(p.id)}" aria-label="${esc(what)} eintragen: ${esc(p.name)}">${icon.check}</button>` : ''}
     </li>`;
   };
+
+  // Kurz in Worten, was ansteht (für „Morgen: …“ unter heute)
+  const shortText = (it) => {
+    if (it.kind === 'water') return `${it.plant.name} gießen`;
+    if (it.kind === 'change') return `${it.plant.name}: Wasser wechseln`;
+    if (it.kind === 'sow') return `${it.sow.name}: ${it.text}`;
+    if (it.kind === 'task') return `${it.label}: ${it.names.join(', ')}`;
+    if (it.kind === 'settle') return `${it.plant.name}: ${it.title}`;
+    return it.text;
+  };
+  const tomorrow = byDay.get(D.addDays(today, 1));
+  const preview = tomorrow ? `${tomorrow.slice(0, 3).map(shortText).join(', ')}${tomorrow.length > 3 ? ` und ${tomorrow.length - 3} mehr` : ''}` : '';
 
   // Jeder Tag als eigener Abschnitt, sichtbar ist nur der gewählte
   const nextBusy = (iso) => days.find((d) => d > iso && byDay.has(d));
@@ -136,15 +153,17 @@ export async function viewPlan(urls) {
     const nb = list ? null : nextBusy(iso);
     const diff = D.diffDays(today, iso);
     return `<section class="plan-day" id="day-${iso}" data-dpanel="${iso}" ${iso === selDay ? '' : 'hidden'}>
-      <h2 class="group-title">${esc(dayLabel(iso, today))}${diff <= 1 ? ` <span class="count">${esc(D.formatShort(iso))}</span>` : ''}</h2>
+      <h2 class="group-title plan-title">${esc(dayLabel(iso, today))}${diff <= 1 ? ` <span class="count">${esc(D.formatShort(iso))}</span>` : ''}</h2>
       ${list ? `<ul class="plan-items">${list.map(itemHtml).join('')}</ul>`
         : `<p class="plan-empty">${diff === 0 ? 'Heute steht nichts an.' : 'An diesem Tag steht nichts an.'}</p>
           ${nb ? `<button type="button" class="btn ghost block" data-goday="${nb}">Nächster Termin: ${esc(dayLabel(nb, today))}</button>` : ''}`}
       ${diff > 0 && list?.some(isWater) ? '<p class="hint-small">Gießtermine sind hochgerechnet, als würdest du immer pünktlich gießen.</p>' : ''}
+      ${diff === 0 && preview ? `<button type="button" class="plan-next" data-goday="${D.addDays(today, 1)}">Morgen: ${esc(preview)}</button>` : ''}
     </section>`;
   }).join('');
 
-  const html = `<header class="hero"><div><h1 class="display">Plan</h1><p class="hero-date">Die nächsten 14 Tage</p></div></header>
+  const week = days.slice(0, 7).reduce((n, iso) => n + (byDay.get(iso)?.length || 0), 0);
+  const html = `<header class="hero page-hero"><div><h1 class="display">Plan</h1><p class="hero-sub">${week ? `${week} ${week === 1 ? 'Aufgabe' : 'Aufgaben'} in den nächsten 7 Tagen` : 'Die nächsten 14 Tage'}</p></div></header>
     ${strip}
     ${sections}
     ${aftercare.length ? `<section class="plan-after">
@@ -167,6 +186,7 @@ export async function viewPlan(urls) {
       };
       document.querySelectorAll('.ps-day').forEach((b) => b.addEventListener('click', () => show(b.dataset.day)));
       document.querySelectorAll('[data-goday]').forEach((b) => b.addEventListener('click', () => show(b.dataset.goday)));
+      Sow.bindSowButtons(app);
     },
   };
 }
