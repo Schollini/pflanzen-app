@@ -16,7 +16,7 @@ const FLAGS = ['Pflegeleicht', 'Katzensicher', 'Hängend', 'Groß'];
 const SHOP_QUICK = ['Zimmerpflanzenerde', 'Lechuza PON', 'Grünpflanzendünger', 'Blähton', 'Neuer Topf'];
 
 let lastSuggestions = null;
-const DTABS = [['catalog', 'Katalog'], ['ideas', 'Ideen'], ['sow', 'Aussaat'], ['lists', 'Listen']];
+const DTABS = [['catalog', 'Katalog'], ['ideas', 'Ideen'], ['lists', 'Listen']];
 let discTab = 'catalog';
 const form = { room: '', dir: '', flags: [], wishes: '', init: false };
 
@@ -29,6 +29,8 @@ async function setList(id, items) {
 
 export async function viewDiscover(urls = [], params = null) {
   const wanted = params?.get?.('tab');
+  // Aussaat hat seit 2.16.0 einen eigenen Reiter unten
+  if (wanted === 'sow') return { redirect: '/sow' };
   if (wanted && DTABS.some(([k]) => k === wanted)) discTab = wanted;
   const { plants, species } = await loadAll();
   const wish = await getList('wishlist');
@@ -66,7 +68,6 @@ export async function viewDiscover(urls = [], params = null) {
   const html = `<header class="hero"><div><h1 class="display">Entdecken</h1></div></header>
     <div class="ptabs disc-tabs" role="tablist">${DTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-dtab="${k}" aria-selected="${discTab === k}">${l}</button>`).join('')}</div>
     ${panel('catalog', Catalog.sectionHtml({ species, wish, pets: Household.hasPets() }))}
-    ${panel('sow', await Sow.discoverSection(urls))}
     ${panel('ideas', `<section class="block-sec disc-ideas">
       <h2 class="sec-title">Pflanzen-Ideen</h2>
       ${hasKey ? `<div class="form compact">

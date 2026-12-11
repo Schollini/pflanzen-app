@@ -13,7 +13,7 @@ import * as Settle from './settle.js';
 import { albumTeaserHtml } from './album.js';
 import {
   app, esc, go, loadAll, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
-  sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText,
+  sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText, topBar,
 } from './app.js';
 
 // ---------- Spielelemente: Punkte, Stufen, Abzeichen
@@ -822,7 +822,8 @@ export async function viewProfile(urls, params = null) {
   const nextBadges = visible.filter((b) => !b.date).slice(0, 2);
   const weekXp = pr.log.filter((l) => D.diffDays(l.date, today) < 7).reduce((sum, l) => sum + l.xp, 0);
 
-  const html = `<header class="hero pf-hero"><div><h1 class="display">Profil</h1></div>
+  // Seit 2.16.0 kein eigener Reiter mehr: man kommt über das Profilbild auf „Pflanzen“ hierher
+  const html = `${topBar({ backTo: '/', backLabel: 'Pflanzen' })}<header class="hero pf-hero"><div><h1 class="display">Profil</h1></div>
       <div class="hero-actions">
         <button type="button" class="round-btn ghost" id="profile-edit" aria-label="Profil bearbeiten">${icon.edit}</button>
         <a class="round-btn ghost" href="#/settings" aria-label="Einstellungen">${icon.gear}</a>

@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.15.1';
+export const APP_VERSION = '2.16.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -442,11 +442,10 @@ async function viewHome(urls) {
     </div>
   </header>${seasonLine}`;
 
-  const sowHtml = await Sow.homeCard(data.sowings, today, urls);
   const friendsHtml = cards.hidden.includes('friends') ? '' : await Friends.homeCard(urls).catch(() => '');
   if (!data.plants.length) {
     return {
-      html: Look.seasonFx() + head + sowHtml + friendsHtml + `<div class="empty">
+      html: Look.seasonFx() + head + friendsHtml + `<div class="empty">
         <div class="empty-art">${emptyArt}</div>
         <p>Mach ein Foto deiner ersten Pflanze. Die KI erkennt die Art und stellt dir einen Pflegeplan zusammen.</p>
         <a class="btn primary" href="#/plant/scan">${icon.camera}<span>Pflanze per Foto hinzufügen</span></a>
@@ -455,7 +454,7 @@ async function viewHome(urls) {
         <a class="text-link" href="#/plant/list">Viele Pflanzen? Liste einfügen</a>
         ${data.allPlants.length ? `<a class="text-link" href="#/archive">Archiv ansehen</a>` : ''}
       </div>`,
-      bind() { Sow.bindSowButtons(app); Friends.bindHome(app); },
+      bind() { Sow.bindSowButtons(app); Friends.bindHome(app); meHint(); },
     };
   }
 
@@ -602,7 +601,6 @@ async function viewHome(urls) {
     month: () => monthCard(monthTasks(data.plants, data.speciesById, today, pr), today),
     tasks: () => Tasks.tasksCard(Tasks.computeTasks(data, pr, today)),
     settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
-    sow: () => sowHtml,
     friends: () => friendsHtml,
     round: () => whereTabs + roundBtn,
     plants: () => (cards.hidden.includes('round') ? whereTabs : '') + tools + groupsHtml,
@@ -620,6 +618,7 @@ async function viewHome(urls) {
     bind() {
       Tasks.bindTaskButtons(app);
       Sow.bindSowButtons(app);
+      meHint();
       Settle.bindHome(app, data);
       Friends.bindHome(app);
       Bulk.bindFill(app);
@@ -2870,6 +2869,20 @@ function toast(text, action) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), action ? Math.min(9000, Math.max(5000, text.length * 60)) : 2600);
 }
 
+// Einmal für alle, die die App schon kannten: Profil steckt jetzt hinter dem Profilbild (2.16.0)
+const ME_HINT = 'pflanzen.meHint';
+function meHint() {
+  try {
+    if (localStorage.getItem(ME_HINT)) return;
+    localStorage.setItem(ME_HINT, '1');
+  } catch { return; }
+  const btn = app.querySelector('.me-btn');
+  if (!btn) return;
+  btn.classList.add('is-new');
+  setTimeout(() => btn.classList.remove('is-new'), 6000);
+  toast('Neu: Dein Profil und die Einstellungen erreichst du jetzt über dein Profilbild oben rechts.', { label: 'Ansehen', run: () => go('/profile') });
+}
+
 // ---------- Navigation
 
 const routes = [
@@ -2886,13 +2899,14 @@ const routes = [
   [/^\/discover$/, viewDiscover, 'discover'],
   [/^\/species\/new$/, (u, p) => viewSpeciesForm(u, null, p), null],
   [/^\/species\/([^/]+)\/edit$/, (u, id, p) => viewSpeciesForm(u, id, p), null],
-  [/^\/settings$/, viewSettings, 'profile'],
+  [/^\/settings$/, viewSettings, 'home'],
   [/^\/round$/, (u, p) => viewRound(u, p), null],
   [/^\/stats$/, viewStats, null],
-  [/^\/profile$/, (u, p) => Progress.viewProfile(u, p), 'profile'],
+  [/^\/profile$/, (u, p) => Progress.viewProfile(u, p), 'home'],
   [/^\/tasks$/, Tasks.viewTasks, null],
   [/^\/album$/, (u) => viewAlbum(u), null],
   [/^\/archive$/, (u) => viewArchive(u), null],
+  [/^\/sow$/, (u) => Sow.viewSowList(u), 'sow'],
   [/^\/sow\/new$/, (u, p) => Sow.viewSowNew(u, p), null],
   [/^\/sow\/([^/]+)$/, (u, id) => Sow.viewSow(u, id), null],
   [/^\/friends$/, (u, p) => Friends.viewFriends(u, p), 'friends'],
@@ -2963,6 +2977,7 @@ async function render() {
   if (path !== lastPath) window.scrollTo(0, 0);
   lastPath = path;
   if (view.bind) view.bind();
+  Sow.updateTabDot().catch(() => {});
   if (tab || path.startsWith('/plant/') || path.startsWith('/sow/') || path === '/profile' || path === '/tasks' || path === '/album') setTimeout(() => Progress.checkNews(), 400);
 }
 
@@ -3020,17 +3035,20 @@ document.addEventListener('visibilitychange', () => {
   if (path === '/' || path === '/species' || path === '/plan' || (/^\/plant\/[^/]+$/.test(path) && !['/plant/new', '/plant/scan', '/plant/list'].includes(path))) render();
 });
 
+// Profil gibt es seit 2.16.0 nur noch über das Profilbild oben rechts auf „Pflanzen“
 tabbar.innerHTML = `
   <a href="#/" data-tab="home">${icon.pot}<span>Pflanzen</span></a>
-  <a href="#/plan" data-tab="plan">${icon.calendar}<span>Plan</span></a>
+  <a href="#/sow" data-tab="sow">${icon.sprout}<span>Aussaat</span><span class="tab-dot" hidden></span></a>
   <a href="#/discover" data-tab="discover">${icon.spark}<span>Entdecken</span></a>
-  <a href="#/friends" data-tab="friends">${icon.friends}<span>Freunde</span><span class="tab-dot" hidden></span></a>
-  <a href="#/profile" data-tab="profile">${icon.user}<span>Profil</span></a>`;
+  <a href="#/plan" data-tab="plan">${icon.calendar}<span>Plan</span></a>
+  <a href="#/friends" data-tab="friends">${icon.friends}<span>Freunde</span><span class="tab-dot" hidden></span></a>`;
 
 applyTheme(getTheme());
 Look.applyLook();
 Progress.applyGame();
 Mode.init();
+// Neue Nutzer erfahren es in der Tour
+if (!tourDone()) { try { localStorage.setItem(ME_HINT, '1'); } catch { /* egal */ } }
 
 // Wetter im Hintergrund nachladen, ohne Formulare zu stören
 const calmPath = () => {

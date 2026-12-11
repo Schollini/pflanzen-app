@@ -53,7 +53,6 @@ export const HOME_CARDS = [
   ['settle', 'Eingewöhnung', true],
   ['tasks', 'Aufgaben', true],
   ['month', 'Diesen Monat', true],
-  ['sow', 'Aussaat', true],
   ['friends', 'Freunde', true],
   ['season', 'Jahreszeit-Hinweis', true],
   ['stats', 'Statistik', true],

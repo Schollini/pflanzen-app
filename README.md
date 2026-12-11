@@ -79,6 +79,13 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Aussaat als eigener Reiter, tägliche Aufgaben (2.16.0)
+
+- Leiste unten: Pflanzen, Aussaat, Entdecken, Plan, Freunde. „Profil“ ist kein Reiter mehr; man erreicht es über das Profilbild oben rechts auf „Pflanzen“ (Profil und Einstellungen haben „Zurück zu Pflanzen“, die Leiste bleibt sichtbar). Die Tour hat dafür eine vierte Karte „Dein Profil“, bisherige Nutzer sehen einmal einen Hinweis und ein kurzes Leuchten am Profilbild (`pflanzen.meHint`).
+- Reiter „Aussaat“ (`#/sow`): laufende Aussaaten mit Phase, Tag, Samen-Stand und „Heute: …“, Knopf „Samen aussäen“, abgeschlossene zugeklappt. Ein Punkt am Reiter zeigt, dass heute etwas zu tun ist. Entdecken hat nur noch Katalog, Ideen und Listen (`?tab=sow` führt zum neuen Reiter), die Aussaat-Karte auf der Startseite entfällt.
+- Daueraufgaben: Schritte wie „Täglich lüften“ oder „Erde feucht halten“ werden nicht mehr abgehakt. Sie zeigen einen Pfeilkreis und ein Schild („täglich“, „alle 2 Tage“) und haben „Heute erledigen“ (nochmal tippen nimmt es zurück). „x von y erledigt“ zählt nur einmalige Schritte. Der Kasten „Heute“ listet jede fällige Aufgabe einzeln; „Erledigt“ in der Liste hakt alles von heute ab; der Plan zeigt sie an den kommenden Tagen. Feucht-Aufgaben zählen auch als Feuchthalten.
+- Neue Pläne markiert die KI selbst (`repeatDays`, `plan.routines`), ältere erkennt die App am Text (täglich, alle N Tage, feucht halten, regelmäßig).
+
 ## Wischen zum Schließen (2.15.1)
 
 - Fenster von unten (Gießen, Pflege, Fragen, Begriffe, Samen usw.) schließen sich auch, wenn man sie nach unten wischt (js/swipe.js). Das Fenster folgt dem Finger; kurz gezogen springt es zurück, weit oder schnell gewischt schließt es wie „Abbrechen“ bzw. „Schließen“.

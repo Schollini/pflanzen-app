@@ -3039,7 +3039,7 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .ptabs.where-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 12px; }
 .where-tabs .ptab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 15px; }
 .where-tabs .count { font-weight: 500; opacity: .7; }
-.tab-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ochre); }
+.ptab .tab-dot { position: static; min-width: 0; padding: 0; box-shadow: none; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ochre); }
 button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
 .hint-bar.is-frost { background: var(--water-soft, #e5f0f7); color: var(--ink); border: 1px solid color-mix(in srgb, var(--water, #3b82c4) 35%, transparent); }
 .hint-bar.is-frost svg { color: var(--water, #3b82c4); }
@@ -3129,3 +3129,32 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 
 /* Fenster folgt beim Wischen dem Finger */
 .sheet.is-dragging { will-change: transform; }
+
+/* ---------- 2.16.0: Aussaat als eigener Reiter, Daueraufgaben, Profil übers Bild */
+
+.ptabs.disc-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sow-new-btn { margin-top: 14px; }
+.sow-empty .empty-mark svg { width: 30px; height: 30px; }
+.sow-seedline { font-size: 13.5px; color: var(--moss); font-weight: 600; }
+
+/* Daueraufgaben: kein Häkchen, sondern Pfeilkreis, Schild und „Heute erledigen“ */
+.guide-step.is-routine { cursor: default; }
+.guide-steps li.is-routine .gs-num svg { display: block; stroke-width: 2.2; width: 17px; height: 17px; color: var(--water); }
+.guide-steps li.is-routine .gs-num { border-color: var(--water-soft); background: var(--water-soft); }
+.gs-repeat { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--water-soft); color: var(--water-ink); font: 600 12.5px/1.4 var(--body); vertical-align: 2px; }
+.gs-routine { padding: 0 12px 10px 62px; }
+.sow-phase .gs-routine { padding-left: 56px; }
+.gs-done-btn { appearance: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1.5px solid var(--water); background: none; color: var(--water); font: 650 15px var(--body); cursor: pointer; }
+.gs-done-btn svg { width: 16px; height: 16px; }
+.gs-done-btn.is-done { border-color: transparent; background: var(--water-soft); color: var(--water-ink); }
+.guide-steps li.is-routine.is-due .gs-done-btn { background: var(--water); color: #fff; border-color: var(--water); }
+.gs-next { font-size: 14px; color: var(--ink-2); }
+
+/* Profilbild: einmal kurz hervorheben, wenn das Profil dorthin gewandert ist */
+.me-btn.is-new { animation: me-pulse 1.4s ease-out 3; border-radius: 50%; }
+@keyframes me-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moss) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+@media (prefers-reduced-motion: reduce) { .me-btn.is-new { animation: none; outline: 3px solid var(--moss); outline-offset: 3px; } }
+.tour-me svg { width: 34px; height: 34px; }
+/* Aussaat in der Leiste: kleiner Punkt, wenn heute etwas zu tun ist */
+.tabbar a[data-tab="sow"] .tab-dot { min-width: 0; width: 10px; height: 10px; padding: 0; top: 4px; left: calc(50% + 9px); background: var(--water); }
+.guide-steps li.is-routine.is-due .gs-done-btn { color: var(--paper); }

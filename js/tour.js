@@ -39,6 +39,11 @@ function cards() {
       title: 'Gießen eintragen',
       text: 'Der Wasserstand neben jeder Pflanze leert sich bis zum nächsten Gießtag. Tipp darauf, wenn du gegossen hast.',
     },
+    {
+      art: `<div class="tour-icon tour-me">${icon.user}</div>`,
+      title: 'Dein Profil',
+      text: 'Tipp auf „Pflanzen“ oben rechts auf dein Profilbild. Nur dort findest du dein Profil, deine Sammlung und die Einstellungen.',
+    },
   ];
 }
 
