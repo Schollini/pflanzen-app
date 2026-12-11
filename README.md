@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Aussaat-Haken ohne Flackern (2.18.2)
+
+- Haken unter „Heute“ auf der Aussaat-Seite ändern nur sich selbst, die Zeile oben und den Punkt am Reiter; die Seite wird nicht mehr neu gezeichnet, darum flackern die Fotos nicht mehr.
+- Zurücknehmen einer Feucht-Aufgabe (z. B. „Erde feucht halten“) nimmt auch das Feuchthalten von heute zurück. Vorher kam der Haken nach dem Neuzeichnen wieder.
+- Große Titelfotos (Fotokarten auf der Startseite, Kopf der Pflanzenseite, Aussaat-Karten) bleiben zwischen zwei Ansichten im Speicher (`photoUrl(id, 'cover')`, aufgeräumt nach dem Zeichnen ab 16 Stück), damit sie beim Aktualisieren nicht kurz schwarz werden.
+
 ## Aussaat-Karte: Zeichnung kleiner (2.18.1)
 
 - Die Keimling-Zeichnung auf Aussaat-Karten ohne Foto ist kleiner und steht höher, damit sie den Namen nicht berührt.

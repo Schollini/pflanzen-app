@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.18.1';
+export const APP_VERSION = '2.18.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -67,8 +67,32 @@ function blobUrl(blob, list) {
 
 // Vorschaubilder ändern sich nie (neues Foto = neue ID). Darum bleiben sie über Seitenwechsel hinweg im Speicher.
 const thumbCache = new Map();
+// Große Titelfotos (Startseite, Pflanzenseite, Aussaat-Karten) bleiben zwischen zwei Ansichten im Speicher,
+// damit sie beim Aktualisieren der Seite nicht kurz schwarz werden (2.18.2). Aufgeräumt wird nach dem Zeichnen.
+const coverCache = new Map();
+function trimCovers() {
+  if (coverCache.size <= 16) return;
+  for (const [k, u] of coverCache) {
+    if (coverCache.size <= 16) break;
+    if (!document.querySelector(`img[src="${u}"]`)) { URL.revokeObjectURL(u); coverCache.delete(k); }
+  }
+}
+
 async function photoUrl(id, kind, list) {
   if (!id) return null;
+  if (kind === 'cover') {
+    if (coverCache.has(id)) {
+      const url = coverCache.get(id);
+      coverCache.delete(id);
+      coverCache.set(id, url);
+      return url;
+    }
+    const p = await db.get('photos', id);
+    if (!p) return null;
+    const url = URL.createObjectURL(p.full || p.thumb);
+    coverCache.set(id, url);
+    return url;
+  }
   if (kind === 'thumb' && thumbCache.has(id)) {
     const url = thumbCache.get(id);
     thumbCache.delete(id);
@@ -583,7 +607,7 @@ async function viewHome(urls) {
   const heroImgs = new Map();
   for (const i of due) {
     const cid = coverPhotoId(i.p, data.eventsByPlant.get(i.p.id) || []);
-    heroImgs.set(i.p.id, cid ? await photoUrl(cid, 'full', urls) : null);
+    heroImgs.set(i.p.id, cid ? await photoUrl(cid, 'cover', urls) : null);
   }
   const heroCard = ({ p, sp, st, pos }) => {
     const img = heroImgs.get(p.id);
@@ -798,7 +822,7 @@ async function viewPlant(urls, id) {
   const social = await Share.getSocial();
   const sharedNow = social.share.enabled && !plant.archived && Share.isShared(plant, social.share);
   const thumb = await photoUrl(coverId, 'thumb', urls);
-  const full = coverId ? await photoUrl(coverId, 'full', urls) : null;
+  const full = coverId ? await photoUrl(coverId, 'cover', urls) : null;
 
   const ownSummer = num(plant.customSummer);
   const ownWinter = num(plant.customWinter);
@@ -3021,6 +3045,7 @@ async function render() {
   hideSplash();
   liveUrls.forEach(URL.revokeObjectURL);
   liveUrls = urls;
+  trimCovers();
   document.title = view.title ? `${view.title} – Pflanzpate` : 'Pflanzpate';
   tabbar.hidden = !tab;
   tabbar.querySelectorAll('a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));

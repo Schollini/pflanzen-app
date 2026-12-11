@@ -326,7 +326,8 @@ function markTask(x, key, today, undo = false) {
   x.routine = { ...(x.routine || {}), [key]: add(x.routine?.[key]) };
   const [pi, si] = key.split(':').map(Number);
   const st = x.plan.phases[pi]?.steps[si];
-  if (st && isMoistStep(st) && !undo) x.moist = add(x.moist);
+  // Feucht-Aufgaben zählen auch als Feuchthalten; zurücknehmen nimmt das mit zurück (2.18.2)
+  if (st && isMoistStep(st)) x.moist = add(x.moist);
   return x;
 }
 
@@ -481,7 +482,7 @@ async function sowCardsHtml(list, today, urls) {
     const over = st.timer?.state === 'over' ? st.timer : null;
     const run = st.timer?.state === 'running' ? st.timer.t : null;
     const id = lastIso((sw.photos || []).map((x) => `${x.date}|${x.id}`))?.split('|')[1];
-    const img = id ? await photoUrl(id, 'full', urls) : null;
+    const img = id ? await photoUrl(id, 'cover', urls) : null;
     const phases = sw.plan.phases.length;
     const chip = over ? `${waitLabel(over.t.hours)} sind um` : `Phase ${Math.min(sw.phaseIdx, phases - 1) + 1} von ${phases}`;
     const line = over ? `Jetzt: ${esc(over.next?.title || 'weiter im Plan')}`
@@ -512,7 +513,7 @@ function sowDayHtml(days) {
       rows.push(`<li class="sd-row ${t.done ? 'is-done' : ''}">
         <span class="sd-ic">${t.moist ? icon.drop : icon.refresh}</span>
         <span class="sd-t">${esc(t.text)}${many ? `<small>${esc(sw.name)}</small>` : ''}</span>
-        <button type="button" class="tick-btn" data-sow-done="${esc(sw.id)}" data-key="${esc(t.key)}" aria-pressed="${t.done}" aria-label="${esc(`${t.text}${many ? ` (${sw.name})` : ''}: ${t.done ? 'erledigt, zurücknehmen' : 'erledigt'}`)}">${icon.check}</button>
+        <button type="button" class="tick-btn" data-sow-done="${esc(sw.id)}" data-key="${esc(t.key)}" data-text="${esc(`${t.text}${many ? ` (${sw.name})` : ''}`)}" aria-pressed="${t.done}" aria-label="${esc(`${t.text}${many ? ` (${sw.name})` : ''}: ${t.done ? 'erledigt, zurücknehmen' : 'erledigt'}`)}">${icon.check}</button>
       </li>`);
     }
   }
@@ -533,13 +534,34 @@ export async function markMoistSow(id, key = null, undo = false) {
 // Ein Klick-Handler für alle „Feucht gehalten“-Knöpfe
 export function bindSowButtons(root) {
   // Aussaat-Seite: jede Aufgabe einzeln abhaken, nochmal tippen nimmt es zurück
+  // Die Seite wird dabei nicht neu gezeichnet, nur die Haken und die Zeile oben (2.18.2), sonst flackern die Fotos
   root.querySelectorAll('[data-sow-done]').forEach((b) => b.addEventListener('click', async (e) => {
     e.preventDefault();
+    if (b.disabled) return;
     b.disabled = true;
+    const id = b.dataset.sowDone;
     const undo = b.getAttribute('aria-pressed') === 'true';
-    await markMoistSow(b.dataset.sowDone, b.dataset.key, undo);
-    if (!undo) toast('Eingetragen');
-    render();
+    try {
+      await markMoistSow(id, b.dataset.key, undo);
+      const sw = await getSowing(id);
+      const done = new Map((sw ? dayTasks(sw, D.todayISO()) : []).map((t) => [t.key, t.done]));
+      root.querySelectorAll(`[data-sow-done="${CSS.escape(id)}"]`).forEach((x) => {
+        if (!done.has(x.dataset.key)) return;
+        const on = done.get(x.dataset.key);
+        x.setAttribute('aria-pressed', String(on));
+        x.setAttribute('aria-label', `${x.dataset.text}: ${on ? 'erledigt, zurücknehmen' : 'erledigt'}`);
+        x.closest('.sd-row')?.classList.toggle('is-done', on);
+      });
+      const sub = root.querySelector('.page-hero .hero-sub');
+      const n = root.querySelectorAll('.sow-card').length;
+      if (sub && n) {
+        const open = root.querySelector('.sow-todo .tick-btn[aria-pressed="false"]') || root.querySelector('.sow-card.is-ready');
+        sub.textContent = `${n} ${n === 1 ? 'läuft' : 'laufen'}${open ? ', heute ist etwas zu tun' : ''}`;
+      }
+      toast(undo ? 'Zurückgenommen' : 'Eingetragen');
+    } finally {
+      b.disabled = false;
+    }
   }));
   root.querySelectorAll('[data-sow-moist]').forEach((b) => b.addEventListener('click', async (e) => {
     e.preventDefault();
