@@ -13,7 +13,7 @@ import * as Settle from './settle.js';
 import { albumTeaserHtml } from './album.js';
 import {
   app, esc, go, loadAll, intervalFor, photoUrl, coverPhotoId, initials, toast, savePhoto,
-  sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText, topBar,
+  sheet, bindPhotoPicker, photoPicker, render, HEALTH_LABEL, num, shortText, topBar, ringSvg,
 } from './app.js';
 
 // ---------- Spielelemente: Punkte, Stufen, Abzeichen
@@ -823,6 +823,26 @@ export async function viewProfile(urls, params = null) {
   const weekXp = pr.log.filter((l) => D.diffDays(l.date, today) < 7).reduce((sum, l) => sum + l.xp, 0);
 
   // Seit 2.16.0 kein eigener Reiter mehr: man kommt über das Profilbild auf „Pflanzen“ hierher
+  // Deine Pflanzen gleich unter dem Namen (2.19.0): runde Bilder, mit Punkten der Ring als Weg zur nächsten Stufe
+  const mine = pr.perPlant.filter((r) => !r.plant.archived).sort((a, b) => b.xp - a.xp || a.plant.name.localeCompare(b.plant.name, 'de'));
+  const SHOW = 8;
+  const plantRings = await Promise.all(mine.map(async (r, i) => {
+    const sp = data.speciesById.get(r.plant.speciesId);
+    const img = await photoUrl(coverPhotoId(r.plant, data.eventsByPlant.get(r.plant.id) || []), 'thumb', urls);
+    const label = game ? `${r.plant.name}, Stufe ${r.lv.level}` : r.plant.name;
+    return `<li class="ring-item is-ok" ${i >= SHOW ? 'hidden' : ''}>
+      <a class="ring-link" href="#/plant/${esc(r.plant.id)}" aria-label="${esc(label)}">
+        <span class="ring">${ringSvg(game ? r.lv.pct : 0)}${img ? `<img src="${img}" alt="">` : `<span class="ring-fig">${figureFor(r, sp)}</span>`}${game ? `<span class="ring-lv" aria-hidden="true">${r.lv.level}</span>` : ''}</span>
+        <span class="ring-name">${esc(r.plant.name)}</span>
+      </a>
+    </li>`;
+  }));
+  const plantsHtml = mine.length ? `<section class="pf-plants">
+      <h2 class="sub-title">Deine Pflanzen <span class="count">${mine.length}</span></h2>
+      <ul class="rings">${plantRings.join('')}</ul>
+      ${mine.length > SHOW ? `<button type="button" class="pf-more" id="pf-more">Alle ${mine.length} zeigen</button>` : ''}
+    </section>` : '';
+
   // Neues Aussehen (2.18.0): Profilbild groß in der Mitte, Name darunter, ohne Kasten
   const actions = `<button type="button" class="round-btn" id="profile-edit" aria-label="Profil bearbeiten">${icon.edit}</button>
         <a class="round-btn" href="#/settings" aria-label="Einstellungen">${icon.gear}</a>`;
@@ -833,6 +853,7 @@ export async function viewProfile(urls, params = null) {
       ${game ? `<p class="me-big-level"><span class="lv-pill">Stufe ${lv.level}</span><span>${esc(activeTitle(profile, pr))}</span></p>` : `<p class="me-big-level"><span>${data.plants.length} ${data.plants.length === 1 ? 'Pflanze' : 'Pflanzen'}, ${pr.speciesCount} ${pr.speciesCount === 1 ? 'Art' : 'Arten'}</span></p>`}
       ${game ? `<div class="me-xp-line">${xpBar(lv.pct)}<p class="me-big-xp"><b>${lv.xp} EP</b><span>noch ${Math.max(0, lv.to - lv.xp)} bis ${esc(nextName)}</span></p></div>` : ''}
     </section>
+    ${plantsHtml}
     ${PTABS.length > 1 ? `<div class="ptabs pf-tabs" role="tablist">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-ptab="${k}" aria-selected="${profileTab === k}">${l}</button>`).join('')}</div>` : ''}`
     + panel('overview', `
       ${streakCard(pr.streak)}
@@ -879,6 +900,10 @@ export async function viewProfile(urls, params = null) {
       const open = () => openProfileSheet(profile, pr, urls);
       app.querySelector('#profile-edit').addEventListener('click', open);
       app.querySelector('#profile-photo').addEventListener('click', open);
+      app.querySelector('#pf-more')?.addEventListener('click', (e) => {
+        app.querySelectorAll('.pf-plants li[hidden]').forEach((li) => { li.hidden = false; });
+        e.currentTarget.remove();
+      });
       const show = (k) => {
         profileTab = k;
         app.querySelectorAll('[data-ptab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.ptab === k)));

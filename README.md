@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Aussaat-Ansicht wählbar, Pflanzen im Profil (2.19.0)
+
+- Aussaat: Über „Laufend N“ lässt sich die Ansicht wählen (`pflanzen.sowView`): große Karten zum Wischen (Standard), kleine Karten im Raster (zwei Spalten, Vorschaubilder) oder Kreise (rundes Bild, Ring = Phase im Plan, gelb wenn heute etwas zu tun ist). Im Raster und bei Kreisen steht „Heute“ über den Aussaaten, damit es bei vielen nicht nach unten rutscht.
+- „Heute“ fasst gleiche Aufgaben mehrerer Aussaaten in einer Zeile zusammen („Erde feucht halten – Palme 1, Palme 2 und 4 weitere“). Ein Haken trägt es bei allen ein, nochmal tippen nimmt es bei allen zurück. Einzeln abhaken geht auf der Seite der Aussaat. Nach dem Tippen wird nur „Heute“ neu aufgebaut, die Karten mit Fotos bleiben stehen.
+- Profil: Gleich unter Name und Stufe stehen „Deine Pflanzen“ als runde Bilder (ohne Archiv, nach EP sortiert). Mit Punkten zeigt der Ring den Weg zur nächsten Stufe der Pflanze und ein Schild die Stufe. Erst 8, „Alle N zeigen“ klappt den Rest auf. Tippen öffnet die Pflanze.
+
 ## Aussaat-Haken ohne Flackern (2.18.2)
 
 - Haken unter „Heute“ auf der Aussaat-Seite ändern nur sich selbst, die Zeile oben und den Punkt am Reiter; die Seite wird nicht mehr neu gezeichnet, darum flackern die Fotos nicht mehr.
