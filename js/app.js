@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.17.0';
+export const APP_VERSION = '2.17.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -594,10 +594,13 @@ async function viewHome(urls) {
     </li>`;
   };
   const nextUp = [...soon, ...later][0];
-  const roundBtn = due.length
+  // Ist nirgends etwas fällig, sagt das der Titel („Alles versorgt“); dann kein zweiter Satz darunter
+  const dueAll = items.filter(isDue).length;
+  const nextAll = items.filter((i) => i.st.state === 'soon' || i.st.state === 'ok').sort(byDue)[0];
+  const roundBtn = !dueAll ? '' : due.length
     ? `<section class="today"><ul class="th-cards">${due.map(heroCard).join('')}</ul>
       ${due.length > 1 ? `<a class="round-start" href="#/round${split ? `?where=${where}` : ''}">${icon.drop}<span>${split ? `Gießrunde ${where === 'out' ? 'draußen' : 'drinnen'}` : 'Gießrunde starten'}</span><span class="badge">${due.length}</span></a>` : ''}</section>`
-    : `<section class="today is-calm"><p class="calm">${split ? `${where === 'out' ? 'Draußen' : 'Drinnen'} ist heute nichts zu gießen.` : 'Heute ist nichts zu gießen.'}</p>
+    : `<section class="today is-calm"><p class="calm">${where === 'out' ? 'Draußen' : 'Drinnen'} ist alles versorgt.</p>
       ${nextUp ? `<p class="calm-next">Als Nächstes: ${esc(nextUp.p.name)} ${esc(D.relativeDue(nextUp.st.daysLeft))}</p>` : ''}</section>`;
   const tools = `<div class="home-tools">
     <div class="mini-seg" role="group" aria-label="Sortierung" ${prefs.layout === 'scene' ? 'hidden' : ''}>
@@ -651,9 +654,10 @@ async function viewHome(urls) {
     stats: () => statsCard(computeStats(data, today)),
     tip: () => (waterCount < 3 ? `<p class="hint-small">${prefs.layout === 'rings' ? 'Tipp auf den Tropfen, um Gießen für heute einzutragen.' : 'Tipp auf den Wasserstand, um Gießen für heute einzutragen.'}</p>` : ''),
   };
-  const dueAll = items.filter(isDue).length;
   const html = Look.seasonFx()
-    + homeHead('Heute', dueAll ? `${dueAll} ${dueAll === 1 ? 'Pflanze braucht' : 'Pflanzen brauchen'} Wasser` : 'Alles versorgt')
+    + (dueAll
+      ? homeHead('Heute', `${dueAll} ${dueAll === 1 ? 'Pflanze braucht' : 'Pflanzen brauchen'} Wasser`)
+      : homeHead('Alles versorgt', nextAll ? `Als Nächstes: ${nextAll.p.name} ${D.relativeDue(nextAll.st.daysLeft)}` : ''))
     + hint
     + cards.order.filter((k) => !cards.hidden.includes(k)).map((k) => parts[k]()).join('')
     + `<p class="home-links">${data.allPlants.length > data.plants.length ? `<a class="text-link" href="#/archive">${icon.archive}<span>Archiv, ${data.allPlants.length - data.plants.length}</span></a>` : ''}<a class="text-link home-custom" href="#/settings?open=look">Startseite anpassen</a></p>`;

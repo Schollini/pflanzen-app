@@ -3300,3 +3300,10 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 /* Fällige Pflanzen: Ring leer, aber in der Farbe des Zustands getönt */
 .is-overdue .ring-track { stroke: color-mix(in srgb, var(--alarm) 32%, var(--line)); }
 .is-today .ring-track, .is-unknown .ring-track { stroke: color-mix(in srgb, var(--sun) 32%, var(--line)); }
+/* Kopf der Startseite: Datum neben Profilbild und Plus, Titel darunter über die volle Breite */
+.home-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.home-hero .hh-text { display: contents; }
+.home-hero .hero-date { grid-column: 1; grid-row: 1; margin: 0; }
+.home-hero .hero-actions { grid-column: 2; grid-row: 1; padding-top: 0; }
+.home-hero .display, .home-hero .hero-sub { grid-column: 1 / -1; }
+.home-hero .display { margin-top: 8px; }

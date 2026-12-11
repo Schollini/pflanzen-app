@@ -79,6 +79,11 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Startseite ohne doppeltes „Heute“ (2.17.1)
+
+- Ist nichts fällig, heißt der Titel „Alles versorgt“ und darunter steht nur „Als Nächstes: … morgen“. Der Satz „Heute ist nichts zu gießen.“ entfällt. Bei getrennten Reitern Drinnen/Draußen steht im leeren Reiter „Drinnen ist alles versorgt.“, solange im anderen etwas fällig ist.
+- Kopf der Startseite: Datum steht neben Profilbild und Plus, der große Titel darunter über die volle Breite.
+
 ## Neues Aussehen „Fotos zuerst“, Teil 1: Startseite und Pflanzenseite (2.17.0)
 
 - Farben: warmer heller Grund (#F5F3EE), dunkles Grün-Schwarz als Schrift, kräftigeres Grün (#2E7A4E), Sonnengelb für „heute“ (`--sun`), Koralle für überfällig. Dunkel: fast schwarzes Grün (#0D1310) mit hellem Grün (#7FD19C). Titel in Bricolage Grotesque 46 px.
