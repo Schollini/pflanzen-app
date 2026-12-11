@@ -352,8 +352,11 @@ export async function acceptInvite(code) {
 }
 
 export async function removeFriend(id) {
-  if (!adapter) return;
-  await adapter.removeFriend(id);
+  // Ohne Verbindung trotzdem aus der Liste nehmen. Beim nächsten Verbinden schreibt die App
+  // die Freundesliste neu, dann hat die Person auch keinen Zugriff mehr.
+  if (adapter) await adapter.removeFriend(id);
+  else await Share.dropFriend(id);
+  feedMemo = null;
   notify();
 }
 

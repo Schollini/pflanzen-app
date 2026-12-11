@@ -67,6 +67,9 @@ export async function createFirebaseAdapter(config) {
   const meRef = () => F.doc(fs, 'users', uid);
   const changed = (info) => notify(info);
   const byUid = (u) => [...friends.values()].find((f) => f.uid === u) || null;
+  // Gehört dieser Eintrag noch dazu? Rückrufe, die erst nach dem Entfernen eintreffen, dürfen nichts mehr speichern
+  const current = (rec) => friends.get(rec.id) === rec;
+  const keep = (rec) => (current(rec) ? Share.saveFriend(rec) : Promise.resolve());
 
   async function waitForUser() {
     if (auth.currentUser) return auth.currentUser;
@@ -95,6 +98,7 @@ export async function createFirebaseAdapter(config) {
         if (p.proof !== await C.inviteProof(ident.key)) throw new Error('ohne Einladung');
         const known = friends.get(p.id) || [...friends.values()].find((f) => f.pub === m.pub);
         const rec = { ...(known || {}), id: p.id, uid: m.from, key: p.key, pub: m.pub, name: p.name || known?.name || '', since: known?.since || Date.now(), status: 'ok' };
+        delete rec.lost;
         friends.set(rec.id, rec);
         await Share.saveFriend(rec);
         await F.updateDoc(meRef(), { friends: F.arrayUnion(m.from) });
@@ -106,15 +110,15 @@ export async function createFirebaseAdapter(config) {
         if (rec) {
           const old = rec.uid;
           rec.uid = m.from;
-          if (rec.status === 'pending') rec.status = 'ok';
-          await Share.saveFriend(rec);
+          if (rec.status === 'pending') { rec.status = 'ok'; delete rec.lost; }
+          await keep(rec);
           if (old !== m.from) await F.updateDoc(meRef(), { friends: F.arrayUnion(m.from) }).then(() => F.updateDoc(meRef(), { friends: F.arrayRemove(old) }));
           // Nach einem Umzug Bescheid geben, dass die neue Kennung freigeschaltet ist
           if (m.type === 'move') await sendTo(rec, 'welcome', { id: ident.id });
           listenFriend(rec);
         }
       } else if (m.type === 'bye') {
-        const rec = [...friends.values()].find((f) => f.pub === m.pub && f.id === p.id);
+        const rec = [...friends.values()].find((f) => f.pub === m.pub && (f.id === p.id || f.uid === m.from));
         if (rec) await dropLocal(rec, true);
       }
     } catch (ex) {
@@ -144,47 +148,56 @@ export async function createFirebaseAdapter(config) {
   function listenFriend(rec) {
     stopFriend(rec.id);
     const subs = [];
+    listeners.set(rec.id, subs);
+    // Nach stopFriend oder dem Entfernen laufen noch angefangene Rückrufe weiter: die tun dann nichts mehr
+    const live = () => listeners.get(rec.id) === subs && current(rec);
     subs.push(F.onSnapshot(F.doc(fs, 'users', rec.uid), async (snap) => {
+      if (!live()) return;
       try {
         if (!snap.exists()) { mainSnaps.set(rec.id, emptySnap(rec)); await refresh(rec); return; }
         const d = snap.data();
-        mainSnaps.set(rec.id, d.data ? await C.openJson(rec.key, bytesOf(d.data)) : emptySnap(rec));
-        if (rec.status !== 'ok') { rec.status = 'ok'; await Share.saveFriend(rec); }
+        const s = d.data ? await C.openJson(rec.key, bytesOf(d.data)) : emptySnap(rec);
+        if (!live()) return;
+        mainSnaps.set(rec.id, s);
+        if (rec.status !== 'ok') { rec.status = 'ok'; delete rec.lost; await keep(rec); }
         await refresh(rec);
       } catch (ex) { console.warn('Stand eines Freundes nicht lesbar', ex); }
     }, (err) => {
+      if (!live()) return;
       // Noch nicht freigeschaltet: Einladung frisch angenommen, oder einer von beiden ist gerade auf ein neues iPhone umgezogen.
       // Nicht löschen (das geschieht nur auf ein ausdrückliches „bye“), sondern später erneut versuchen.
       if (err?.code !== 'permission-denied') {
-        retryTimers.set(rec.id, setTimeout(() => { if (connected && friends.has(rec.id)) listenFriend(rec); }, 60000));
+        retryTimers.set(rec.id, setTimeout(() => { if (connected && current(rec)) listenFriend(rec); }, 60000));
         return;
       }
       snaps.delete(rec.id);
-      if (rec.status === 'ok') { rec.status = 'pending'; Share.saveFriend(rec); changed(); }
-      retryTimers.set(rec.id, setTimeout(() => { if (connected && friends.has(rec.id)) listenFriend(rec); }, 30000));
+      if (rec.status === 'ok') { rec.status = 'pending'; rec.lost = true; keep(rec); changed(); }
+      retryTimers.set(rec.id, setTimeout(() => { if (connected && current(rec)) listenFriend(rec); }, 30000));
     }));
     // Der Stand, den dieser Freund nur für dich ablegt (Teilen pro Freund)
     subs.push(F.onSnapshot(F.doc(fs, 'users', rec.uid, 'for', uid), async (snap) => {
+      if (!live()) return;
       try {
-        if (snap.exists() && snap.data().data) forSnaps.set(rec.id, await C.openFrom(ident.priv, rec.pub, bytesOf(snap.data().data)));
-        else forSnaps.delete(rec.id);
+        const s = snap.exists() && snap.data().data ? await C.openFrom(ident.priv, rec.pub, bytesOf(snap.data().data)) : null;
+        if (!live()) return;
+        if (s) forSnaps.set(rec.id, s); else forSnaps.delete(rec.id);
         await refresh(rec);
       } catch (ex) { console.warn('Stand eines Freundes nicht lesbar', ex); }
     }, () => {}));
     subs.push(F.onSnapshot(F.collection(fs, 'users', rec.uid, 'reactions'), (snap) => {
-      readReactions(rec.id, rec.key, snap.docs);
+      if (live()) readReactions(rec.id, rec.key, snap.docs, live);
     }, () => {}));
-    listeners.set(rec.id, subs);
   }
 
   // Neuerer Stand nur für dich vor dem alten gemeinsamen
   async function refresh(rec) {
+    if (!current(rec)) return;
     const base = forSnaps.get(rec.id) || mainSnaps.get(rec.id);
     if (!base) return;
     const s = { ...base, id: rec.id };
     if (s.profile && !s.profile.name) s.profile = { ...s.profile, name: rec.name || '' };
     snaps.set(rec.id, s);
-    if (s.profile?.name && s.profile.name !== rec.name) { rec.name = s.profile.name; await Share.saveFriend(rec); }
+    if (s.profile?.name && s.profile.name !== rec.name) { rec.name = s.profile.name; await keep(rec); }
     changed();
   }
 
@@ -194,7 +207,7 @@ export async function createFirebaseAdapter(config) {
     return photoKeys.get(ref);
   }
 
-  async function readReactions(owner, key, docs) {
+  async function readReactions(owner, key, docs, live = () => true) {
     const map = new Map();
     for (const d of docs) {
       try {
@@ -205,10 +218,13 @@ export async function createFirebaseAdapter(config) {
         map.set(d.id, { owner, itemId: p.itemId, from, emoji: p.emoji, ts });
       } catch { /* nicht lesbar: weglassen */ }
     }
+    if (!live()) return;
     reactionsBy.set(owner, map);
     changed();
   }
 
+  // Auf dem iPhone sofort, auf dem Server im Hintergrund: ohne Netz bliebe das Entfernen sonst hängen.
+  // Firestore schickt die Änderungen nach, sobald wieder Netz da ist.
   async function dropLocal(rec, remote) {
     stopFriend(rec.id);
     friends.delete(rec.id);
@@ -217,10 +233,11 @@ export async function createFirebaseAdapter(config) {
     forSnaps.delete(rec.id);
     reactionsBy.delete(rec.id);
     await Share.dropFriend(rec.id);
-    if (remote && uid) {
-      await F.updateDoc(meRef(), { friends: F.arrayRemove(rec.uid) }).catch(() => {});
-      await F.deleteDoc(F.doc(fs, 'users', uid, 'for', rec.uid)).catch(() => {});
+    if (remote && uid && rec.uid) {
       lastFor.delete(rec.uid);
+      // Nur austragen, wenn kein anderer Freund dieselbe Kennung hat
+      if (!byUid(rec.uid)) F.updateDoc(meRef(), { friends: F.arrayRemove(rec.uid) }).catch(() => {});
+      F.deleteDoc(F.doc(fs, 'users', uid, 'for', rec.uid)).catch(() => {});
     }
   }
 
@@ -342,7 +359,8 @@ export async function createFirebaseAdapter(config) {
       if (movedFrom) {
         for (const f of friends.values()) {
           f.status = 'pending';
-          await Share.saveFriend(f);
+          f.lost = true;
+          await keep(f);
           sendTo(f, 'move', { id: ident.id, oldUid: movedFrom }).catch(() => {});
         }
       }
@@ -407,7 +425,7 @@ export async function createFirebaseAdapter(config) {
     },
 
     pending() {
-      return [...friends.values()].filter((f) => f.status !== 'ok').map((f) => ({ id: f.id, name: f.name || '', since: f.since }));
+      return [...friends.values()].filter((f) => f.status !== 'ok').map((f) => ({ id: f.id, name: f.name || '', since: f.since, lost: !!f.lost }));
     },
 
     async reactions() {
@@ -454,9 +472,10 @@ export async function createFirebaseAdapter(config) {
 
     async removeFriend(id) {
       const rec = friends.get(id);
-      if (!rec) return;
-      await sendTo(rec, 'bye', { id: ident.id }).catch(() => {});
+      if (!rec) { await Share.dropFriend(id); changed(); return; }
       await dropLocal(rec, true);
+      // Dem anderen Bescheid geben, damit du auch bei ihm verschwindest. Im Hintergrund, damit nichts hängt.
+      if (rec.uid && rec.pub) sendTo(rec, 'bye', { id: ident.id }).catch((ex) => console.warn('Abschied nicht zugestellt', ex));
       changed();
     },
 

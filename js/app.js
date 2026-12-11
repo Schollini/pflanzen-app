@@ -36,7 +36,7 @@ import * as Friends from './friends.js';
 import * as Bulk from './bulk.js';
 import * as Out from './outdoor.js';
 
-export const APP_VERSION = '2.13.0';
+export const APP_VERSION = '2.13.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');

@@ -2645,7 +2645,7 @@ body.scroll-locked { position: fixed; left: 0; right: 0; overflow: hidden; }
 .fr-status svg { width: 18px; height: 18px; flex: none; }
 .fr-intro-share { justify-self: center; margin-top: 0; }
 .fr-list-actions { margin-top: 14px; }
-.fr-row.is-pending { cursor: default; grid-template-columns: auto minmax(0, 1fr); }
+.fr-row.is-pending .fr-row-name { color: var(--ink-2); }
 .fr-row.is-pending .avatar { color: var(--ink-2); background: var(--line); }
 .join { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 18px 0 8px; }
 .join .empty-mark { margin: 0; }

@@ -116,19 +116,31 @@ const FRIENDS_ID = 'social-friends';
 export async function getFriends() {
   return ((await db.get('meta', FRIENDS_ID))?.items || []).filter((f) => f && f.id);
 }
-export async function saveFriend(rec) {
-  const items = await getFriends();
-  const i = items.findIndex((f) => f.id === rec.id);
-  if (i >= 0) items[i] = { ...items[i], ...rec }; else items.push(rec);
-  await db.put('meta', { id: FRIENDS_ID, items });
-  return rec;
+// Änderungen an der Freundesliste nacheinander: zwei gleichzeitige dürfen sich nicht überschreiben,
+// sonst holt zum Beispiel ein Speichern während des Entfernens den Freund zurück
+let friendsQueue = Promise.resolve();
+function friendsWrite(fn) {
+  const run = friendsQueue.then(fn);
+  friendsQueue = run.catch(() => {});
+  return run;
 }
-export async function dropFriend(id) {
-  const items = await getFriends();
-  await db.put('meta', { id: FRIENDS_ID, items: items.filter((f) => f.id !== id) });
+export function saveFriend(rec) {
+  return friendsWrite(async () => {
+    const items = await getFriends();
+    const i = items.findIndex((f) => f.id === rec.id);
+    if (i >= 0) items[i] = { ...items[i], ...rec }; else items.push(rec);
+    await db.put('meta', { id: FRIENDS_ID, items });
+    return rec;
+  });
 }
-export async function clearFriends() {
-  await db.put('meta', { id: FRIENDS_ID, items: [] });
+export function dropFriend(id) {
+  return friendsWrite(async () => {
+    const items = await getFriends();
+    await db.put('meta', { id: FRIENDS_ID, items: items.filter((f) => f.id !== id) });
+  });
+}
+export function clearFriends() {
+  return friendsWrite(() => db.put('meta', { id: FRIENDS_ID, items: [] }));
 }
 
 export async function profileName() {

@@ -480,10 +480,11 @@ export async function viewFriends(urls, params) {
   const rows = [];
   for (const f of friends) rows.push(await friendRow(f, urls));
   const waiting = Social.pending();
-  const pendRows = waiting.map((w) => `<li><div class="fr-row is-pending">
+  const pendRows = waiting.map((w) => `<li><a class="fr-row is-pending" href="#/friends/u/${esc(w.id)}">
     <span class="fr-row-av"><span class="av-frame is-mid"><span class="avatar is-empty">${w.name ? esc(w.name.slice(0, 1).toUpperCase()) : icon.user}</span></span></span>
-    <span class="fr-row-text"><span class="fr-row-name">${esc(w.name || 'Neuer Freund')}</span><span class="fr-row-last">Wartet auf Bestätigung. Das klappt, sobald ${esc(w.name || 'er oder sie')} die App öffnet.</span></span>
-  </div></li>`).join('');
+    <span class="fr-row-text"><span class="fr-row-name">${esc(w.name || 'Neuer Freund')}</span><span class="fr-row-last">${w.lost ? 'Gerade nicht verbunden' : 'Wartet auf Bestätigung'}</span></span>
+    <span class="row-chevron">${icon.chevron}</span>
+  </a></li>`).join('');
   const listHtml = `<section class="fr-sec">
       <h2 class="sub-title">Deine Freunde <span class="count">${friends.length || ''}</span></h2>
       ${rows.length || pendRows ? `<ul class="fr-list">${rows.join('')}${pendRows}</ul>` : `<p class="muted fr-none">Noch keine Freunde. Lad jemanden ein oder nimm eine Einladung an.</p>
@@ -577,12 +578,17 @@ export async function viewFriend(urls, fid, asFid = null) {
   const back = nav.to;
   const waiting = !isMe && !f ? Social.pending().find((w) => w.id === fid) : null;
   if (waiting) {
+    const who = waiting.name || 'die andere Person';
     return {
       html: topBar({ backTo: back, backLabel: 'Freunde', title: '' }) + `<div class="empty">
         <span class="empty-mark">${icon.clock}</span>
-        <p>Du hast die Einladung${waiting.name ? ` von ${esc(waiting.name)}` : ''} angenommen. Sobald ${esc(waiting.name || 'die andere Person')} Pflanzpate öffnet, seid ihr verbunden und seht gegenseitig, was ihr teilt.</p>
-        <a class="btn primary" href="#/friends">Zu den Freunden</a></div>`,
+        <p>${waiting.lost
+    ? `Gerade keine Verbindung zu ${esc(who)}. Meist klappt es wieder, sobald ${esc(who)} Pflanzpate öffnet.`
+    : `Du hast die Einladung${waiting.name ? ` von ${esc(waiting.name)}` : ''} angenommen. Sobald ${esc(who)} Pflanzpate öffnet, seid ihr verbunden und seht gegenseitig, was ihr teilt.`}</p>
+        <a class="btn primary" href="#/friends">Zu den Freunden</a></div>
+        <button type="button" class="link-btn danger-link fr-remove" id="fr-remove">${esc(waiting.name || 'Eintrag')} entfernen</button>`,
       title: 'Freunde',
+      bind() { bindRemove(waiting.id, waiting.name || 'Eintrag'); },
     };
   }
   if (!f) {
@@ -641,15 +647,27 @@ export async function viewFriend(urls, fid, asFid = null) {
       bindBack(nav);
       restoreScroll();
       app.querySelector('#fr-tier-open')?.addEventListener('click', () => openTierSheet(f));
-      app.querySelector('#fr-remove')?.addEventListener('click', async () => {
-        const ok = await confirmBox(`${nameOf(f)} aus deinen Freunden entfernen? Ihr seht dann beide nichts mehr voneinander.`, 'Entfernen');
-        if (!ok) return;
-        await Social.removeFriend(f.id);
-        toast(`${nameOf(f)} entfernt`);
-        go('/friends');
-      });
+      if (!isMe) bindRemove(f.id, nameOf(f));
     },
   };
+}
+
+function bindRemove(id, name) {
+  const btn = app.querySelector('#fr-remove');
+  btn?.addEventListener('click', async () => {
+    const ok = await confirmBox(`${name} aus deinen Freunden entfernen? Ihr seht dann beide nichts mehr voneinander.`, 'Entfernen');
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      await Social.removeFriend(id);
+      toast(`${name} entfernt`);
+      go('/friends');
+    } catch (ex) {
+      console.warn('Entfernen fehlgeschlagen', ex);
+      btn.disabled = false;
+      toast('Entfernen hat nicht geklappt. Versuch es gleich noch einmal.');
+    }
+  });
 }
 
 // ---------- Eine Pflanze eines Freundes

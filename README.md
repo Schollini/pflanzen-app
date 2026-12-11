@@ -79,6 +79,12 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Freunde entfernen (2.13.1)
+
+- Fehler behoben: Entfernte jemand einen Freund, tauchte er beim anderen oft wieder als „Wartet auf Bestätigung“ auf. Ursache war ein Wettlauf zwischen dem Abschied („bye“) und dem gleichzeitig verweigerten Zugriff: Der späte Rückruf speicherte den Freund zurück in die Liste. Jetzt speichern Rückrufe nur noch, solange der Eintrag dazugehört (`current`/`keep` in fb-adapter.js), und Änderungen an der Freundesliste laufen nacheinander (`friendsWrite` in share.js).
+- Wartende Einträge lassen sich antippen. Die Seite sagt, worauf gewartet wird, und hat unten „… entfernen“. Ging eine Verbindung verloren (Zugriff verweigert, z. B. nach einem Umzug oder wenn der Abschied nie ankam), steht in der Liste „Gerade nicht verbunden“.
+- Entfernen geht sofort auf dem iPhone; Abschied und Aufräumen auf dem Server laufen im Hintergrund. Ohne Netz hängt nichts mehr.
+
 ## Drinnen und Draußen (2.13.0)
 
 - Jede Pflanze steht drinnen oder draußen (Formular, Foto-Erkennung, Liste einfügen; Feld „Standort“). Draußen kann sie „überdacht“ sein.
