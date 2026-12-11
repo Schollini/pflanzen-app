@@ -3342,7 +3342,7 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .sc-link { position: relative; display: block; height: 290px; border-radius: 30px; overflow: hidden; background: var(--moss-soft); color: var(--ink); text-decoration: none; }
 .sc-link > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .has-img .sc-link::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 14, 10, .8), rgba(8, 14, 10, 0) 60%); }
-.sc-art { position: absolute; right: 2px; top: 6px; width: 168px; height: 168px; color: var(--moss); }
+.sc-art { position: absolute; right: 8px; top: 2px; width: 138px; height: 138px; color: var(--moss); }
 .sc-chip { position: absolute; z-index: 1; left: 20px; top: 20px; display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 99px; background: var(--surface); color: var(--moss); font-size: 13px; font-weight: 700; }
 .sc-chip svg { width: 15px; height: 15px; }
 .is-ready .sc-chip { background: var(--sun); color: #2E1F00; }

@@ -79,6 +79,10 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Aussaat-Karte: Zeichnung kleiner (2.18.1)
+
+- Die Keimling-Zeichnung auf Aussaat-Karten ohne Foto ist kleiner und steht höher, damit sie den Namen nicht berührt.
+
 ## Neues Aussehen, Teil 2: Aussaat, Plan, Entdecken, Freunde, Profil (2.18.0)
 
 - Gemeinsamer Kopf der Hauptseiten (`.page-hero`): großer Titel, darunter eine Zeile, rechts runde weiße Knöpfe ohne Rand. Abschnittstitel (`.sub-title`) klein und grau. Reiter auf Profil und Entdecken als unterstrichene Wörter.
