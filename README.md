@@ -79,6 +79,11 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Fensterbank-Ansicht entfernt (2.19.2)
+
+- Die Startseiten-Ansicht „Fensterbank“ (gezeichnetes Fenster je Raum) ist weg, samt `js/scene.js`, Stilen und Symbol. Die Namen darin waren seit 2.18.0 riesig und überlappten (Klassenname `.sc-name` doppelt vergeben). Wer sie gewählt hatte, sieht jetzt „Kreise“; die Sortierung nach Räumen bleibt.
+- Zur Wahl stehen Kreise, Liste und Kacheln.
+
 ## Freunde: kein endloses „Verbinde …“ mehr (2.19.1)
 
 - Beim Verbinden wartet die App nicht mehr darauf, dass der Server das eigene Dokument bestätigt. Antwortet er nicht (Netz, aufgebrauchtes Tageskontingent bei Firebase), blieb sonst „Verbinde …“ für immer stehen. Die Änderung liegt im Speicher auf dem iPhone und geht raus, sobald der Server wieder antwortet; Freunde und ihr letzter Stand erscheinen aus dem Speicher.

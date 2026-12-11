@@ -22,7 +22,6 @@ import * as Look from './look.js';
 import * as Water from './water.js';
 import * as Weather from './weather.js';
 import * as Twin from './twin.js';
-import { sceneSection } from './scene.js';
 import { viewGuide } from './guide.js';
 import * as Sow from './sowing.js';
 import { initKeyboard, scrollLocked } from './keyboard.js';
@@ -38,7 +37,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.19.1';
+export const APP_VERSION = '2.19.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -394,7 +393,7 @@ function homePrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(HOME_PREF_KEY) || '{}');
     // Seit 2.17.0 sind Kreise mit Wasserstand-Ring die Standardansicht
-    return { group: p.group === 'room' ? 'room' : 'due', layout: ['grid', 'scene', 'list'].includes(p.layout) ? p.layout : 'rings' };
+    return { group: p.group === 'room' ? 'room' : 'due', layout: ['grid', 'list'].includes(p.layout) ? p.layout : 'rings' };
   } catch { return { group: 'due', layout: 'rings' }; }
 }
 function setHomePrefs(p) {
@@ -563,19 +562,7 @@ async function viewHome(urls) {
   </section>` : '');
 
   let groupsHtml;
-  if (prefs.layout === 'scene') {
-    // Fensterbank-Szene: immer nach Räumen, jede Pflanze als Figur
-    const rooms = new Map();
-    shown.forEach((i) => {
-      const key = (i.p.location || '').trim() || 'Ohne Raum';
-      if (!rooms.has(key)) rooms.set(key, []);
-      rooms.get(key).push({ ...i, figure: Progress.figureFor(pr.byPlant.get(i.p.id), i.sp, `Figur von ${i.p.name}`), label: statusText(i.st, i.p) });
-    });
-    groupsHtml = [...rooms.entries()]
-      .sort(([a], [b]) => (a === 'Ohne Raum') - (b === 'Ohne Raum') || a.localeCompare(b, 'de'))
-      .map(([room, arr]) => sceneSection(room, arr.sort((a, b) => a.p.name.localeCompare(b.p.name, 'de')), today))
-      .join('');
-  } else if (prefs.group === 'room') {
+  if (prefs.group === 'room') {
     const rooms = new Map();
     shown.forEach((i) => {
       const key = (i.p.location || '').trim() || 'Ohne Raum';
@@ -594,7 +581,7 @@ async function viewHome(urls) {
     groupsHtml = group('Heute gießen', due) + group('In den nächsten Tagen', soon) + group('Später', later);
   }
   // Pflanzen ohne Steckbrief: eigene Gruppe am Ende (in der Raum-Ansicht stehen sie bei ihrem Raum)
-  if (noData.length && prefs.layout !== 'scene' && prefs.group !== 'room') {
+  if (noData.length && prefs.group !== 'room') {
     groupsHtml += `<section class="group nodata-group">
       <h2 class="group-title">Steckbrief fehlt <span class="count">${noData.length}</span></h2>
       <p class="muted small group-note">Diese Pflanzen erinnern noch nicht ans Gießen.${AI.hasKey() ? ' Die KI kann die Steckbriefe ergänzen.' : ''}</p>
@@ -627,7 +614,7 @@ async function viewHome(urls) {
     : `<section class="today is-calm"><p class="calm">${where === 'out' ? 'Draußen' : 'Drinnen'} ist alles versorgt.</p>
       ${nextUp ? `<p class="calm-next">Als Nächstes: ${esc(nextUp.p.name)} ${esc(D.relativeDue(nextUp.st.daysLeft))}</p>` : ''}</section>`;
   const tools = `<div class="home-tools">
-    <div class="mini-seg" role="group" aria-label="Sortierung" ${prefs.layout === 'scene' ? 'hidden' : ''}>
+    <div class="mini-seg" role="group" aria-label="Sortierung">
       <button type="button" data-pref="group" data-v="due" aria-pressed="${prefs.group === 'due'}">Fällig</button>
       <button type="button" data-pref="group" data-v="room" aria-pressed="${prefs.group === 'room'}">Räume</button>
     </div>
@@ -635,7 +622,6 @@ async function viewHome(urls) {
       <button type="button" data-pref="layout" data-v="rings" aria-pressed="${prefs.layout === 'rings'}" aria-label="Kreise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="4"/><circle cx="16" cy="8" r="4"/><circle cx="8" cy="16" r="4"/><circle cx="16" cy="16" r="4"/></svg></button>
       <button type="button" data-pref="layout" data-v="list" aria-pressed="${prefs.layout === 'list'}" aria-label="Liste">${icon.list}</button>
       <button type="button" data-pref="layout" data-v="grid" aria-pressed="${prefs.layout === 'grid'}" aria-label="Regal">${icon.grid}</button>
-      <button type="button" data-pref="layout" data-v="scene" aria-pressed="${prefs.layout === 'scene'}" aria-label="Fensterbank">${icon.sill}</button>
     </div>
   </div>`;
 
