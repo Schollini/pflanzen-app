@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.16.0';
+export const APP_VERSION = '2.17.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -235,6 +235,12 @@ function topBar({ backTo, backLabel = 'Zurück', title = '', action = '' }) {
   </header>`;
 }
 
+// Wasserstand als Ring um ein rundes Bild (2.17.0); Umfang bei r = 34: 213,6
+function ringSvg(fill) {
+  const off = (213.6 * (1 - Math.max(0, Math.min(1, fill || 0)))).toFixed(1);
+  return `<svg class="ring-svg" viewBox="0 0 74 74" aria-hidden="true"><circle class="ring-track" cx="37" cy="37" r="34"/><circle class="ring-val" cx="37" cy="37" r="34" style="stroke-dashoffset:${off}"/></svg>`;
+}
+
 function gauge(fill, state, extraClass = '') {
   return `<span class="gauge ${extraClass} is-${state}" style="--fill:${fill.toFixed(3)}"><i></i></span>`;
 }
@@ -363,8 +369,9 @@ const HOME_PREF_KEY = 'pflanzen.home';
 function homePrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(HOME_PREF_KEY) || '{}');
-    return { group: p.group === 'room' ? 'room' : 'due', layout: ['grid', 'scene'].includes(p.layout) ? p.layout : 'list' };
-  } catch { return { group: 'due', layout: 'list' }; }
+    // Seit 2.17.0 sind Kreise mit Wasserstand-Ring die Standardansicht
+    return { group: p.group === 'room' ? 'room' : 'due', layout: ['grid', 'scene', 'list'].includes(p.layout) ? p.layout : 'rings' };
+  } catch { return { group: 'due', layout: 'rings' }; }
 }
 function setHomePrefs(p) {
   try { localStorage.setItem(HOME_PREF_KEY, JSON.stringify(p)); } catch { /* egal */ }
@@ -431,16 +438,20 @@ async function viewHome(urls) {
   const cards = Look.getHomeCards();
   // Jahreszeit als eine Zeile unter dem Datum statt eigener Karte
   const seasonLine = data.plants.length && !cards.hidden.includes('season') ? `<p class="season-line">${esc(seasonInfo(today).short)}</p>` : '';
-  const head = `<header class="hero home-hero">
-    <div>
-      <h1 class="display">Pflanzen</h1>
+  // Kopf: Datum klein, darunter groß „Heute“ und wie viele Pflanzen Wasser brauchen (2.17.0)
+  const meBtn = await Progress.meButton(urls, pr);
+  const homeHead = (title, sub) => `<header class="hero home-hero">
+    <div class="hh-text">
       <p class="hero-date">${esc(D.formatLong(today))}</p>
+      <h1 class="display">${esc(title)}</h1>
+      ${sub ? `<p class="hero-sub">${esc(sub)}</p>` : ''}
     </div>
     <div class="hero-actions">
-      ${await Progress.meButton(urls, pr)}
+      ${meBtn}
       ${data.plants.length ? `<a class="round-btn" href="#/plant/scan" aria-label="Pflanze hinzufügen">${icon.plus}</a>` : ''}
     </div>
   </header>${seasonLine}`;
+  const head = homeHead('Pflanzen', '');
 
   const friendsHtml = cards.hidden.includes('friends') ? '' : await Friends.homeCard(urls).catch(() => '');
   if (!data.plants.length) {
@@ -508,9 +519,19 @@ async function viewHome(urls) {
     <button class="tile-water" type="button" data-water="${esc(p.id)}" aria-label="${esc(waterLabel(p))}: ${esc(p.name)}">${gauge(st.fill, st.state, 'mini')}</button>
   </li>`;
 
-  const list = (arr) => (prefs.layout === 'grid'
-    ? `<ul class="tiles">${arr.map(tile).join('')}</ul>`
-    : `<ul class="rows">${arr.map(row).join('')}</ul>`);
+  // Kreise: rundes Foto, der Ring darum ist der Wasserstand
+  const ring = ({ p, sp, st, img, pos }) => `<li class="ring-item is-${st.state}">
+    <a class="ring-link" href="#/plant/${esc(p.id)}" aria-label="${esc(`${p.name}: ${statusText(st, p)}`)}">
+      <span class="ring">${ringSvg(st.state === 'nodata' ? 0 : st.fill)}${img ? `<img src="${img}" alt=""${pos}>` : `<span class="ring-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</span>
+      <span class="ring-name">${esc(p.name)}</span>
+    </a>
+  </li>`;
+
+  const list = (arr) => (prefs.layout === 'rings'
+    ? `<ul class="rings">${arr.map(ring).join('')}</ul>`
+    : prefs.layout === 'grid'
+      ? `<ul class="tiles">${arr.map(tile).join('')}</ul>`
+      : `<ul class="rows">${arr.map(row).join('')}</ul>`);
 
   const group = (title, arr) => (arr.length ? `<section class="group">
     <h2 class="group-title">${esc(title)} <span class="count">${arr.length}</span>${prefs.group === 'room' ? Climate.badge(title) : ''}</h2>
@@ -541,6 +562,10 @@ async function viewHome(urls) {
       .sort(([a], [b]) => (a === 'Ohne Raum') - (b === 'Ohne Raum') || a.localeCompare(b, 'de'))
       .map(([room, arr]) => group(room, arr.sort(byDue)))
       .join('');
+  } else if (prefs.layout === 'rings') {
+    // Fällige stehen oben groß; hier alle in einer Reihe nach Fälligkeit
+    const all = [...due, ...soon, ...later];
+    groupsHtml = all.length ? `<section class="group rings-group"><ul class="rings">${all.map(ring).join('')}</ul></section>` : '';
   } else {
     groupsHtml = group('Heute gießen', due) + group('In den nächsten Tagen', soon) + group('Später', later);
   }
@@ -554,15 +579,33 @@ async function viewHome(urls) {
     </section>`;
   }
 
+  // Heute: die fälligen Pflanzen als große Fotos zum Durchwischen, mit Tropfen zum Gießen
+  const heroImgs = new Map();
+  for (const i of due) {
+    const cid = coverPhotoId(i.p, data.eventsByPlant.get(i.p.id) || []);
+    heroImgs.set(i.p.id, cid ? await photoUrl(cid, 'full', urls) : null);
+  }
+  const heroCard = ({ p, sp, st, pos }) => {
+    const img = heroImgs.get(p.id);
+    return `<li class="th-card is-${st.state} ${img ? 'has-img' : 'no-img'}">
+      <a class="th-link" href="#/plant/${esc(p.id)}" aria-label="${esc(p.name)} öffnen">${img ? `<img src="${img}" alt=""${pos}>` : `<span class="th-fig">${Progress.figureFor(pr.byPlant.get(p.id), sp)}</span>`}</a>
+      <div class="th-info"><span class="th-chip">${esc(tileStatus(st, p))}</span><span class="th-name">${esc(p.name)}</span></div>
+      <button class="th-water" type="button" data-water="${esc(p.id)}" aria-label="${esc(waterLabel(p))}: ${esc(p.name)}">${icon.dropFilled}</button>
+    </li>`;
+  };
+  const nextUp = [...soon, ...later][0];
   const roundBtn = due.length
-    ? `<a class="btn primary block round-start" href="#/round${split ? `?where=${where}` : ''}">${icon.drop}<span>${split ? `Gießrunde ${where === 'out' ? 'draußen' : 'drinnen'}` : 'Gießrunde starten'}</span><span class="badge">${due.length}</span></a>`
-    : `<p class="calm">${split ? `${where === 'out' ? 'Draußen' : 'Drinnen'} ist heute nichts zu gießen.` : 'Heute ist nichts zu gießen.'}</p>`;
+    ? `<section class="today"><ul class="th-cards">${due.map(heroCard).join('')}</ul>
+      ${due.length > 1 ? `<a class="round-start" href="#/round${split ? `?where=${where}` : ''}">${icon.drop}<span>${split ? `Gießrunde ${where === 'out' ? 'draußen' : 'drinnen'}` : 'Gießrunde starten'}</span><span class="badge">${due.length}</span></a>` : ''}</section>`
+    : `<section class="today is-calm"><p class="calm">${split ? `${where === 'out' ? 'Draußen' : 'Drinnen'} ist heute nichts zu gießen.` : 'Heute ist nichts zu gießen.'}</p>
+      ${nextUp ? `<p class="calm-next">Als Nächstes: ${esc(nextUp.p.name)} ${esc(D.relativeDue(nextUp.st.daysLeft))}</p>` : ''}</section>`;
   const tools = `<div class="home-tools">
     <div class="mini-seg" role="group" aria-label="Sortierung" ${prefs.layout === 'scene' ? 'hidden' : ''}>
       <button type="button" data-pref="group" data-v="due" aria-pressed="${prefs.group === 'due'}">Fällig</button>
       <button type="button" data-pref="group" data-v="room" aria-pressed="${prefs.group === 'room'}">Räume</button>
     </div>
     <div class="mini-seg icons" role="group" aria-label="Ansicht">
+      <button type="button" data-pref="layout" data-v="rings" aria-pressed="${prefs.layout === 'rings'}" aria-label="Kreise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="4"/><circle cx="16" cy="8" r="4"/><circle cx="8" cy="16" r="4"/><circle cx="16" cy="16" r="4"/></svg></button>
       <button type="button" data-pref="layout" data-v="list" aria-pressed="${prefs.layout === 'list'}" aria-label="Liste">${icon.list}</button>
       <button type="button" data-pref="layout" data-v="grid" aria-pressed="${prefs.layout === 'grid'}" aria-label="Regal">${icon.grid}</button>
       <button type="button" data-pref="layout" data-v="scene" aria-pressed="${prefs.layout === 'scene'}" aria-label="Fensterbank">${icon.sill}</button>
@@ -603,12 +646,14 @@ async function viewHome(urls) {
     settle: () => Settle.homeCard(data.plants, data.eventsByPlant, today),
     friends: () => friendsHtml,
     round: () => whereTabs + roundBtn,
-    plants: () => (cards.hidden.includes('round') ? whereTabs : '') + tools + groupsHtml,
+    plants: () => (cards.hidden.includes('round') ? whereTabs : '')
+      + `<div class="plants-head"><h2 class="group-title">Alle Pflanzen <span class="count">${shown.length}</span></h2>${tools}</div>` + groupsHtml,
     stats: () => statsCard(computeStats(data, today)),
-    tip: () => (waterCount < 3 ? '<p class="hint-small">Tipp auf den Wasserstand, um Gießen für heute einzutragen.</p>' : ''),
+    tip: () => (waterCount < 3 ? `<p class="hint-small">${prefs.layout === 'rings' ? 'Tipp auf den Tropfen, um Gießen für heute einzutragen.' : 'Tipp auf den Wasserstand, um Gießen für heute einzutragen.'}</p>` : ''),
   };
+  const dueAll = items.filter(isDue).length;
   const html = Look.seasonFx()
-    + head
+    + homeHead('Heute', dueAll ? `${dueAll} ${dueAll === 1 ? 'Pflanze braucht' : 'Pflanzen brauchen'} Wasser` : 'Alles versorgt')
     + hint
     + cards.order.filter((k) => !cards.hidden.includes(k)).map((k) => parts[k]()).join('')
     + `<p class="home-links">${data.allPlants.length > data.plants.length ? `<a class="text-link" href="#/archive">${icon.archive}<span>Archiv, ${data.allPlants.length - data.plants.length}</span></a>` : ''}<a class="text-link home-custom" href="#/settings?open=look">Startseite anpassen</a></p>`;
@@ -841,22 +886,22 @@ async function viewPlant(urls, id) {
         <p class="p-meta">${esc([withVariety(species?.name, plant), plant.location].filter(Boolean).join(', '))}</p>
         ${species?.scientificName ? `<p class="sci">${esc(species.scientificName)}</p>` : ''}
       </div>`;
-  const headHtml = full
-    ? `<div class="hero-photo" id="hero">
-        <button type="button" class="hero-img" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${full}" alt=""${Focus.style(coverId)}></button>
-        <div class="hero-bar">
-          <a class="pill-btn" href="#/">${icon.back}<span>Pflanzen</span></a>
-          <a class="pill-btn" href="#/plant/${esc(id)}/edit">Bearbeiten</a>
-        </div>
+  // Kopf: Foto (oder Figur) über die ganze Breite, läuft unten weich in den Hintergrund aus, Name darauf (2.17.0)
+  const figure = Progress.figureFor(prog, species, `Figur von ${plant.name}`);
+  const headHtml = `<div class="hero-photo ${full ? '' : 'is-fig'}" id="hero">
+      ${full ? `<button type="button" class="hero-img" data-photo="${esc(coverId)}" aria-label="Foto vergrößern"><img src="${full}" alt=""${Focus.style(coverId)}></button>`
+    : `<div class="hero-figbg"><span class="hero-fig">${figure}</span></div>`}
+      <div class="hero-bar">
+        <a class="glass-btn" href="#/" aria-label="Zurück zu den Pflanzen">${icon.back}</a>
+        <a class="glass-btn" href="#/plant/${esc(id)}/edit" aria-label="Bearbeiten">${icon.edit}</a>
       </div>
-      <header class="p-head no-thumb">${titles}</header>
-      <div class="mini-head" id="mini-head" aria-hidden="true">
-        <a class="mini-back" href="#/" aria-label="Zurück zu den Pflanzen" tabindex="-1">${icon.back}</a>
-        <img src="${thumb || full}" alt="">
-        <span>${esc(plant.name)}</span>
-      </div>`
-    : topBar({ backTo: '/', backLabel: 'Pflanzen', action: `<a class="bar-link" href="#/plant/${esc(id)}/edit">Bearbeiten</a>` })
-      + `<header class="p-head"><span class="p-thumb p-thumb-fig">${Progress.figureFor(prog, species, `Figur von ${plant.name}`)}</span>${titles}</header>`;
+      <header class="p-head no-thumb on-photo">${titles}</header>
+    </div>
+    <div class="mini-head" id="mini-head" aria-hidden="true">
+      <a class="mini-back" href="#/" aria-label="Zurück zu den Pflanzen" tabindex="-1">${icon.back}</a>
+      ${thumb || full ? `<img src="${thumb || full}" alt="">` : `<span class="mini-fig">${figure}</span>`}
+      <span>${esc(plant.name)}</span>
+    </div>`;
 
   const arch = plant.archived || null;
   const points = arch || st.state === 'nodata' ? [] : Mode.keyPoints(plant, species);
@@ -869,7 +914,7 @@ async function viewPlant(urls, id) {
       <button type="button" class="btn ghost" id="unarchive">${icon.undo}<span>Zurückholen</span></button>
     </section>` : '') + `
     <div class="ptabs-mark" id="ptabs-mark" aria-hidden="true"></div>
-    <div class="ptabs-wrap ${full ? 'below-mini' : ''}" id="ptabs-wrap">
+    <div class="ptabs-wrap below-mini" id="ptabs-wrap">
       <div class="ptabs plant-tabs" role="tablist" aria-label="Bereiche">${tabs.map(([k, l]) => `<button type="button" role="tab" class="ptab" data-tab="${k}" aria-selected="${plantTab === k}">${l}</button>`).join('')}</div>
     </div>
     <section class="ppanel" data-panel="care" ${plantTab === 'care' ? '' : 'hidden'}>
@@ -887,11 +932,13 @@ async function viewPlant(urls, id) {
     </section>`}
     ${arch || st.state === 'nodata' ? '' : `<section class="status-card is-${st.state}">
       <div class="status-row">
-        <p class="status-big">${esc(statusText(st, plant))}</p>
-        ${simpleView ? '' : `<span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>`}
+        <span class="status-ring">${ringSvg(st.fill)}<span class="sr-ic">${icon.dropFilled}</span></span>
+        <div class="status-text">
+          <p class="status-big">${esc(statusText(st, plant))}</p>
+          <p class="status-line">${esc(nextLine)}</p>
+        </div>
       </div>
-      ${gauge(st.fill, st.state, 'wide')}
-      <p class="status-line">${esc(nextLine)}</p>
+      ${simpleView ? '' : `<span class="status-int"><span class="status-pill">${icon.calendar}${st.twin ? `diesmal ${st.interval} Tage` : `alle ${st.interval} Tage`}</span><b class="status-ml">${icon.drop}${esc(water.amount.label)}</b></span>`}
       ${!simpleView && st.twin?.lastWater && st.state !== 'ok' ? `<button type="button" class="text-link link-btn moist-btn" id="moist-btn">${icon.check}<span>Nachgeschaut: Erde ist noch feucht</span></button>` : ''}
       <div class="care-buttons">
         <button class="btn primary" type="button" id="water-open">${icon.drop}<span>${Cut.inWater(plant) ? 'Wasserwechsel' : 'Gießen eintragen'}</span></button>
@@ -940,13 +987,13 @@ async function viewPlant(urls, id) {
     bind() {
       const hero = app.querySelector('#hero');
       if (hero) {
-        const img = hero.querySelector('img');
+        const img = hero.querySelector('.hero-img img, .hero-fig');
         const mini = app.querySelector('#mini-head');
         const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
         setScrollHandler(() => {
           const y = window.scrollY;
           const h = hero.offsetHeight;
-          if (!reduce && y < h) img.style.transform = `translateY(${(y * 0.35).toFixed(1)}px) scale(${(1 + y / h * 0.06).toFixed(3)})`;
+          if (!reduce && img && y < h) img.style.transform = `translateY(${(y * 0.35).toFixed(1)}px) scale(${(1 + y / h * 0.06).toFixed(3)})`;
           mini.classList.toggle('show', y > h - 70);
         });
       }

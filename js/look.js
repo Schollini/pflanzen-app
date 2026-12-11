@@ -5,7 +5,7 @@ const LOOK_KEY = 'pflanzen.look';
 const CARDS_KEY = 'pflanzen.homeCards';
 
 export const ACCENTS = [
-  ['moos', 'Moos', '#2D5B44'],
+  ['moos', 'Moos', '#2E7A4E'],
   ['ozean', 'Ozean', '#17707A'],
   ['terrakotta', 'Terrakotta', '#9C5528'],
   ['lavendel', 'Lavendel', '#6A4FA3'],

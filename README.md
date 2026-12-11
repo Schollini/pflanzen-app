@@ -79,6 +79,15 @@ Rückmeldung von Nutzern: zu viele Informationen auf einmal, man weiß nicht, wa
 - Entdecken (2.10.1): vier Reiter Katalog, Ideen, Aussaat und Listen (Wunsch- und Einkaufsliste), immer nur einer sichtbar. Der zuletzt gewählte Reiter bleibt, Verweise aus der App öffnen direkt den passenden (`#/discover?tab=sow` usw.). Im Katalog stehen die Filter in einer wischbaren Zeile, Sortieren ist ein Auswahlfeld, die Karten immer zweispaltig.
 - Plan (2.10.2): Die 14 Tage stehen als Leiste oben, darunter nur der gewählte Tag (anfangs heute). Punkte unter jedem Tag: blau für Gießen, grün für alles andere. An leeren Tagen springt „Nächster Termin“ zum nächsten Tag mit Einträgen. Der Hinweis zu hochgerechneten Gießterminen steht nur bei Tagen in der Zukunft.
 
+## Neues Aussehen „Fotos zuerst“, Teil 1: Startseite und Pflanzenseite (2.17.0)
+
+- Farben: warmer heller Grund (#F5F3EE), dunkles Grün-Schwarz als Schrift, kräftigeres Grün (#2E7A4E), Sonnengelb für „heute“ (`--sun`), Koralle für überfällig. Dunkel: fast schwarzes Grün (#0D1310) mit hellem Grün (#7FD19C). Titel in Bricolage Grotesque 46 px.
+- Startseite: oben das Datum klein, groß „Heute“ und „N Pflanzen brauchen Wasser“ (oder „Alles versorgt“; ohne Pflanzen bleibt „Pflanzen“). Fällige Pflanzen stehen als große Fotokarten zum Durchwischen da, mit Zustand (z. B. „2 Tage überfällig“) und einem runden Tropfen-Knopf, der Gießen für heute einträgt. Bei mehreren gibt es „Gießrunde starten“. Ist nichts fällig, steht dort „Heute ist nichts zu gießen“ und die nächste Pflanze.
+- Neue Standardansicht „Kreise“ (`pflanzen.home` layout `rings`): jede Pflanze als rundes Foto, der Ring darum ist der Wasserstand (Grün voll, Blau bald, Gelb heute, Koralle überfällig, gestrichelt ohne Daten). Liste, Kacheln und Fensterbank bleiben wählbar, eine gespeicherte Wahl bleibt.
+- „Als Nächstes“ und die Monatszahlen stehen ohne Kasten, nur mit Trennlinien.
+- Pflanzenseite: Foto über die ganze Breite, läuft unten weich in den Hintergrund aus; Name und Art stehen auf dem Foto. Ohne Foto steht die Figur groß im Kopf. Zurück und Bearbeiten sind runde Glasknöpfe.
+- Gießstand als Ring mit Tropfen, daneben groß der Zustand und die nächste Gießzeit; der breite Balken entfällt. Reiter Pflege, Gesundheit und Verlauf als unterstrichene Wörter. „Das Wichtigste“, Erdfeuchte-Vorhersage, Pflegewerte, Raumklima und Stufe ohne Kästen.
+
 ## Aussaat als eigener Reiter, tägliche Aufgaben (2.16.0)
 
 - Leiste unten: Pflanzen, Aussaat, Entdecken, Plan, Freunde. „Profil“ ist kein Reiter mehr; man erreicht es über das Profilbild oben rechts auf „Pflanzen“ (Profil und Einstellungen haben „Zurück zu Pflanzen“, die Leiste bleibt sichtbar). Die Tour hat dafür eine vierte Karte „Dein Profil“, bisherige Nutzer sehen einmal einen Hinweis und ein kurzes Leuchten am Profilbild (`pflanzen.meHint`).
