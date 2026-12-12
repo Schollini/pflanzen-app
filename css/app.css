@@ -1062,7 +1062,12 @@ html.standalone #splash {
   transition: opacity .4s ease;
 }
 #splash img { width: 30vw; height: 30vw; border-radius: 6.75vw; }
-#splash span { font-family: var(--display); font-weight: 700; font-size: 9vw; line-height: 1; }
+#splash span { font-family: var(--display); font-weight: 700; font-size: 9vw; line-height: 1; letter-spacing: -0.02em; color: #17241C; }
+/* Gleiche Farben wie die Startbilder (icons/splash), unabhängig von der Jahreszeit */
+html.standalone #splash { background: #F5F3EE; }
+@media (prefers-color-scheme: dark) { html.standalone:not([data-theme="light"]) #splash { background: #0D1310; } html.standalone:not([data-theme="light"]) #splash span { color: #EEF2EC; } }
+html.standalone[data-theme="dark"] #splash { background: #0D1310; }
+html.standalone[data-theme="dark"] #splash span { color: #EEF2EC; }
 #splash.out { opacity: 0; pointer-events: none; }
 
 /* ---------- Startseite: Werkzeuge, Regal */

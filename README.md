@@ -1,6 +1,22 @@
-# Pflanzpate
+# Cultor Flora
 
-Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone.
+Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone. (Bis 2.20.0 hieß die App „Pflanzpate“.)
+
+## Ideen für später (noch nicht freigegeben)
+
+- **Anbaukalender für Garten und Gemüse** (Sprachnachricht vom 10.12.2026): Wer draußen anbaut und Obst oder Gemüse ziehen will, bekommt automatisch Termine in den Plan, auch ohne eigenen Eintrag: „ab jetzt drinnen vorziehen“ (z. B. Februar, Kohl, Möhren), „ab jetzt rauspflanzen“, „Erntezeit“. Gedacht vor allem für Einsteiger, für Erfahrene abschaltbar; eigene Termine lassen sich anlegen.
+- **Vorwarnung mit Samen-Einkauf:** „Nächste Woche beginnt die Vorziehzeit für Kohlrabi, besorg dir bis dahin Samen“, mit der Einkaufsliste verbunden; optional günstige Angebote (Marktguru, kaufDA, Prospekte, Preisvergleich), passend zur Shop-Suche in der Wunschliste.
+- **„Demnächst“ für die Pflege:** umtopfen ab …, nicht mehr düngen, weil der Winter kommt. Für vorhandene Pflanzen gibt es das schon als Saison-Termine; neu wäre es für Pflanzen, die man noch nicht hat.
+- Hinweis: Echte Benachrichtigungen ohne geöffnete App bräuchten einen eigenen Server mit laufenden Kosten; machbar sind Hinweise in der App und Einträge im iPhone-Kalender.
+- Außerdem offen: Shop-Suche in der Wunschliste (Hornbach, OBI, Dehner, Pflanzen-Kölle, kaufDA), Unterseiten im neuen Aussehen, doppelte Arten im gemeinsamen Haushalt zusammenführen, Mondkalender, Ernte- und Blütekalender, Urlaubsvertretung, automatische Sicherung, App Store, Maskottchen. Bewusst nicht: Pflanzenwert per KI schätzen.
+
+## Neuer Name: Cultor Flora (2.21.0)
+
+- App heißt jetzt „Cultor Flora“ (lateinisch etwa „Pfleger der Pflanzen“): Titel, Home-Bildschirm-Name, Start-Bildschirm, Tour, Einladungstexte, Kalendereinträge und Dateinamen.
+- Neues Icon: großes helles C wie eine schützende Hand, aus der ein Keimling wächst, auf Dunkelgrün (#1F5A3B). Neue Startbilder (hell #F5F3EE, dunkel #0D1310) im gleichen Maß wie der Start-Bildschirm in der App.
+- Unverändert (technisch): Webadresse und Repository `pflanzen-app`, Firebase-Projekt `pflanzpate`, interne Schlüssel (`pflanzen.*`, Einladungs-Salze), damit Daten, Freunde und Einladungen weiter funktionieren.
+- Gemeinsamer Haushalt: Beim Start bestätigt die App die Mitgliedschaft mit dem gespeicherten Geheimnis. So bleibt man nach einer Neuinstallation mit Sicherung (neue Anmeldung) Mitglied.
+- iPhone: Name und Icon auf dem Home-Bildschirm übernimmt iOS nur beim Hinzufügen. Wer das neue Icon dort sehen will, muss die App neu zum Home-Bildschirm hinzufügen (vorher Sicherung, weil iOS beim Entfernen die Daten der App löscht).
 
 ## Was die App kann
 

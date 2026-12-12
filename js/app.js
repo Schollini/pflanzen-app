@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.20.0';
+export const APP_VERSION = '2.21.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -3105,7 +3105,7 @@ async function render() {
   liveUrls.forEach(URL.revokeObjectURL);
   liveUrls = urls;
   trimCovers();
-  document.title = view.title ? `${view.title} – Pflanzpate` : 'Pflanzpate';
+  document.title = view.title ? `${view.title} – Cultor Flora` : 'Cultor Flora';
   tabbar.hidden = !tab;
   tabbar.querySelectorAll('a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));
   document.body.classList.toggle('has-tabbar', !!tab);

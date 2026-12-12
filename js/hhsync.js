@@ -241,6 +241,15 @@ async function start() {
   try { localStorage.setItem(SELF_KEY, me.id); } catch { /* egal */ }
   state = await loadState();
   if (a !== adapter || !cfg) return;
+  // Mitgliedschaft hängt an der Anmeldung. Nach einer Neuinstallation mit Sicherung ist die neu,
+  // darum bei jedem Start mit dem gespeicherten Geheimnis bestätigen (eine kleine Schreibaktion).
+  try {
+    await withLimit(a.hhJoin(cfg.hid, cfg.secret), 15000, 'Zeit abgelaufen');
+  } catch (ex) {
+    console.warn('Haushalt: Mitgliedschaft', ex);
+    if (ex?.code) fail(ex);
+  }
+  if (a !== adapter || !cfg) return;
   status = 'online';
   lastError = '';
   emit();

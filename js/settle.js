@@ -400,7 +400,7 @@ export function bindCard(root, plant, species, events) {
     const open = stepsOf(plant, events).filter((x) => !x.doneAt && x.date >= today);
     if (!open.length) return;
     const time = Cal.getPrefs().time || '18:00';
-    const res = await Cal.openIcs(Cal.settleIcs(plant, open, time), 'pflanzpate-eingewoehnung.ics', mode);
+    const res = await Cal.openIcs(Cal.settleIcs(plant, open, time), 'cultor-flora-eingewoehnung.ics', mode);
     if (res !== 'cancelled') toast(`${open.length} ${open.length === 1 ? 'Termin' : 'Termine'} für ${time} Uhr übergeben`);
   };
   box.querySelector('[data-settle-cal]')?.addEventListener('click', () => calendar('open'));

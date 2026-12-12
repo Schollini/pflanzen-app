@@ -22,8 +22,8 @@ function cards() {
   return [
     {
       art: `<div class="tour-art">${emptyArt}</div>`,
-      title: 'Willkommen bei Pflanzpate',
-      text: 'Pflanzpate sagt dir, wann jede Pflanze Wasser braucht. Deine Daten bleiben auf diesem iPhone.',
+      title: 'Willkommen bei Cultor Flora',
+      text: 'Cultor Flora sagt dir, wann jede Pflanze Wasser braucht. Deine Daten bleiben auf diesem iPhone.',
       // Nur beim allerersten Start: Einsteiger sehen erst mal nur das Wichtigste
       choice: Mode.askable(),
     },

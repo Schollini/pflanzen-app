@@ -43,7 +43,7 @@ function wrap(events) {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Pflanzpate//DE',
+    'PRODID:-//Cultor Flora//DE',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     ...events.flat(),
@@ -84,7 +84,7 @@ export function settleIcs(plant, steps, time = '18:00') {
     start: s.date,
     time,
     summary: `${plant.name}: ${s.title}`,
-    description: `${s.text}\n\nIn Pflanzpate bei ${plant.name} unter „Eingewöhnung“ abhaken.`,
+    description: `${s.text}\n\nIn Cultor Flora bei ${plant.name} unter „Eingewöhnung“ abhaken.`,
   })));
 }
 
@@ -167,7 +167,7 @@ export function seasonEvents(plants, speciesById) {
     duengepause: (n) => [`Düngepause: ${list(n)}`, 'Ab jetzt nicht mehr düngen, die Pflanzen gehen in die Winterruhe.'],
     umtopfen: (n) => [`Umtopfzeit: ${list(n)}`, 'Prüfen, ob Umtopfen nötig ist: Wurzeln unten aus dem Topf, Erde verdichtet, Pflanze zu groß.'],
     pauseende: (n) => [`Düngepause vorbei: ${list(n)}`, 'Nach dem Umtopfen darf jetzt wieder gedüngt werden.'],
-    ableger: (n) => [`Ablegerzeit: ${list(n)}`, 'Gute Zeit für Stecklinge und Ableger. Die Schritt-für-Schritt-Anleitung findest du in Pflanzpate bei der Pflanze unter „Ableger machen“.'],
+    ableger: (n) => [`Ablegerzeit: ${list(n)}`, 'Gute Zeit für Stecklinge und Ableger. Die Schritt-für-Schritt-Anleitung findest du in Cultor Flora bei der Pflanze unter „Ableger machen“.'],
   };
   return [...byKey.values()]
     .sort((a, b) => (a.iso < b.iso ? -1 : 1))

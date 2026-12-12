@@ -593,8 +593,8 @@ export async function viewFriend(urls, fid, asFid = null) {
       html: topBar({ backTo: back, backLabel: 'Freunde', title: '' }) + `<div class="empty">
         <span class="empty-mark">${icon.clock}</span>
         <p>${waiting.lost
-    ? `Gerade keine Verbindung zu ${esc(who)}. Meist klappt es wieder, sobald ${esc(who)} Pflanzpate öffnet.`
-    : `Du hast die Einladung${waiting.name ? ` von ${esc(waiting.name)}` : ''} angenommen. Sobald ${esc(who)} Pflanzpate öffnet, seid ihr verbunden und seht gegenseitig, was ihr teilt.`}</p>
+    ? `Gerade keine Verbindung zu ${esc(who)}. Meist klappt es wieder, sobald ${esc(who)} Cultor Flora öffnet.`
+    : `Du hast die Einladung${waiting.name ? ` von ${esc(waiting.name)}` : ''} angenommen. Sobald ${esc(who)} Cultor Flora öffnet, seid ihr verbunden und seht gegenseitig, was ihr teilt.`}</p>
         <a class="btn primary" href="#/friends">Zu den Freunden</a></div>
         <button type="button" class="link-btn danger-link fr-remove" id="fr-remove">${esc(waiting.name || 'Eintrag')} entfernen</button>`,
       title: 'Freunde',
@@ -643,7 +643,7 @@ export async function viewFriend(urls, fid, asFid = null) {
     </div>
     <p class="muted small fr-since">Pflanzenfreund seit ${esc(fmtMonthYear.format(D.parseISO(p.since || D.todayISO())))}</p>
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
-    ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : (f.sharing === false ? (isMe ? '<p class="muted">Du teilst gerade keine Pflanzen. <a class="text-link" href="#/friends/share?enable=1">Teilen einschalten</a></p>' : `<p class="muted">${esc(nameOf(f))} teilt noch keine Pflanzen. Das lässt sich in Pflanzpate unter Freunde → Teilen einschalten.</p>`) : '<p class="muted">Noch keine Pflanzen sichtbar.</p>')}
+    ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : (f.sharing === false ? (isMe ? '<p class="muted">Du teilst gerade keine Pflanzen. <a class="text-link" href="#/friends/share?enable=1">Teilen einschalten</a></p>' : `<p class="muted">${esc(nameOf(f))} teilt noch keine Pflanzen. Das lässt sich in Cultor Flora unter Freunde → Teilen einschalten.</p>`) : '<p class="muted">Noch keine Pflanzen sichtbar.</p>')}
     ${plants.some((x) => x.status) ? '<p class="fr-legend"><span><i class="fr-st is-ok"></i>Gut versorgt</span><span><i class="fr-st is-soon"></i>Bald gießen</span><span><i class="fr-st is-overdue"></i>Hat Durst</span></p>' : ''}
     ${lis.length ? `<h2 class="sub-title">Neu</h2><ul class="fr-feed is-plain">${lis.join('')}</ul>` : ''}
     ${tierHtml}
@@ -1046,11 +1046,11 @@ export async function openInvite() {
   }
   const { share } = await Share.getSocial();
   const pretty = prettyCode(inv.code);
-  const text = `Lass uns unsere Pflanzen in Pflanzpate teilen! Tipp auf den Link und dann auf „In Pflanzpate annehmen“. Falls nötig, der Code: ${pretty}`;
+  const text = `Lass uns unsere Pflanzen in Cultor Flora teilen! Tipp auf den Link und dann auf „In Cultor Flora annehmen“. Falls nötig, der Code: ${pretty}`;
   sheet.innerHTML = `<div class="sheet-form inv-form">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>Freunde einladen</h2>
-    <p class="muted">Schick den Link per WhatsApp. Sitzt ihr zusammen, scannt dein Freund den QR-Code in Pflanzpate unter „Einladung annehmen“. Die Einladung gilt ${esc(inv.days || 7)} Tage und für mehrere Freunde.</p>
+    <p class="muted">Schick den Link per WhatsApp. Sitzt ihr zusammen, scannt dein Freund den QR-Code in Cultor Flora unter „Einladung annehmen“. Die Einladung gilt ${esc(inv.days || 7)} Tage und für mehrere Freunde.</p>
     ${share.enabled ? '' : `<p class="sh-note">${icon.lock}<span>Du teilst gerade nichts. Deine Freunde sehen erst etwas, wenn du es unter <a class="text-link" href="#/friends/share">Teilen</a> einschaltest.</span></p>`}
     <div class="qr-box">${await qrSvg(inv.url)}</div>
     <p class="inv-code">Code <b>${esc(pretty)}</b></p>
@@ -1063,7 +1063,7 @@ export async function openInvite() {
   sheet.querySelector('[data-cancel]').addEventListener('click', () => sheet.close());
   sheet.querySelector('#inv-share').addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Pflanzpate', text, url: inv.url }); } catch { /* abgebrochen */ }
+      try { await navigator.share({ title: 'Cultor Flora', text, url: inv.url }); } catch { /* abgebrochen */ }
     } else {
       try { await navigator.clipboard.writeText(`${text} ${inv.url}`); toast('Einladung kopiert'); } catch { toast('Kopieren hat nicht geklappt'); }
     }
@@ -1091,11 +1091,11 @@ export async function openHouseholdInvite() {
     return;
   }
   const pretty = prettyCode(inv.code);
-  const text = `Lass uns unsere Pflanzen zusammen in Pflanzpate pflegen! Tipp auf den Link und dann auf „Beitreten“. Falls nötig, der Code: ${pretty}`;
+  const text = `Lass uns unsere Pflanzen zusammen in Cultor Flora pflegen! Tipp auf den Link und dann auf „Beitreten“. Falls nötig, der Code: ${pretty}`;
   sheet.innerHTML = `<div class="sheet-form inv-form">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 class="sheet-title" tabindex="-1" autofocus>In den Haushalt einladen</h2>
-    <p class="muted">Schick den Link an die Person, mit der du zusammenwohnst, oder lass sie den QR-Code in Pflanzpate unter „Einladung annehmen“ scannen. Danach seht ihr beide alle Pflanzen. Die Einladung gilt ${esc(inv.days || 7)} Tage.</p>
+    <p class="muted">Schick den Link an die Person, mit der du zusammenwohnst, oder lass sie den QR-Code in Cultor Flora unter „Einladung annehmen“ scannen. Danach seht ihr beide alle Pflanzen. Die Einladung gilt ${esc(inv.days || 7)} Tage.</p>
     <div class="qr-box">${await qrSvg(inv.url)}</div>
     <p class="inv-code">Code <b>${esc(pretty)}</b></p>
     <div class="btn-row">
@@ -1110,7 +1110,7 @@ export async function openHouseholdInvite() {
   };
   sheet.querySelector('#inv-share').addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Pflanzpate', text, url: inv.url }); } catch { /* abgebrochen */ }
+      try { await navigator.share({ title: 'Cultor Flora', text, url: inv.url }); } catch { /* abgebrochen */ }
     } else copy();
   });
   sheet.querySelector('#inv-copy').addEventListener('click', copy);
@@ -1392,7 +1392,7 @@ export async function openScanner() {
   sheet.addEventListener('close', stop, { once: true });
   const found = (text) => {
     const code = cleanCode(text);
-    if (!code) { status.textContent = 'Das ist kein Pflanzpate-Code. Halt die Kamera auf den QR-Code aus der Einladung.'; return false; }
+    if (!code) { status.textContent = 'Das ist kein Code von Cultor Flora. Halt die Kamera auf den QR-Code aus der Einladung.'; return false; }
     stop();
     confirmInvite(code);
     return true;
@@ -1436,7 +1436,7 @@ export async function openScanner() {
 
 // ---------- Einladungslink geöffnet
 // Auf dem iPhone landet ein Link aus WhatsApp in Safari, nicht in der App vom Home-Bildschirm.
-// Der Knopf kopiert die Einladung und öffnet Pflanzpate (webapp://, ab iOS 26). Dort genügt „Einladung annehmen“.
+// Der Knopf kopiert die Einladung und öffnet Cultor Flora (webapp://, ab iOS 26). Dort genügt „Einladung annehmen“.
 
 export async function viewJoin(urls, params) {
   const code = cleanCode(params?.get('c') || '');
@@ -1456,12 +1456,12 @@ export async function viewJoin(urls, params) {
     <h1 class="join-title">${title}</h1>
     ${inApp ? `<button type="button" class="btn primary block" id="join-go">Einladung ansehen</button>`
     : ios ? `
-      <button type="button" class="btn primary block" id="join-open">${icon.share}<span>In Pflanzpate annehmen</span></button>
+      <button type="button" class="btn primary block" id="join-open">${icon.share}<span>In Cultor Flora annehmen</span></button>
       <p class="join-hint" id="join-hint" hidden>${icon.check}<span>Einladung kopiert</span></p>
-      <p class="muted small">${canOpenWebApp() ? 'Pflanzpate öffnet sich. Zeigt es die Einladung nicht gleich, tippe dort unter „Freunde“ auf „Einladung annehmen“ und dann auf „Einsetzen“.' : 'Die Einladung wird kopiert. Öffne danach Pflanzpate vom Home-Bildschirm, tippe unter „Freunde“ auf „Einladung annehmen“ und dann auf „Einsetzen“.'}</p>
+      <p class="muted small">${canOpenWebApp() ? 'Cultor Flora öffnet sich. Zeigt es die Einladung nicht gleich, tippe dort unter „Freunde“ auf „Einladung annehmen“ und dann auf „Einsetzen“.' : 'Die Einladung wird kopiert. Öffne danach Cultor Flora vom Home-Bildschirm, tippe unter „Freunde“ auf „Einladung annehmen“ und dann auf „Einsetzen“.'}</p>
       <p class="join-code">Code <b>${esc(prettyCode(code))}</b></p>
       <div class="join-new">
-        <p class="muted small">Noch kein Pflanzpate? Tippe unten in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Oder nimm die Einladung gleich hier an.</p>
+        <p class="muted small">Noch nicht auf dem Home-Bildschirm? Tippe unten in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Oder nimm die Einladung gleich hier an.</p>
         <button type="button" class="btn ghost block" id="join-go">Hier im Browser annehmen</button>
       </div>`
       : `

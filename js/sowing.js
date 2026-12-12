@@ -1002,8 +1002,8 @@ export async function viewSow(urls, id) {
           uid: `sow-${sw.id}-${key}-${tm.start}`,
           whenMs: timerEnd(tm),
           summary: `${sw.name}: ${waitLabel(tm.hours)} sind um`,
-          description: `${step.title} ist fertig.${next ? ` Weiter mit: ${next.title}.` : ''} Öffne Pflanzpate für den nächsten Schritt.`,
-        }), 'pflanzpate-timer.ics');
+          description: `${step.title} ist fertig.${next ? ` Weiter mit: ${next.title}.` : ''} Öffne Cultor Flora für den nächsten Schritt.`,
+        }), 'cultor-flora-timer.ics');
       }));
       fixLatinName(sw);
 
