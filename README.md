@@ -10,6 +10,11 @@ Gießplan und Pflegetagebuch für Zimmerpflanzen, als Web-App fürs iPhone. (Bis
 - Hinweis: Echte Benachrichtigungen ohne geöffnete App bräuchten einen eigenen Server mit laufenden Kosten; machbar sind Hinweise in der App und Einträge im iPhone-Kalender.
 - Außerdem offen: Shop-Suche in der Wunschliste (Hornbach, OBI, Dehner, Pflanzen-Kölle, kaufDA), Unterseiten im neuen Aussehen, doppelte Arten im gemeinsamen Haushalt zusammenführen, Mondkalender, Ernte- und Blütekalender, Urlaubsvertretung, automatische Sicherung, App Store, Maskottchen. Bewusst nicht: Pflanzenwert per KI schätzen.
 
+## Urheberhinweis (2.21.1)
+
+- `LICENSE`: Alle Rechte vorbehalten (deutsch und englisch). Erlaubt ist nur die private Nutzung der App unter der eigenen Adresse; Bestandteile Dritter (Schrift, Firebase, jsQR, QR-Code-Generator) behalten ihre Lizenzen.
+- Unten in den Einstellungen steht „© 2026 Schollini. Alle Rechte vorbehalten.“
+
 ## Neuer Name: Cultor Flora (2.21.0)
 
 - App heißt jetzt „Cultor Flora“ (lateinisch etwa „Pfleger der Pflanzen“): Titel, Home-Bildschirm-Name, Start-Bildschirm, Tour, Einladungstexte, Kalendereinträge und Dateinamen.

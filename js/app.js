@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.21.0';
+export const APP_VERSION = '2.21.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -2175,7 +2175,8 @@ async function viewSettings(urls, params) {
       ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', `<p class="prose small">Pflanzen, Fotos und Einträge bleiben auf diesem iPhone.${Together.inHousehold() ? ' Im gemeinsamen Haushalt gehen sie verschlüsselt an die anderen Mitglieder, der Server kann sie nicht lesen.' : ''} Nur bei KI-Funktionen wird das jeweilige Foto mit den nötigen Angaben an Google Gemini geschickt. Der Schlüssel liegt nur auf diesem Gerät.</p>`)}
       <div class="set-row static"><span class="set-k">${icon.spark}<span>Anleitung</span></span><button type="button" class="link-btn small" id="tour-again">Erneut anzeigen</button></div>
       <div class="set-row static"><span class="set-k">${icon.leaf}<span>Version</span></span><span class="set-v">${APP_VERSION}</span></div>
-    </div>`;
+    </div>
+    <p class="set-copy">© 2026 Schollini. Alle Rechte vorbehalten. Cultor Flora darf ohne Erlaubnis nicht kopiert oder als eigene App weitergegeben werden.</p>`;
 
   return {
     html,

@@ -3491,3 +3491,5 @@ button.hint-bar { width: 100%; border: 0; font: inherit; text-align: left; curso
 .tg-status { margin: 0 0 14px; font-size: 14px; color: var(--ink-2); }
 .tg-status.is-error { color: var(--alarm); }
 .set-body #tg-create, .set-body #tg-invite { margin-top: 6px; }
+/* Urheberhinweis unter den Einstellungen (2.21.1) */
+.set-copy { margin: 18px 4px 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); text-align: center; }
