@@ -22,10 +22,16 @@ function save() {
   }, 500);
 }
 
+const safeHttpUrl = (u) => {
+  try {
+    const parsed = new URL(String(u || ''));
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch { return ''; }
+};
+
 const text = (html) => {
-  const d = document.createElement('div');
-  d.innerHTML = String(html || '');
-  return (d.textContent || '').replace(/\s+/g, ' ').trim();
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  return (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
 };
 
 // Merkt sich, ob das Netz überhaupt erreichbar war; offline oder bei „zu viele Anfragen“
@@ -57,15 +63,17 @@ async function fromWikipedia(lang, title, net) {
   const assumed = credit.match(/^No machine-readable author provided\.\s*(.+?)\s+assumed/i);
   if (assumed) credit = assumed[1];
   credit = credit.replace(/^User:/i, '').trim();
+  const src = safeHttpUrl(info.thumburl || info.url);
+  if (!src) return null;
   return {
-    src: info.thumburl || info.url,
+    src,
     credit: credit.slice(0, 80) || 'unbekannt',
     license,
-    licenseUrl: m.LicenseUrl?.value || '',
-    page: info.descriptionurl || '',
+    licenseUrl: safeHttpUrl(m.LicenseUrl?.value),
+    page: safeHttpUrl(info.descriptionurl),
     source: 'Wikimedia Commons',
     extract,
-    wiki: s.content_urls?.mobile?.page || s.content_urls?.desktop?.page || '',
+    wiki: safeHttpUrl(s.content_urls?.mobile?.page || s.content_urls?.desktop?.page),
     lang,
   };
 }
@@ -85,15 +93,17 @@ async function fromINat(name, net) {
   if (!t || !p) return null;
   const code = p.license_code;
   const license = code === 'cc0' ? 'CC0' : `CC ${code.slice(3).toUpperCase()}`;
+  const src = safeHttpUrl(p.medium_url);
+  if (!src) return null;
   return {
-    src: p.medium_url,
+    src,
     credit: String(p.attribution_name || String(p.attribution || '').replace(/^\(c\)\s*/i, '').split(/,\s*(some|no|all) rights reserved/i)[0]).slice(0, 80) || 'unbekannt',
     license,
     licenseUrl: code === 'cc0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : `https://creativecommons.org/licenses/${code.slice(3)}/4.0/`,
     page: `https://www.inaturalist.org/taxa/${t.id}`,
     source: 'iNaturalist',
     extract: '',
-    wiki: t.wikipedia_url || '',
+    wiki: safeHttpUrl(t.wikipedia_url),
   };
 }
 

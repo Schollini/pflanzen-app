@@ -45,7 +45,19 @@ function clock(ts, now = Date.now()) {
   if (m < 60) return `vor ${m} Min.`;
   return `${fmtTime.format(ts)} Uhr`;
 }
-const whenTag = (ts, kind = 'ago') => `<time class="fr-when" data-ts="${ts}" data-fmt="${kind}" datetime="${new Date(ts).toISOString()}">${esc(kind === 'clock' ? clock(ts) : ago(ts))}</time>`;
+const safeTone = (v) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 5 ? n : 0; };
+const safeTs = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+const safeIso = (v, fallback) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : fallback);
+const safeImgSrc = (u) => {
+  const s = String(u || '');
+  return s.startsWith('blob:') || /^data:image\/(?!svg\+xml)[a-z0-9.+-]+;base64,/i.test(s) ? s : '';
+};
+const whenTag = (ts, kind = 'ago') => {
+  const t = safeTs(ts);
+  if (!t) return '';
+  const k = kind === 'clock' ? 'clock' : 'ago';
+  return `<time class="fr-when" data-ts="${t}" data-fmt="${k}" datetime="${new Date(t).toISOString()}">${esc(k === 'clock' ? clock(t) : ago(t))}</time>`;
+};
 
 function sinceText(iso) {
   const days = D.diffDays(iso, D.todayISO());
@@ -75,7 +87,7 @@ async function photoSrc(owner, ref, urls, kind = 'thumb') {
 }
 
 function figHtml(level, kind, seed, tone = 0, label = '') {
-  return `<span class="fr-fig tone-${tone}">${G.plantFigure({ level, kind, seed, label })}</span>`;
+  return `<span class="fr-fig tone-${safeTone(tone)}">${G.plantFigure({ level, kind, seed, label })}</span>`;
 }
 
 // Foto oder, wo keins da ist, die Pflanzenfigur
@@ -84,21 +96,21 @@ async function pic(owner, ref, urls, plant = null, kind = 'thumb') {
     const [, lv, k, seed, tone] = ref.split(':');
     return figHtml(Number(lv) || 1, k || 'oval', seed || 'x', Number(tone) || 0);
   }
-  const src = await photoSrc(owner, ref, urls, kind);
+  const src = safeImgSrc(await photoSrc(owner, ref, urls, kind));
   const pos = owner === 'me' ? Focus.css(Focus.get(ref)) : Focus.css(plant?.focus?.[ref]);
-  if (src) return `<img src="${src}" alt="" loading="lazy"${pos ? ` style="${pos}"` : ''}>`;
+  if (src) return `<img src="${esc(src)}" alt="" loading="lazy"${pos ? ` style="${pos}"` : ''}>`;
   const fig = figHtml(plant?.level || 1, plant?.kind || 'oval', plant?.id || 'x', 0);
   // Foto eines Freundes lädt noch: Figur zeigen, später austauschen (Social.onPhoto)
   return ref && owner !== 'me' ? `<span class="fr-wait" data-frp="${esc(owner)}|${esc(ref)}" data-pos="${esc(pos)}">${fig}</span>` : fig;
 }
 
 async function avatar(owner, profile, urls, size = '') {
-  const src = profile?.avatar ? await photoSrc(owner, profile.avatar, urls) : null;
+  const src = profile?.avatar ? safeImgSrc(await photoSrc(owner, profile.avatar, urls)) : '';
   const name = (profile?.name || '').trim();
   const wait = !src && profile?.avatar && owner !== 'me' ? ` data-frp-av="${esc(owner)}|${esc(profile.avatar)}"` : '';
   const inner = src
-    ? `<span class="avatar"><img src="${src}" alt=""></span>`
-    : `<span class="avatar is-empty tone-${profile?.tone || 0}"${wait}>${name ? esc(name.slice(0, 1).toUpperCase()) : icon.leaf}</span>`;
+    ? `<span class="avatar"><img src="${esc(src)}" alt=""></span>`
+    : `<span class="avatar is-empty tone-${safeTone(profile?.tone)}"${wait}>${name ? esc(name.slice(0, 1).toUpperCase()) : icon.leaf}</span>`;
   return G.framed(inner, profile?.frame || 'schlicht', size);
 }
 
@@ -150,14 +162,18 @@ function shortTitle(a, snap) {
 }
 
 function reactRow(it, owner) {
-  const entries = Object.entries(it.counts || {}).filter(([, n]) => n > 0);
+  const entries = Object.entries(it.counts || {}).filter(([e, n]) => typeof e === 'string' && e && e.length <= 16 && Number(n) > 0);
   if (owner === 'me') {
-    return entries.length ? `<div class="fr-react is-own">${entries.map(([e, n]) => `<span class="fr-rx">${e}<span>${n}</span></span>`).join('')}</div>` : '';
+    return entries.length ? `<div class="fr-react is-own">${entries.map(([e, n]) => `<span class="fr-rx">${esc(e)}<span>${Number(n) || 0}</span></span>`).join('')}</div>` : '';
   }
   return `<div class="fr-react" data-owner="${esc(owner)}" data-item="${esc(it.id)}" data-mine="${esc(it.mine || '')}">
-    ${entries.map(([e, n]) => `<button type="button" class="fr-rx" data-rx="${e}" aria-pressed="${it.mine === e}" aria-label="${e}, ${n}${it.mine === e ? ', deine Reaktion' : ''}">${e}<span>${n}</span></button>`).join('')}
+    ${entries.map(([e, n]) => {
+      const cnt = Number(n) || 0;
+      const ee = esc(e);
+      return `<button type="button" class="fr-rx" data-rx="${ee}" aria-pressed="${it.mine === e}" aria-label="${ee}, ${cnt}${it.mine === e ? ', deine Reaktion' : ''}">${ee}<span>${cnt}</span></button>`;
+    }).join('')}
     <button type="button" class="fr-rx-add" data-rx-open aria-expanded="false" aria-label="Reagieren">${icon.heart}</button>
-    <span class="fr-pick" hidden>${EMOJIS.map((e) => `<button type="button" data-rx="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('')}</span>
+    <span class="fr-pick" hidden>${EMOJIS.map((e) => `<button type="button" data-rx="${esc(e)}" aria-label="Mit ${esc(e)} reagieren">${esc(e)}</button>`).join('')}</span>
   </div>`;
 }
 
@@ -168,7 +184,7 @@ async function itemHtml(it, urls, { own, seen = Infinity, fmt = 'ago', showAvata
     return `<li class="fr-item is-reaction ${it.ts > seen ? 'is-new' : ''}">
       ${showAvatar ? `<a class="fr-av" href="#/friends/u/${esc(owner)}" aria-hidden="true" tabindex="-1">${await avatar(owner, it.friend.profile, urls)}</a>` : ''}
       <div class="fr-body">
-        <p class="fr-text"><a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(it.friend))}</a> hat mit <span class="fr-emoji">${it.emoji}</span> auf ${p ? `<a class="fr-what" href="#/friends/u/me/${esc(p.id)}">„${esc(shortTitle(it.target, own))}“</a>` : `„${esc(shortTitle(it.target, own))}“`} reagiert</p>
+        <p class="fr-text"><a class="fr-who" href="#/friends/u/${esc(owner)}">${esc(nameOf(it.friend))}</a> hat mit <span class="fr-emoji">${esc(it.emoji)}</span> auf ${p ? `<a class="fr-what" href="#/friends/u/me/${esc(p.id)}">„${esc(shortTitle(it.target, own))}“</a>` : `„${esc(shortTitle(it.target, own))}“`} reagiert</p>
         ${whenTag(it.ts, fmt)}
       </div>
     </li>`;
@@ -613,8 +629,9 @@ export async function viewFriend(urls, fid, asFid = null) {
   const plants = [...(f.plants || [])].sort((a, b) => !!a.archived - !!b.archived || plantTitle(a).localeCompare(plantTitle(b), 'de'));
   const tiles = [];
   for (const pl of plants) {
+    const stClass = ['ok', 'soon', 'today', 'overdue'].includes(pl.status?.state) ? pl.status.state : '';
     tiles.push(`<li><a class="fr-tile ${pl.archived ? 'is-archived' : ''}" href="#/friends/u/${esc(owner)}/${esc(pl.id)}">
-      <span class="fr-tile-img">${await pic(owner, pl.cover, urls, pl)}${pl.status ? `<span class="fr-st is-${esc(pl.status.state)}" aria-hidden="true"></span>` : ''}</span>
+      <span class="fr-tile-img">${await pic(owner, pl.cover, urls, pl)}${stClass ? `<span class="fr-st is-${stClass}" aria-hidden="true"></span>` : ''}</span>
       <span class="fr-tile-name">${esc(plantTitle(pl))}</span>
       ${pl.archived ? '<span class="fr-tile-sp">Im Archiv</span>'
     : ownName(pl) ? `<span class="fr-tile-sp">${esc([withVariety(pl.species?.name, pl), pl.room].filter(Boolean).join(', '))}</span>`
@@ -641,7 +658,7 @@ export async function viewFriend(urls, fid, asFid = null) {
       <div class="kpi"><span class="kpi-v">${esc(p.speciesCount || 0)}</span><span class="kpi-k">${p.speciesCount === 1 ? 'Art' : 'Arten'}</span></div>
       ${Progress.gameOn() ? `<div class="kpi"><span class="kpi-v">${esc(p.xp || 0)}</span><span class="kpi-k">EP</span></div>` : ''}
     </div>
-    <p class="muted small fr-since">Pflanzenfreund seit ${esc(fmtMonthYear.format(D.parseISO(p.since || D.todayISO())))}</p>
+    <p class="muted small fr-since">Pflanzenfreund seit ${esc(fmtMonthYear.format(D.parseISO(safeIso(p.since, D.todayISO()))))}</p>
     <h2 class="sub-title">Pflanzen <span class="count">${plants.length || ''}</span></h2>
     ${tiles.length ? `<ul class="fr-grid">${tiles.join('')}</ul>` : (f.sharing === false ? (isMe ? '<p class="muted">Du teilst gerade keine Pflanzen. <a class="text-link" href="#/friends/share?enable=1">Teilen einschalten</a></p>' : `<p class="muted">${esc(nameOf(f))} teilt noch keine Pflanzen. Das lässt sich in Cultor Flora unter Freunde → Teilen einschalten.</p>`) : '<p class="muted">Noch keine Pflanzen sichtbar.</p>')}
     ${plants.some((x) => x.status) ? '<p class="fr-legend"><span><i class="fr-st is-ok"></i>Gut versorgt</span><span><i class="fr-st is-soon"></i>Bald gießen</span><span><i class="fr-st is-overdue"></i>Hat Durst</span></p>' : ''}
@@ -720,7 +737,8 @@ export async function viewFriendPlant(urls, fid, pid) {
   const photos = [...(pl.photos || [])].reverse();
   const strip = [];
   for (const [i, ph] of photos.entries()) {
-    strip.push(`<li><button type="button" class="fp-ph" data-ph="${i}" aria-label="Foto vom ${esc(D.formatFull(ph.date))} vergrößern">${await pic(owner, ph.ref, urls, pl)}<span class="fp-ph-date">${esc(D.formatDayMonth(ph.date))}</span></button></li>`);
+    const phDate = safeIso(ph?.date, today);
+    strip.push(`<li><button type="button" class="fp-ph" data-ph="${i}" aria-label="Foto vom ${esc(D.formatFull(phDate))} vergrößern">${await pic(owner, ph.ref, urls, pl)}<span class="fp-ph-date">${esc(D.formatDayMonth(phDate))}</span></button></li>`);
   }
   const hero = await pic(owner, pl.cover, urls, pl, 'full');
   const care = (pl.care || []).slice(0, 12);
@@ -733,15 +751,15 @@ export async function viewFriendPlant(urls, fid, pid) {
       ${ownName(pl) && sp.name ? `<p class="p-meta">${esc(withVariety(sp.name, pl))}</p>` : ''}
       ${sp.sci ? `<p class="sci">${esc(sp.sci)}</p>` : ''}
       ${pl.room ? `<p class="p-meta">${esc(pl.room)}</p>` : ''}
-      <p class="fp-owner">${isMe ? 'Bei dir' : `Bei ${esc(nameOf(f))}`} ${esc(sinceText(pl.since || today))}${Progress.gameOn() ? `, Stufe ${esc(pl.level || 1)}` : ''}</p>
+      <p class="fp-owner">${isMe ? 'Bei dir' : `Bei ${esc(nameOf(f))}`} ${esc(sinceText(safeIso(pl.since, today)))}${Progress.gameOn() ? `, Stufe ${esc(pl.level || 1)}` : ''}</p>
     </header>
-    ${chips.length ? `<div class="chips">${chips.map(([c, t]) => `<span class="chip-info ${c}">${esc(t)}</span>`).join('')}</div>` : ''}
+    ${chips.length ? `<div class="chips">${chips.map(([c, t]) => `<span class="chip-info ${esc(c)}">${esc(t)}</span>`).join('')}</div>` : ''}
     ${!isMe && hit.length && sp.toxShort ? `<p class="tox-warn" role="note">${icon.alert}<span>${esc(Household.warning(sp.tox, sp.toxShort, plantTitle(pl)))}</span></p>` : ''}
     ${isMe ? '' : wishState === 'owned' ? `<p class="fp-wish muted">${icon.check}<span>Die Art hast du auch.</span></p>`
       : wishState === 'wish' ? `<p class="fp-wish muted">${icon.check}<span>Steht auf deiner Wunschliste.</span> <a class="text-link" href="#/discover?tab=lists">Ansehen</a></p>`
         : `<button type="button" class="btn ghost block fp-want" id="fp-want">${icon.plus}<span>Will ich auch</span></button>`}
     ${strip.length ? `<h2 class="sub-title">Fotos <span class="count">${strip.length}</span></h2><ul class="fp-strip">${strip.join('')}</ul>` : ''}
-    ${care.length ? `<h2 class="sub-title">Pflege</h2><ul class="fp-care">${care.map((c) => `<li><span class="fp-care-ic is-${esc(c.type)}">${TYPE_ICON[c.type] || icon.drop}</span><span>${esc(CARE_TEXT[c.type] || c.type)}</span><span class="muted">${esc(D.relativePast(D.diffDays(c.date, today)))}</span></li>`).join('')}</ul>` : ''}`;
+    ${care.length ? `<h2 class="sub-title">Pflege</h2><ul class="fp-care">${care.map((c) => `<li><span class="fp-care-ic is-${esc(c.type)}">${TYPE_ICON[c.type] || icon.drop}</span><span>${esc(CARE_TEXT[c.type] || c.type)}</span><span class="muted">${esc(D.relativePast(D.diffDays(safeIso(c.date, today), today)))}</span></li>`).join('')}</ul>` : ''}`;
 
   return {
     html,
@@ -1568,13 +1586,27 @@ export function installLive() {
   Social.onUpdate((info) => { onLive(info).catch((ex) => console.error(ex)); });
   // Nachgeladene Fotos an Ort und Stelle einsetzen, ohne die Seite neu zu zeichnen
   Social.onPhoto((owner, ref, url) => {
+    const safeUrl = safeImgSrc(url);
+    if (!safeUrl) return;
     const key = `${owner}|${ref}`;
-    document.querySelectorAll('[data-frp]').forEach((el) => { if (el.dataset.frp === key) el.outerHTML = `<img class="fr-in" src="${url}" alt=""${el.dataset.pos ? ` style="${el.dataset.pos}"` : ''}>`; });
+    document.querySelectorAll('[data-frp]').forEach((el) => {
+      if (el.dataset.frp !== key) return;
+      const img = document.createElement('img');
+      img.className = 'fr-in';
+      img.src = safeUrl;
+      img.alt = '';
+      const posMatch = /^object-position:(\d{1,3}%\s+\d{1,3}%)$/.exec(el.dataset.pos || '');
+      if (posMatch) img.style.objectPosition = posMatch[1];
+      el.replaceWith(img);
+    });
     document.querySelectorAll('[data-frp-av]').forEach((el) => {
       if (el.dataset.frpAv !== key) return;
       el.classList.remove('is-empty');
       el.removeAttribute('data-frp-av');
-      el.innerHTML = `<img src="${url}" alt="">`;
+      const img = document.createElement('img');
+      img.src = safeUrl;
+      img.alt = '';
+      el.replaceChildren(img);
     });
   });
   // Liegengebliebene Aktualisierung nachholen, sobald nichts mehr offen ist

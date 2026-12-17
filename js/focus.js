@@ -16,7 +16,13 @@ export function ready() {
 }
 
 export const get = (id) => (id && Array.isArray(map[id]) ? map[id] : null);
-export const css = (f) => (Array.isArray(f) ? `object-position:${f[0]}% ${f[1]}%` : '');
+export const css = (f) => {
+  if (!Array.isArray(f) || f.length < 2) return '';
+  const x = Number(f[0]);
+  const y = Number(f[1]);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return '';
+  return `object-position:${Math.max(0, Math.min(100, Math.round(x)))}% ${Math.max(0, Math.min(100, Math.round(y)))}%`;
+};
 export const style = (id) => (get(id) ? ` style="${css(get(id))}"` : '');
 
 export async function compute(blob) {

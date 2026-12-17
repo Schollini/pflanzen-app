@@ -490,7 +490,14 @@ export async function createFirebaseAdapter(config) {
       await F.setDoc(F.doc(fs, 'households', hid), { owner: uid, secret, at: F.serverTimestamp() });
       await F.setDoc(F.doc(fs, 'households', hid, 'members', uid), { proof: secret, at: F.serverTimestamp() });
     },
+    async hhIsMember(hid) {
+      return (await F.getDoc(F.doc(fs, 'households', hid, 'members', uid))).exists();
+    },
     async hhJoin(hid, secret) {
+      await F.setDoc(F.doc(fs, 'households', hid, 'members', uid), { proof: secret, at: F.serverTimestamp() });
+    },
+    async hhRotateSecret(hid, secret) {
+      await F.updateDoc(F.doc(fs, 'households', hid), { secret, at: F.serverTimestamp() });
       await F.setDoc(F.doc(fs, 'households', hid, 'members', uid), { proof: secret, at: F.serverTimestamp() });
     },
     async hhLeave(hid) {

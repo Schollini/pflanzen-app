@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.21.1';
+export const APP_VERSION = '2.21.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -119,6 +119,23 @@ async function savePhoto(blobs) {
   const id = uid();
   await db.put('photos', { id, full: blobs.full, thumb: blobs.thumb, createdAt: Date.now() });
   return id;
+}
+
+// Foto nur löschen, wenn es nirgendwo sonst genutzt wird (z. B. gemeinsame Aussaat-Fotos)
+async function deletePhotoIfUnused(photoId, { skipPlantId = null, skipEventIds = new Set() } = {}) {
+  if (!photoId) return;
+  const [plants, events, sowingsDoc, profileDoc] = await Promise.all([
+    db.all('plants'),
+    db.all('events'),
+    db.get('meta', 'sowings'),
+    db.get('meta', 'profile'),
+  ]);
+  if (plants.some((pl) => pl.id !== skipPlantId && (pl.photoId === photoId || pl.coverPhotoId === photoId))) return;
+  if (events.some((ev) => !skipEventIds.has(ev.id) && ev.photoId === photoId)) return;
+  const sowings = sowingsDoc?.items || [];
+  if (sowings.some((sw) => (sw.photos || []).some((ph) => ph?.id === photoId) || (sw.seeds || []).some((s) => s?.photoId === photoId))) return;
+  if (profileDoc?.photoId === photoId) return;
+  await db.del('photos', photoId);
 }
 
 async function loadAll() {
@@ -1049,7 +1066,7 @@ async function viewPlant(urls, id) {
         const ok = await confirmBox(`Eintrag vom ${D.formatFull(ev.date)} löschen?`, 'Eintrag löschen');
         if (!ok) return;
         await db.del('events', ev.id);
-        if (ev.photoId && ev.photoId !== plant.photoId) await db.del('photos', ev.photoId);
+        if (ev.photoId) await deletePhotoIfUnused(ev.photoId, { skipEventIds: new Set([ev.id]) });
         if (ev.photoId && plant.coverPhotoId === ev.photoId) {
           const fresh = await db.get('plants', plant.id);
           if (fresh) { delete fresh.coverPhotoId; await db.put('plants', fresh); }
@@ -1692,14 +1709,16 @@ async function viewPlantForm(urls, id, params, path) {
           record.context = newCtx;
           const placeChanged = !!plant && PLACE_KEYS.some((k) => (oldCtx[k] || '') !== (newCtx[k] || ''));
           if (ph.blobs) {
-            if (record.photoId) await db.del('photos', record.photoId);
+            const oldPhotoId = record.photoId;
             record.photoId = await savePhoto(ph.blobs);
+            if (oldPhotoId) await deletePhotoIfUnused(oldPhotoId, { skipPlantId: record.id });
             // Neues Foto hier gewählt: das wird auch das Titelbild
             delete record.coverPhotoId;
           } else if ((photoRemoved || ph.removed) && record.photoId) {
-            await db.del('photos', record.photoId);
-            if (record.coverPhotoId === record.photoId) delete record.coverPhotoId;
+            const oldPhotoId = record.photoId;
+            if (record.coverPhotoId === oldPhotoId) delete record.coverPhotoId;
             record.photoId = null;
+            await deletePhotoIfUnused(oldPhotoId, { skipPlantId: record.id });
           }
           const selSpecies = species.find((x) => x.id === record.speciesId);
           if (!plant && ws.mode === 'new') record.settle = Settle.newSettle(record, selSpecies, ws, today);
@@ -1737,12 +1756,13 @@ async function viewPlantForm(urls, id, params, path) {
           const ok = await confirmBox(`${plant.name} mit allen Fotos und Einträgen löschen? Das lässt sich nicht rückgängig machen.${plant.archived ? '' : ' Mit „Ins Archiv“ bleibt der Verlauf dagegen erhalten.'}`, 'Pflanze löschen');
           if (!ok) return;
           const evs = await db.byIndex('events', 'plantId', plant.id);
+          const skipEventIds = new Set(evs.map((e) => e.id));
           for (const ev of evs) {
-            if (ev.photoId) await db.del('photos', ev.photoId);
             await db.del('events', ev.id);
+            if (ev.photoId) await deletePhotoIfUnused(ev.photoId, { skipPlantId: plant.id, skipEventIds });
           }
-          if (plant.photoId) await db.del('photos', plant.photoId);
           await db.del('plants', plant.id);
+          if (plant.photoId) await deletePhotoIfUnused(plant.photoId, { skipPlantId: plant.id, skipEventIds });
           const rest = (await db.all('plants')).filter((x) => x.speciesId === plant.speciesId);
           const sp = await db.get('species', plant.speciesId);
           if (sp && !rest.length) {
@@ -1992,6 +2012,7 @@ function togetherBody() {
   return `<p class="tg-who">${t.others.length ? `Gemeinsam mit <b>${esc(t.others.join(', '))}</b>` : 'Noch niemand beigetreten. Schick eine Einladung.'}</p>
     <p class="tg-status ${st.error ? 'is-error' : ''}" id="tg-status" role="status">${esc(st.text)}</p>
     <button type="button" class="btn primary block" id="tg-invite">${icon.userPlus}<span>Jemanden einladen</span></button>
+    ${t.owner ? `<button type="button" class="btn ghost block" id="tg-rotate">${icon.lock}<span>Alte Einladungen sperren</span></button>` : ''}
     <button type="button" class="btn ghost block" id="tg-leave">Haushalt verlassen</button>
     <p class="muted small">Beim Verlassen bleibt alles auf deinem iPhone, es wird nur nicht mehr abgeglichen.</p>`;
 }
@@ -2020,6 +2041,20 @@ function bindTogether(root) {
   });
   root.querySelector('#tg-accept')?.addEventListener('click', () => Friends.openAccept());
   root.querySelector('#tg-invite')?.addEventListener('click', () => Friends.openHouseholdInvite());
+  root.querySelector('#tg-rotate')?.addEventListener('click', async (e) => {
+    const ok = await confirmBox('Alle alten Haushalts-Einladungen sperren? Aktuelle Mitglieder bleiben verbunden, aber alte Einladungscodes und entfernte Personen können nicht mehr beitreten.', 'Sperren', 'primary');
+    if (!ok) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await Together.rotateSecret();
+      toast('Alte Einladungen gesperrt');
+    } catch (ex) {
+      toast(ex.message || 'Sperren hat nicht geklappt.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
   root.querySelector('#tg-leave')?.addEventListener('click', async () => {
     const t = Together.info();
     const ok = await confirmBox(`Haushalt verlassen? Alles bleibt auf deinem iPhone, wird aber nicht mehr${t.others.length ? ` mit ${t.others.join(', ')}` : ''} abgeglichen.`, 'Verlassen', 'danger');
@@ -2362,10 +2397,10 @@ function applyTheme(t) {
   const [light, dark] = document.querySelectorAll('meta[name="theme-color"]');
   if (light && dark) {
     if (t === 'auto') {
-      light.setAttribute('media', '(prefers-color-scheme: light)'); light.content = '#F2F5F1';
-      dark.setAttribute('media', '(prefers-color-scheme: dark)'); dark.content = '#101512';
+      light.setAttribute('media', '(prefers-color-scheme: light)'); light.content = '#F5F3EE';
+      dark.setAttribute('media', '(prefers-color-scheme: dark)'); dark.content = '#0D1310';
     } else {
-      const c = t === 'dark' ? '#101512' : '#F2F5F1';
+      const c = t === 'dark' ? '#0D1310' : '#F5F3EE';
       light.removeAttribute('media'); dark.removeAttribute('media');
       light.content = c; dark.content = c;
     }
@@ -2485,6 +2520,7 @@ function bindBackup() {
         refreshWeather();
       }
       await Social.reload();
+      await Together.reload();
       toast('Sicherung übernommen');
       await render();
       const st = app.querySelector('#backup-status');

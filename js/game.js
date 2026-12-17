@@ -55,12 +55,16 @@ function leafPath(kind, L, W) {
   return `M0 0 C${f(W)} ${f(-L * 0.3)} ${f(W)} ${f(-L * 0.78)} 0 ${f(-L)} C${f(-W)} ${f(-L * 0.78)} ${f(-W)} ${f(-L * 0.3)} 0 0Z`;
 }
 
+const escAttr = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 // level: ab 1; mood: 'gut' | 'mittel' | 'kritisch'
 export function plantFigure({ level = 1, mood = 'gut', seed = 'x', kind = 'oval', label = '' } = {}) {
   const rand = rng(hashStr(String(seed)));
-  const lv = Math.max(1, Math.min(level, 12));
-  const sick = mood === 'mittel';
-  const bad = mood === 'kritisch';
+  const lv = Math.max(1, Math.min(Number(level) || 1, 12));
+  const safeMood = ['gut', 'mittel', 'kritisch'].includes(mood) ? mood : 'gut';
+  const safeKind = ['oval', 'long', 'heart', 'round', 'spiky'].includes(kind) ? kind : 'oval';
+  const sick = safeMood === 'mittel';
+  const bad = safeMood === 'kritisch';
   const height = Math.min(54, 10 + lv * 4.4);
   const baseY = 70;
   const leafLen = Math.min(23, 8 + lv * 1.5);
@@ -92,7 +96,7 @@ export function plantFigure({ level = 1, mood = 'gut', seed = 'x', kind = 'oval'
       if (bad) ang = top ? side * 70 : side * (118 + rand() * 16);
       const size = (0.7 + t * 0.45) * (top ? 1.08 : 1);
       const cls = bad && rand() < 0.45 ? 'fig-leaf is-dead' : (sick || bad) ? 'fig-leaf is-sick' : (i % 3 === 1 ? 'fig-leaf is-light' : 'fig-leaf');
-      leaves.push(`<path class="${cls}" transform="translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${ang.toFixed(0)})" d="${leafPath(kind, leafLen * size, leafW * size)}"/>`);
+      leaves.push(`<path class="${cls}" transform="translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${ang.toFixed(0)})" d="${leafPath(safeKind, leafLen * size, leafW * size)}"/>`);
     }
     if (lv >= 6 && !sick && !bad && s === stems[0]) flowers.push([topX, topY - 3]);
     if (lv >= 9 && !sick && !bad && s !== stems[0]) flowers.push([topX, topY - 2]);
@@ -107,7 +111,7 @@ export function plantFigure({ level = 1, mood = 'gut', seed = 'x', kind = 'oval'
   }
 
   const pot = `<path class="fig-pot" d="M31 72h38l-4.5 22h-29z"/><rect class="fig-rim" x="28" y="67" width="44" height="7" rx="2"/><ellipse class="fig-soil" cx="50" cy="68.5" rx="19" ry="1.8"/>`;
-  return `<svg class="figure mood-${mood}" viewBox="0 0 100 100" role="img" aria-label="${label || `Figur auf Stufe ${lv}`}">${out.join('')}${pot}</svg>`;
+  return `<svg class="figure mood-${safeMood}" viewBox="0 0 100 100" role="img" aria-label="${escAttr(label || `Figur auf Stufe ${lv}`)}">${out.join('')}${pot}</svg>`;
 }
 
 // ---------- Rahmen fürs Profilbild
@@ -148,7 +152,8 @@ function decor(frame) {
 
 export function framed(inner, frame = 'schlicht', size = '') {
   const f = FRAMES.some((x) => x.id === frame) ? frame : 'schlicht';
-  return `<span class="av-frame fr-${f} ${size}">${inner}${decor(f)}</span>`;
+  const safeSize = ['is-strip', 'is-big', ''].includes(size) ? size : '';
+  return `<span class="av-frame fr-${f} ${safeSize}">${inner}${decor(f)}</span>`;
 }
 
 // ---------- Titel
