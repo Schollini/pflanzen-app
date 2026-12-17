@@ -1,38 +1,221 @@
 rules_version = '2';
 
-// Sicherheitsregeln für den Freunde-Bereich von Pflanzpate.
+// Sicherheitsregeln für den Freunde-Bereich und den gemeinsamen Haushalt von Cultor Flora (Pflanzpate).
 // In der Firebase-Konsole unter Firestore Database → Regeln einfügen und veröffentlichen.
-// Alle Inhalte sind auf dem iPhone verschlüsselt. Die Regeln sorgen zusätzlich dafür,
-// dass jeder nur seine eigenen Daten ändert und nur die Daten seiner Freunde lesen kann.
+// Alle Inhalte sind auf dem Gerät verschlüsselt. Die Regeln sorgen zusätzlich dafür,
+// dass jeder nur seine eigenen Daten ändert und nur berechtigte Freunde bzw. Haushaltsmitglieder lesen können.
+//
+// ===============================================================
+// Angenommenes Datenmodell (Assumed Data Model)
+// ===============================================================
+//
+// Sammlung: users/{uid}
+//   Felder:
+//     - pub: string (optional bei Teil-Updates, max. 500 Zeichen) – öffentlicher ECDH-Schlüssel
+//     - friends: list (erforderlich, max. 300 Einträge) – UIDs verbundener Freunde
+//     - data: bytes | null (optional, < 950 KB) – verschlüsselter gemeinsamer Stand
+//     - updatedAt: timestamp (optional) – Server-Zeitstempel
+//
+// Unter-Sammlung: users/{uid}/photos/{ref}
+//   Felder:
+//     - data: bytes (erforderlich, < 950 KB) – verschlüsseltes Foto
+//
+// Unter-Sammlung: users/{uid}/for/{fid}
+//   Felder:
+//     - data: bytes (erforderlich, < 950 KB) – verschlüsselter Stand nur für Freund fid
+//     - at: timestamp (optional/Server-Zeitstempel)
+//
+// Unter-Sammlung: users/{uid}/inbox/{from}
+//   Felder:
+//     - from: string (erforderlich, == from == request.auth.uid)
+//     - pub: string (erforderlich, 1..500 Zeichen) – öffentlicher Schlüssel des Absenders
+//     - type: string (erforderlich, 'hello' | 'welcome' | 'move' | 'bye')
+//     - data: bytes (erforderlich, < 950 KB) – verschlüsselte Nachricht
+//     - at: timestamp (optional/Server-Zeitstempel)
+//
+// Unter-Sammlung: users/{uid}/reactions/{rid}  (rid: <uid>_<hex>)
+//   Felder:
+//     - from: string (erforderlich, == request.auth.uid)
+//     - data: bytes (erforderlich, < 950 KB) – verschlüsselte Reaktion
+//     - at: timestamp (optional/Server-Zeitstempel)
+//
+// Sammlung: households/{hid}
+//   Felder:
+//     - owner: string (erforderlich, unveränderlich, == Ersteller-UID)
+//     - secret: string (erforderlich, 20..200 Zeichen, durch Besitzer rotierbar)
+//     - at: timestamp (optional/Server-Zeitstempel)
+//
+// Unter-Sammlung: households/{hid}/members/{mid}  (mid == request.auth.uid)
+//   Felder:
+//     - proof: string (erforderlich, == households/{hid}.secret)
+//     - at: timestamp (optional/Server-Zeitstempel)
+//
+// Unter-Sammlung: households/{hid}/recs/{rid}
+//   Felder:
+//     - t: timestamp (erforderlich, Server-Zeitstempel)
+//     - by: string (erforderlich, == request.auth.uid)
+//     - data: bytes (erforderlich, < 950 KB) – verschlüsselter Datensatz
+//
+// Unter-Sammlung: households/{hid}/photos/{pid}
+//   Felder:
+//     - by: string (erforderlich, == request.auth.uid)
+//     - data: bytes (erforderlich, < 950 KB) – verschlüsseltes Haushaltsfoto
+//
+// Sammlung: invites/{id}
+//   Felder:
+//     - owner: string (erforderlich, == request.auth.uid)
+//     - data: bytes (erforderlich, < 950 KB) – mit dem Code verschlüsselte Einladung
+//     - expires: timestamp (erforderlich, < request.time + 8 Tage)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------- Hilfsfunktionen ----------
 
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
     function friendOf(uid) {
-      return me() in get(/databases/$(database)/documents/users/$(uid)).data.friends;
+      let u = get(/databases/$(database)/documents/users/$(uid));
+      return u != null
+        && 'friends' in u.data
+        && u.data.friends is list
+        && me() in u.data.friends;
     }
     // Ein Dokument höchstens etwa 900 KB groß (Firestore erlaubt 1 MiB)
-    function small(field) {
-      return !(field in request.resource.data) || request.resource.data[field] == null
-        || request.resource.data[field].size() < 950000;
+    function smallBytes(field) {
+      return field in request.resource.data
+        && request.resource.data[field] is bytes
+        && request.resource.data[field].size() < 950000;
+    }
+    function smallOptionalBytes(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] == null
+        || (request.resource.data[field] is bytes && request.resource.data[field].size() < 950000);
+    }
+    function optionalTimestamp(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] is timestamp;
+    }
+    function member(hid) {
+      return exists(/databases/$(database)/documents/households/$(hid)/members/$(me()));
+    }
+    function householdDoc(hid) {
+      return get(/databases/$(database)/documents/households/$(hid));
     }
 
-    match /users/{uid} {
-      allow get: if signedIn() && (me() == uid || me() in resource.data.friends);
-      allow create, update: if signedIn() && me() == uid
-        && request.resource.data.keys().hasOnly(['pub', 'friends', 'data', 'updatedAt'])
+    // ---------- Validatoren (für create UND update) ----------
+
+    function validUser() {
+      return request.resource.data.keys().hasOnly(['pub', 'friends', 'data', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['friends'])
+        && (!('pub' in request.resource.data)
+          || (request.resource.data.pub is string
+            && request.resource.data.pub.size() > 0
+            && request.resource.data.pub.size() <= 500))
         && request.resource.data.friends is list
         && request.resource.data.friends.size() <= 300
-        && small('data');
+        && smallOptionalBytes('data')
+        && optionalTimestamp('updatedAt');
+    }
+
+    function validUserPhoto() {
+      return request.resource.data.keys().hasOnly(['data'])
+        && smallBytes('data');
+    }
+
+    function validForFriend() {
+      return request.resource.data.keys().hasOnly(['data', 'at'])
+        && smallBytes('data')
+        && optionalTimestamp('at');
+    }
+
+    function validInboxMsg(from) {
+      return request.resource.data.keys().hasOnly(['from', 'pub', 'type', 'data', 'at'])
+        && request.resource.data.keys().hasAll(['from', 'pub', 'type', 'data'])
+        && request.resource.data.from == from
+        && request.resource.data.pub is string
+        && request.resource.data.pub.size() > 0
+        && request.resource.data.pub.size() <= 500
+        && request.resource.data.type in ['hello', 'welcome', 'move', 'bye']
+        && smallBytes('data')
+        && optionalTimestamp('at');
+    }
+
+    function validReaction(rid) {
+      return rid.matches(me() + '_[0-9a-f]{1,64}')
+        && request.resource.data.keys().hasOnly(['from', 'data', 'at'])
+        && request.resource.data.keys().hasAll(['from', 'data'])
+        && request.resource.data.from == me()
+        && smallBytes('data')
+        && optionalTimestamp('at');
+    }
+
+    function validHousehold() {
+      return request.resource.data.keys().hasOnly(['owner', 'secret', 'at'])
+        && request.resource.data.keys().hasAll(['owner', 'secret'])
+        && request.resource.data.owner is string
+        && request.resource.data.secret is string
+        && request.resource.data.secret.size() >= 20
+        && request.resource.data.secret.size() <= 200
+        && optionalTimestamp('at');
+    }
+
+    function validHouseholdMember(hid) {
+      let hh = householdDoc(hid);
+      return request.resource.data.keys().hasOnly(['proof', 'at'])
+        && request.resource.data.keys().hasAll(['proof'])
+        && request.resource.data.proof is string
+        && hh != null
+        && 'secret' in hh.data
+        && hh.data.secret is string
+        && request.resource.data.proof == hh.data.secret
+        && optionalTimestamp('at');
+    }
+
+    function validHouseholdRec() {
+      return request.resource.data.keys().hasOnly(['t', 'by', 'data'])
+        && request.resource.data.keys().hasAll(['t', 'by', 'data'])
+        && request.resource.data.t is timestamp
+        && request.resource.data.by == me()
+        && smallBytes('data');
+    }
+
+    function validHouseholdPhoto() {
+      return request.resource.data.keys().hasOnly(['by', 'data'])
+        && request.resource.data.keys().hasAll(['by', 'data'])
+        && request.resource.data.by == me()
+        && smallBytes('data');
+    }
+
+    function validInvite() {
+      return request.resource.data.keys().hasOnly(['owner', 'data', 'expires'])
+        && request.resource.data.keys().hasAll(['owner', 'data', 'expires'])
+        && request.resource.data.owner == me()
+        && request.resource.data.expires is timestamp
+        && request.resource.data.expires < request.time + duration.value(8, 'd')
+        && smallBytes('data');
+    }
+
+    // ---------- Regeln ----------
+
+    match /users/{uid} {
+      allow get: if signedIn() && (
+        me() == uid
+        || (resource != null
+          && 'friends' in resource.data
+          && resource.data.friends is list
+          && me() in resource.data.friends)
+      );
+      allow create, update: if signedIn() && me() == uid && validUser();
       allow delete: if signedIn() && me() == uid;
 
       // Fotos: nur der Besitzer schreibt, Freunde lesen
       match /photos/{ref} {
         allow get: if signedIn() && (me() == uid || friendOf(uid));
         allow list: if signedIn() && me() == uid;
-        allow create, update: if signedIn() && me() == uid
-          && request.resource.data.keys().hasOnly(['data']) && small('data');
+        allow create, update: if signedIn() && me() == uid && validUserPhoto();
         allow delete: if signedIn() && me() == uid;
       }
 
@@ -41,19 +224,14 @@ service cloud.firestore {
       match /for/{fid} {
         allow get: if signedIn() && (me() == uid || (me() == fid && friendOf(uid)));
         allow list: if signedIn() && me() == uid;
-        allow create, update: if signedIn() && me() == uid
-          && request.resource.data.keys().hasOnly(['data', 'at']) && small('data');
+        allow create, update: if signedIn() && me() == uid && validForFriend();
         allow delete: if signedIn() && me() == uid;
       }
 
       // Posteingang: jeder Angemeldete darf genau eine Nachricht unter seiner eigenen Kennung ablegen,
       // nur der Empfänger liest und löscht
       match /inbox/{from} {
-        allow create, update: if signedIn() && me() == from
-          && request.resource.data.from == from
-          && request.resource.data.keys().hasOnly(['from', 'pub', 'type', 'data', 'at'])
-          && request.resource.data.type in ['hello', 'welcome', 'move', 'bye']
-          && small('data');
+        allow create, update: if signedIn() && me() == from && validInboxMsg(from);
         allow read, delete: if signedIn() && me() == uid;
       }
 
@@ -62,49 +240,42 @@ service cloud.firestore {
       match /reactions/{rid} {
         allow read: if signedIn() && (me() == uid || friendOf(uid));
         allow create, update: if signedIn()
-          && rid.matches(me() + '_[0-9a-f]+')
-          && request.resource.data.from == me()
-          && request.resource.data.keys().hasOnly(['from', 'data', 'at'])
           && (me() == uid || friendOf(uid))
-          && small('data');
-        allow delete: if signedIn() && (me() == uid || rid.matches(me() + '_[0-9a-f]+'));
+          && validReaction(rid);
+        allow delete: if signedIn() && (me() == uid || rid.matches(me() + '_[0-9a-f]{1,64}'));
       }
     }
 
     // Gemeinsamer Haushalt (ab 2.20.0): alle Mitglieder lesen und schreiben, alles ist auf dem iPhone verschlüsselt.
     // Mitglied wird, wer das Geheimnis aus der Einladung kennt (es steht nur im Haushaltsdokument).
-    function member(hid) {
-      return exists(/databases/$(database)/documents/households/$(hid)/members/$(me()));
-    }
+    // Der Besitzer kann secret (und at) rotieren, um alte Einladungen zu entwerten und entfernte Mitglieder auszuschließen.
     match /households/{hid} {
-      allow get: if signedIn() && member(hid);
-      allow create: if signedIn() && request.resource.data.owner == me()
-        && request.resource.data.keys().hasOnly(['owner', 'secret', 'at'])
-        && request.resource.data.secret is string && request.resource.data.secret.size() >= 20;
+      allow get: if signedIn() && (member(hid) || (resource != null && 'owner' in resource.data && resource.data.owner == me()));
+      allow create: if signedIn()
+        && request.resource.data.owner == me()
+        && validHousehold();
+      allow update: if signedIn()
+        && resource.data.owner == me()
+        && request.resource.data.owner == resource.data.owner
+        && validHousehold();
       allow delete: if signedIn() && resource.data.owner == me();
 
       match /members/{mid} {
         allow get, list: if signedIn() && member(hid);
-        allow create, update: if signedIn() && mid == me()
-          && request.resource.data.keys().hasOnly(['proof', 'at'])
-          && request.resource.data.proof == get(/databases/$(database)/documents/households/$(hid)).data.secret;
+        allow create, update: if signedIn() && mid == me() && validHouseholdMember(hid);
         allow delete: if signedIn() && (mid == me()
-          || get(/databases/$(database)/documents/households/$(hid)).data.owner == me());
+          || (householdDoc(hid) != null && 'owner' in householdDoc(hid).data && householdDoc(hid).data.owner == me()));
       }
       // Je Datensatz ein Dokument; by ist immer der Schreibende
       match /recs/{rid} {
         allow get, list: if signedIn() && member(hid);
-        allow create, update: if signedIn() && member(hid)
-          && request.resource.data.keys().hasOnly(['t', 'by', 'data'])
-          && request.resource.data.by == me() && small('data');
+        allow create, update: if signedIn() && member(hid) && validHouseholdRec();
         allow delete: if signedIn() && member(hid);
       }
       // Verkleinerte Fotos
       match /photos/{pid} {
         allow get: if signedIn() && member(hid);
-        allow create, update: if signedIn() && member(hid)
-          && request.resource.data.keys().hasOnly(['by', 'data'])
-          && request.resource.data.by == me() && small('data');
+        allow create, update: if signedIn() && member(hid) && validHouseholdPhoto();
         allow delete: if signedIn() && member(hid);
       }
     }
@@ -113,12 +284,7 @@ service cloud.firestore {
     match /invites/{id} {
       allow get: if signedIn() && (resource == null || resource.data.expires > request.time);
       allow list: if signedIn() && resource.data.owner == me();
-      allow create: if signedIn()
-        && request.resource.data.owner == me()
-        && request.resource.data.keys().hasOnly(['owner', 'data', 'expires'])
-        && request.resource.data.expires is timestamp
-        && request.resource.data.expires < request.time + duration.value(8, 'd')
-        && small('data');
+      allow create: if signedIn() && validInvite();
       allow delete: if signedIn() && resource.data.owner == me();
     }
   }

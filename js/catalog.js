@@ -202,11 +202,28 @@ async function openDetail(c, { onWish }) {
   PP.hydrate(sheet);
 }
 
+function safeHttpUrl(u) {
+  try {
+    const p = new URL(String(u || ''));
+    return p.protocol === 'https:' || p.protocol === 'http:' ? p.href : '';
+  } catch { return ''; }
+}
+
 function showCredit(res) {
   if (res && sheet.open) {
     const cr = sheet.querySelector('#cat-credit');
-    if (cr) cr.innerHTML = `Foto: ${esc(res.credit)}, <a class="text-link" href="${esc(res.licenseUrl || res.page)}" target="_blank" rel="noopener">${esc(res.license)}</a>, <a class="text-link" href="${esc(res.page)}" target="_blank" rel="noopener">${esc(res.source)}</a>`;
+    if (cr) {
+      const licHref = safeHttpUrl(res.licenseUrl || res.page);
+      const srcHref = safeHttpUrl(res.page);
+      const licHtml = licHref ? `<a class="text-link" href="${esc(licHref)}" target="_blank" rel="noopener">${esc(res.license)}</a>` : esc(res.license);
+      const srcHtml = srcHref ? `<a class="text-link" href="${esc(srcHref)}" target="_blank" rel="noopener">${esc(res.source)}</a>` : esc(res.source);
+      cr.innerHTML = `Foto: ${esc(res.credit)}, ${licHtml}, ${srcHtml}`;
+    }
     const ex = sheet.querySelector('#cat-extract');
-    if (ex && res.extract) { ex.hidden = false; ex.innerHTML = `${esc(res.extract)} <a class="text-link" href="${esc(res.wiki)}" target="_blank" rel="noopener">Mehr bei Wikipedia</a>`; }
+    if (ex && res.extract) {
+      const wikiHref = safeHttpUrl(res.wiki);
+      ex.hidden = false;
+      ex.innerHTML = `${esc(res.extract)}${wikiHref ? ` <a class="text-link" href="${esc(wikiHref)}" target="_blank" rel="noopener">Mehr bei Wikipedia</a>` : ''}`;
+    }
   }
 }

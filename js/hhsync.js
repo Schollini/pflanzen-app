@@ -131,9 +131,33 @@ export async function init() {
     diffSoon();
   });
   Social.onUpdate(() => attach());
+  window.addEventListener('online', () => {
+    if (!cfg) return;
+    ALL_GROUPS.forEach((g) => dirty.add(g));
+    diffSoon(500);
+  });
   if (cfg) {
     status = 'connecting';
     Social.enableServer().catch(() => {}).finally(() => attach());
+  }
+}
+
+export async function reload() {
+  detach();
+  cfg = (await db.get('meta', CFG)) || null;
+  state = null;
+  outQ.length = 0;
+  photoUp.length = 0;
+  photoDown.length = 0;
+  if (cfg) {
+    status = 'connecting';
+    lastError = '';
+    emit();
+    Social.enableServer().catch(() => {}).finally(() => attach());
+  } else {
+    status = 'off';
+    lastError = '';
+    emit();
   }
 }
 
@@ -189,6 +213,24 @@ export async function join(code) {
   return { name: p.name || '' };
 }
 
+// Alte Einladungen und entfernte Mitglieder durch neues Geheimnis sperren (nur Besitzer)
+export async function rotateSecret() {
+  if (!cfg || !cfg.owner) throw new Error('Nur wer den Haushalt gegründet hat, kann alte Einladungen sperren.');
+  if (!(await Social.enableServer())) throw new Error(Social.getError() || 'Der Server ist gerade nicht erreichbar.');
+  const a = Social.getAdapter();
+  if (!a?.hhRotateSecret) throw new Error('Dieser Server unterstützt das Sperren alter Einladungen nicht.');
+  const secret = C.b64(C.randomBytes(24));
+  try {
+    await withLimit(a.hhRotateSecret(cfg.hid, secret), LIMIT, 'Der Server antwortet gerade nicht. Versuch es gleich noch einmal.');
+  } catch (ex) {
+    if (ex?.code) throw new Error(explain(ex));
+    throw ex;
+  }
+  cfg = { ...cfg, secret };
+  await db.put('meta', cfg);
+  emit();
+}
+
 // Haushalt verlassen: alles bleibt auf diesem iPhone, es wird nur nicht mehr abgeglichen
 export async function leave() {
   if (!cfg) return;
@@ -242,9 +284,11 @@ async function start() {
   state = await loadState();
   if (a !== adapter || !cfg) return;
   // Mitgliedschaft hängt an der Anmeldung. Nach einer Neuinstallation mit Sicherung ist die neu,
-  // darum bei jedem Start mit dem gespeicherten Geheimnis bestätigen (eine kleine Schreibaktion).
+  // darum prüfen und nur bei Bedarf mit dem gespeicherten Geheimnis bestätigen (damit bestehende
+  // Mitglieder nach einer Rotation des Geheimnisses verbunden bleiben, alte Codes aber scheitern).
   try {
-    await withLimit(a.hhJoin(cfg.hid, cfg.secret), 15000, 'Zeit abgelaufen');
+    const already = a.hhIsMember ? await withLimit(a.hhIsMember(cfg.hid), 15000, 'Zeit abgelaufen').catch(() => false) : false;
+    if (!already) await withLimit(a.hhJoin(cfg.hid, cfg.secret), 15000, 'Zeit abgelaufen');
   } catch (ex) {
     console.warn('Haushalt: Mitgliedschaft', ex);
     if (ex?.code) fail(ex);
@@ -270,8 +314,8 @@ async function start() {
 
 async function loadState() {
   const st = await db.get('meta', STATE);
-  if (st && st.hid === cfg.hid) return { need: [], ...st, h: st.h || {} };
-  return { id: STATE, hid: cfg.hid, last: 0, h: {}, need: [] };
+  if (st && st.hid === cfg.hid) return { need: [], ...st, h: st.h || {}, del: st.del || {} };
+  return { id: STATE, hid: cfg.hid, last: 0, h: {}, need: [], del: {} };
 }
 function saveStateSoon() {
   clearTimeout(saveTimer);
@@ -312,9 +356,16 @@ async function runDiff() {
   if (!cfg || !adapter || !state) return;
   const groups = [...dirty];
   dirty.clear();
+  state.del = state.del || {};
   for (const g of groups) {
     const local = await collect(g);
     if (!cfg || !state) return;
+    for (const [rid, payload] of Object.entries(state.del)) {
+      if (groupOf(rid) !== g) continue;
+      if (local.has(rid)) { delete state.del[rid]; continue; }
+      send(rid, payload);
+      if (payload.k === 'p') adapter.hhPhotoDel(cfg.hid, rid).catch(() => {});
+    }
     for (const [rid, x] of local) {
       if (state.h[rid] === x.hash) continue;
       if (x.k === 'p') { queuePhotoUp(x.i); continue; }
@@ -325,11 +376,12 @@ async function runDiff() {
       if (groupOf(rid) !== g || local.has(rid)) continue;
       const [k, s, i] = rid.split('~');
       delete state.h[rid];
-      if (k === 'p') {
-        const id = dec(s);
-        send(rid, { k: 'p', i: id, v: null });
-        adapter.hhPhotoDel(cfg.hid, rid).catch(() => {});
-      } else send(rid, { k, s, i: i === undefined ? undefined : dec(i), v: null });
+      const payload = k === 'p'
+        ? { k: 'p', i: dec(s), v: null }
+        : { k, s, i: i === undefined ? undefined : dec(i), v: null };
+      state.del[rid] = payload;
+      send(rid, payload);
+      if (k === 'p') adapter.hhPhotoDel(cfg.hid, rid).catch(() => {});
     }
   }
   saveStateSoon();
@@ -357,13 +409,21 @@ async function sendNow(rid, payload) {
   a.hhWrite(c.hid, rid, bytes).then(() => {
     pendingWrites -= 1;
     lastSync = Date.now();
+    if (state && cfg?.hid === c.hid && payload.v == null && state.del?.[rid]) {
+      delete state.del[rid];
+      saveStateSoon();
+    }
     if (status === 'error' && !outQ.length) { status = 'online'; lastError = ''; }
     emit();
   }, (ex) => {
     pendingWrites -= 1;
     console.warn('Haushalt: Hochladen fehlgeschlagen', rid, ex);
     // Beim nächsten Abgleich erneut versuchen
-    if (state && cfg?.hid === c.hid && payload.v != null) { delete state.h[rid]; saveStateSoon(); }
+    if (state && cfg?.hid === c.hid) {
+      if (payload.v != null) delete state.h[rid];
+      else { state.del = state.del || {}; state.del[rid] = payload; }
+      saveStateSoon();
+    }
     fail(ex);
   });
 }
@@ -469,12 +529,17 @@ async function applyDocs(docs, a) {
     let p;
     try { p = await C.openJson(c.key, d.data); } catch { continue; }
     if (!cfg || cfg.hid !== c.hid) return;
+    if (!p || typeof p !== 'object' || typeof p.k !== 'string') continue;
     const rid = d.id;
     if (p.k === 'm') {
-      if (p.i && p.v && cfg.members?.[p.i]?.name !== p.v.name) { cfg.members = { ...(cfg.members || {}), [p.i]: { name: p.v.name || '' } }; membersChanged = true; }
+      if (typeof p.i === 'string' && p.i && p.v && typeof p.v === 'object' && !Array.isArray(p.v)) {
+        const name = typeof p.v.name === 'string' ? p.v.name.slice(0, 60) : '';
+        if (cfg.members?.[p.i]?.name !== name) { cfg.members = { ...(cfg.members || {}), [p.i]: { name } }; membersChanged = true; }
+      }
       continue;
     }
     if (p.k === 'p') {
+      if (typeof p.i !== 'string' || !p.i) continue;
       if (p.v) { if (state.h[rid] !== 'x') queuePhotoDown(p.i); } else if (state.h[rid]) {
         delete state.h[rid];
         if (!dels.has('photos')) dels.set('photos', new Set());
@@ -483,21 +548,33 @@ async function applyDocs(docs, a) {
       }
       continue;
     }
-    const h = hashOf(p.v);
-    if (p.v == null ? !(rid in state.h) : state.h[rid] === h) continue;
-    if (p.v == null) delete state.h[rid]; else state.h[rid] = h;
+    if (p.v !== null && (typeof p.v !== 'object' || Array.isArray(p.v))) continue;
+    const val = p.v && p.k === 'd' && p.s === 'photo-focus' && p.v.map && typeof p.v.map === 'object'
+      ? {
+        ...p.v,
+        map: Object.fromEntries(Object.entries(p.v.map).map(([k, f]) => {
+          if (Array.isArray(f) && f.length >= 2 && Number.isFinite(Number(f[0])) && Number.isFinite(Number(f[1]))) {
+            return [k, [Math.max(0, Math.min(100, Math.round(Number(f[0])))), Math.max(0, Math.min(100, Math.round(Number(f[1]))))]];
+          }
+          return [k, 0];
+        })),
+      }
+      : p.v;
+    const h = hashOf(val);
+    if (val == null ? !(rid in state.h) : state.h[rid] === h) continue;
+    if (val == null) delete state.h[rid]; else state.h[rid] = h;
     changed = true;
-    if (p.k === 's' && STORES.includes(p.s)) {
-      if (p.v) { if (!puts.has(p.s)) puts.set(p.s, new Map()); puts.get(p.s).set(p.i, p.v); dels.get(p.s)?.delete(p.i); } else {
+    if (p.k === 's' && STORES.includes(p.s) && p.i != null) {
+      if (val) { if (!puts.has(p.s)) puts.set(p.s, new Map()); puts.get(p.s).set(p.i, val); dels.get(p.s)?.delete(p.i); } else {
         if (!dels.has(p.s)) dels.set(p.s, new Set());
         dels.get(p.s).add(p.i);
         puts.get(p.s)?.delete(p.i);
       }
-    } else if (p.k === 'i' && ITEM_META.includes(p.s)) {
+    } else if (p.k === 'i' && ITEM_META.includes(p.s) && p.i != null) {
       if (!items.has(p.s)) items.set(p.s, new Map());
-      items.get(p.s).set(p.i, p.v ?? null);
+      items.get(p.s).set(p.i, val ?? null);
     } else if (p.k === 'd' && DOC_META.includes(p.s)) {
-      whole.set(p.s, p.v ?? null);
+      whole.set(p.s, val ?? null);
     }
   }
   for (const [s, m] of puts) if (m.size) await db.putMany(s, [...m.values()]);

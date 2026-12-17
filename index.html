@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://de.wikipedia.org https://en.wikipedia.org https://commons.wikimedia.org https://api.inaturalist.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Cultor Flora</title>
   <meta name="description" content="Gießplan und Pflegetagebuch für deine Zimmerpflanzen">
@@ -37,8 +38,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="icons/splash/splash-dark-828x1792.png?v=cultor">
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="icons/splash/splash-dark-1242x2688.png?v=cultor">
   <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="icons/splash/splash-dark-750x1334.png?v=cultor">
-  <script>try { var r = document.documentElement; var t = localStorage.getItem('pflanzen.theme'); if (t === 'light' || t === 'dark') r.dataset.theme = t; var l = JSON.parse(localStorage.getItem('pflanzen.look') || '{}') || {}; if (l.accent && l.accent !== 'moos') r.dataset.accent = l.accent; if (l.size === 'large') r.dataset.size = 'large'; if (l.season !== false) { var m = new Date().getMonth() + 1; r.dataset.season = (m === 12 || m <= 2) ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn'; } } catch (e) {}</script>
-  <script>if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('standalone');</script>
+  <script src="js/boot.js"></script>
   <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
   <!-- Alle Module gleich zu Beginn parallel laden, statt sie Ebene für Ebene zu entdecken -->
@@ -48,20 +48,28 @@
   <link rel="modulepreload" href="js/art.js">
   <link rel="modulepreload" href="js/ask.js">
   <link rel="modulepreload" href="js/backup.js">
+  <link rel="modulepreload" href="js/bulk.js">
   <link rel="modulepreload" href="js/calendar.js">
+  <link rel="modulepreload" href="js/catalog.js">
   <link rel="modulepreload" href="js/climate.js">
   <link rel="modulepreload" href="js/cuttings.js">
   <link rel="modulepreload" href="js/dates.js">
   <link rel="modulepreload" href="js/db.js">
   <link rel="modulepreload" href="js/discover.js">
+  <link rel="modulepreload" href="js/fb-adapter.js">
   <link rel="modulepreload" href="js/gallery.js">
   <link rel="modulepreload" href="js/game.js">
   <link rel="modulepreload" href="js/guide.js">
+  <link rel="modulepreload" href="js/hhsync.js">
   <link rel="modulepreload" href="js/household.js">
+  <link rel="modulepreload" href="js/mode.js">
+  <link rel="modulepreload" href="js/outdoor.js">
+  <link rel="modulepreload" href="js/plantphotos.js">
   <link rel="modulepreload" href="js/share.js">
   <link rel="modulepreload" href="js/focus.js">
   <link rel="modulepreload" href="js/social.js">
   <link rel="modulepreload" href="js/friends.js">
+  <link rel="modulepreload" href="js/swipe.js">
   <link rel="modulepreload" href="js/crypto.js">
   <link rel="modulepreload" href="js/firebase-config.js">
   <link rel="modulepreload" href="js/icons.js">

@@ -276,6 +276,7 @@ function attachReactions(item, index) {
   const counts = {};
   let mine = null;
   for (const r of all) {
+    if (typeof r?.emoji !== 'string' || !r.emoji || r.emoji.length > 16) continue;
     if (r.from === 'me' && item.owner !== 'me') { mine = r.emoji; continue; }
     counts[r.emoji] = (counts[r.emoji] || 0) + 1;
   }
@@ -307,6 +308,7 @@ export async function feed() {
   const ownById = new Map((own?.activity || []).map((a) => [a.id, a]));
   for (const r of reactions) {
     if (r.owner !== 'me' || r.from === 'me' || !byId.has(r.from)) continue;
+    if (typeof r.emoji !== 'string' || !r.emoji || r.emoji.length > 16) continue;
     const target = ownById.get(r.itemId);
     if (!target) continue;
     items.push({ kind: 'reaction', id: `rx:${r.from}:${r.itemId}:${r.emoji}`, owner: r.from, friend: byId.get(r.from), emoji: r.emoji, ts: r.ts, target, own });
