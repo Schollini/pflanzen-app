@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.21.2';
+export const APP_VERSION = '2.22.0';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -644,16 +644,23 @@ async function viewHome(urls) {
   </div>`;
 
   const lb = Backup.lastBackup();
-  const backupDays = lb ? Math.floor((Date.now() - lb) / 86400000) : null;
-  // Neue Freunde stecken erst nach der nächsten Sicherung in der Sicherungsdatei
-  let friendsAt = 0;
-  try { friendsAt = Number(localStorage.getItem('pflanzen.friendsChangedAt') || 0); } catch { /* egal */ }
-  const friendsUnsaved = !!friendsAt && (!lb || lb < friendsAt);
+  const bk = backupAmpelInfo(data.allPlants, data.events);
+  const friendsUnsaved = bk.friendsUnsaved;
   // Erst nach einer Woche an die erste Sicherung erinnern, vorher gibt es kaum etwas zu verlieren
   const firstAt = Math.min(...data.allPlants.map((p) => p.createdAt || Date.now()));
   const settled = Date.now() - firstAt >= 7 * 864e5;
-  const backupHint = (backupDays === null && settled) || backupDays >= 14 || friendsUnsaved
-    ? `<a class="hint-bar" href="#/settings?open=backup">${icon.download}<span>${friendsUnsaved ? 'Neue Freunde sind noch nicht in deiner Sicherung.' : backupDays === null ? 'Noch keine Datensicherung.' : `Letzte Sicherung vor ${backupDays} Tagen.`} Jetzt sichern</span></a>`
+  const due = (bk.days === null && settled) || bk.days >= 30 || bk.newCount >= 15 || friendsUnsaved;
+  const msg = friendsUnsaved
+    ? 'Neue Freunde sind noch nicht in deiner Sicherung.'
+    : bk.days === null
+      ? 'Noch keine Datensicherung.'
+      : bk.days >= 30 && bk.newCount > 0
+        ? `Letzte Sicherung vor ${bk.days} Tagen (${bk.newCount} neue Einträge).`
+        : bk.days >= 30
+          ? `Letzte Sicherung vor ${bk.days} Tagen.`
+          : `${bk.newCount} neue Einträge seit der letzten Sicherung.`;
+  const backupHint = due
+    ? `<a class="hint-bar" href="#/settings?open=backup">${icon.download}<span>${esc(msg)} Mit 1 Tipp sichern</span></a>`
     : '';
 
   const aiHint = AI.hasKey() ? '' : `<a class="hint-bar is-ai" href="#/settings?open=ai">${icon.scan}<span>KI noch nicht eingerichtet. Jetzt einrichten</span></a>`;
@@ -2188,15 +2195,16 @@ async function viewSettings(urls, params) {
           </ol>
           <p class="muted small">Kostenlos. Hinterlege bei Google keine Zahlungsdaten, dann entstehen auch keine Kosten.</p>
         </details>`, 'ai-state')}
-      ${row('backup', icon.download, 'Datensicherung', esc(backupShort()), `
+      ${(() => { const bk = backupAmpelInfo(all.allPlants, all.events); return row('backup', icon.download, 'Datensicherung', `<span class="ampel-dot ${bk.level}" aria-hidden="true"></span>${esc(bk.short)}`, `
         <p class="muted small">Alle Arten, Pflanzen, Einträge und Fotos, dazu Aussaaten, Raumklima und deine Listen, in einer Datei. Am besten in iCloud Drive über „In Dateien sichern“. Beim Import bleibt alles erhalten, was schon auf dem Gerät ist.</p>
+        <div class="storage-box" id="flora-storage"><b>Speicher-Wächter</b><span>Speicherbedarf wird berechnet …</span></div>
         <div class="btn-row backup-actions">
           <button type="button" class="btn primary" id="backup-make">${icon.download}<span>Sichern</span></button>
           <button type="button" class="btn primary" id="backup-save" hidden>${icon.download}<span>Speichern</span></button>
           <label class="btn ghost" for="backup-file">${icon.upload}<span>Importieren</span></label>
         </div>
         <input type="file" id="backup-file" accept=".json,application/json" class="visually-hidden">
-        <p class="form-status" id="backup-status" role="status"></p>`, 'backup-state')}
+        <p class="form-status" id="backup-status" role="status"></p>`, 'backup-state'); })()}
     </div>
 
     <div class="set-group">
@@ -2207,7 +2215,13 @@ async function viewSettings(urls, params) {
     </div>
 
     <div class="set-group">
-      ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', `<p class="prose small">Pflanzen, Fotos und Einträge bleiben auf diesem iPhone.${Together.inHousehold() ? ' Im gemeinsamen Haushalt gehen sie verschlüsselt an die anderen Mitglieder, der Server kann sie nicht lesen.' : ''} Nur bei KI-Funktionen wird das jeweilige Foto mit den nötigen Angaben an Google Gemini geschickt. Der Schlüssel liegt nur auf diesem Gerät.</p>`)}
+      ${row('privacy', icon.lock, 'Datenschutz', 'Auf dem Gerät', `<div class="priv-list">
+        <p><strong>Auf deinem Gerät:</strong> Pflanzen, Fotos, Pflegetagebuch, Aussaaten, Raumklima und dein Gemini-Schlüssel bleiben lokal auf diesem Gerät – ohne Konto oder Werbung.</p>
+        <p><strong>Google Gemini (KI):</strong> Nur wenn du eine Pflanze erkennst oder um Rat fragst, wird das Foto mit den nötigen Angaben direkt über deinen Schlüssel an Google Gemini gesendet.</p>
+        <p><strong>Wetter (Open-Meteo):</strong> Für Frostwarnungen und Pflege-Tipps wird nur der eingestellte Ort (ohne Namen oder Geräte-ID) abgefragt.</p>
+        <p><strong>Artenbilder (Wikimedia / iNaturalist):</strong> Optional zum Nachladen von Beispielbildern bei der Erkennung neuer Arten.</p>
+        <p><strong>Haushalt &amp; Freunde (optional):</strong> Wenn aktiv, verlassen Daten dein Gerät nur verschlüsselt mit deinem eigenen geheimen Schlüssel über Firebase – der Server kann sie nicht lesen.</p>
+      </div>`)}
       <div class="set-row static"><span class="set-k">${icon.spark}<span>Anleitung</span></span><button type="button" class="link-btn small" id="tour-again">Erneut anzeigen</button></div>
       <div class="set-row static"><span class="set-k">${icon.leaf}<span>Version</span></span><span class="set-v">${APP_VERSION}</span></div>
     </div>
@@ -2423,6 +2437,34 @@ function reminderShort(r) {
   return `${days}, ${r.time}`;
 }
 
+function backupAmpelInfo(plants = [], events = []) {
+  const t = Backup.lastBackup();
+  const days = t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : null;
+  let friendsAt = 0;
+  try { friendsAt = Number(localStorage.getItem('pflanzen.friendsChangedAt') || 0); } catch { /* egal */ }
+  const friendsUnsaved = !!friendsAt && (!t || t < friendsAt);
+  const newCount = t
+    ? plants.filter((p) => (p.createdAt || 0) > t).length + events.filter((e) => (e.createdAt || 0) > t).length
+    : plants.length + events.length;
+  if (!plants.length && !events.length && !friendsUnsaved) {
+    return { level: 'empty', days, newCount: 0, friendsUnsaved, short: 'Noch keine Daten' };
+  }
+  if (!t) {
+    return { level: (plants.length >= 3 || friendsUnsaved) ? 'bad' : 'warn', days: null, newCount, friendsUnsaved, short: 'Noch nie' };
+  }
+  let level = 'ok';
+  if (friendsUnsaved || days >= 30 || newCount >= 15) level = 'bad';
+  else if (days >= 14 || newCount >= 5) level = 'warn';
+  const short = level === 'ok'
+    ? (days === 0 ? 'Heute' : days === 1 ? 'Gestern' : `Vor ${days} Tagen`)
+    : friendsUnsaved
+      ? 'Freunde ungesichert'
+      : newCount >= 5
+        ? `${newCount} neu seit Sicherung`
+        : `Vor ${days} Tagen`;
+  return { level, days, newCount, friendsUnsaved, short };
+}
+
 function backupShort() {
   const t = Backup.lastBackup();
   if (!t) return 'Noch nie';
@@ -2467,7 +2509,31 @@ function bindBackup() {
   const save = app.querySelector('#backup-save');
   const status = app.querySelector('#backup-status');
   const fileInput = app.querySelector('#backup-file');
+  const storageEl = app.querySelector('#flora-storage');
   let prepared = null;
+
+  if (storageEl) {
+    (async () => {
+      try {
+        const photos = await db.getAll('photos').catch(() => []);
+        let bytes = 0;
+        for (const p of photos) bytes += (p?.blob?.size || 0) + (p?.thumb?.size || 0);
+        const mb = (bytes / 1048576).toFixed(1).replace('.', ',');
+        const est = await navigator.storage?.estimate?.().catch(() => null);
+        const persisted = await navigator.storage?.persisted?.().catch(() => null);
+        let extra = persisted === true ? ' · Speicher geschützt' : persisted === false ? ' · Tipp: regelmäßig sichern' : '';
+        if (est?.quota && Number.isFinite(est.usage)) {
+          const pct = Math.max(0.1, (est.usage / est.quota) * 100).toFixed(1).replace('.', ',');
+          extra += ` (${pct} % genutzt)`;
+        }
+        if (storageEl.isConnected) {
+          storageEl.innerHTML = `<b>Speicher-Wächter</b><span>${plural(photos.length, 'Foto', 'Fotos')} · ca. ${mb} MB lokal${esc(extra)}</span>`;
+        }
+      } catch {
+        if (storageEl.isConnected) storageEl.innerHTML = '<b>Speicher-Wächter</b><span>Lokal auf diesem Gerät gespeichert</span>';
+      }
+    })();
+  }
 
   make.addEventListener('click', async () => {
     make.disabled = true;
@@ -2492,7 +2558,7 @@ function bindBackup() {
     if (res === 'cancelled') { status.textContent = 'Speichern abgebrochen. Du kannst es noch einmal versuchen.'; return; }
     status.textContent = res === 'shared' ? 'Sicherung gespeichert.' : 'Sicherung heruntergeladen.';
     status.classList.add('ok');
-    app.querySelector('#backup-state').textContent = backupShort();
+    app.querySelector('#backup-state').innerHTML = `<span class="ampel-dot ok" aria-hidden="true"></span>${esc(backupShort())}`;
     save.hidden = true;
     make.hidden = false;
     prepared = null;
