@@ -20,8 +20,18 @@ const store = {
   set(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* Speicher nicht verfügbar */ } },
 };
 
-export const getKey = () => store.get(KEY_STORE);
-export const setKey = (v) => store.set(KEY_STORE, (v || '').trim());
+export function cleanKey(raw) {
+  const s = String(raw ?? '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00A0]/g, '')
+    .trim();
+  const m = s.match(/AIza[0-9A-Za-z_-]{20,}/);
+  if (m) return m[0];
+  return s.replace(/["'`„“‚‘«»\s]+/g, '');
+}
+export const looksLikeKey = (k) => /^AIza[0-9A-Za-z_-]{25,}$/.test(cleanKey(k));
+
+export const getKey = () => cleanKey(store.get(KEY_STORE));
+export const setKey = (v) => store.set(KEY_STORE, cleanKey(v));
 export const getModel = () => store.get(MODEL_STORE) || MODELS[0].id;
 export const setModel = (v) => store.set(MODEL_STORE, (v || '').trim());
 export const hasKey = () => !!getKey();
@@ -247,6 +257,7 @@ function buildPrompt(context, forcedSpecies, { noPhoto = false, photoLabels = []
 async function call(body, signal, model = getModel()) {
   const key = getKey();
   if (!key) throw new AiError('Es ist noch kein KI-Schlüssel eingetragen. Du findest die Einstellung unter „Einstellungen“.');
+  if (!/^[\x21-\x7E]+$/.test(key)) throw new AiError('Der KI-Schlüssel enthält ungültige Zeichen. Bitte kopiere ihn erneut aus Google AI Studio.');
   let res;
   try {
     res = await fetch(`${ENDPOINT}${encodeURIComponent(model)}:generateContent`, {
@@ -1128,19 +1139,69 @@ export async function settlePlan({ plant, species, settle, today }) {
   return { ...plan, usedModel: out.usedModel, fallbackFrom: out.fallbackFrom };
 }
 
-export async function testConnection() {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60000);
-  try {
-    const out = await withFallback(
-      (model) => call({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit dem Wort: bereit' }] }] }, controller.signal, model),
-      controller.signal,
-    );
-    textOf(out.data);
-    return { model: out.model, fallbackFrom: out.fallback ? out.requested : null };
-  } finally {
-    clearTimeout(timer);
+export async function testConnection({ onStatus = null } = {}) {
+  const key = getKey();
+  if (!key) throw new AiError('Es ist noch kein KI-Schlüssel eingetragen. Du findest die Einstellung unter „Einstellungen“.');
+  if (!/^[\x21-\x7E]+$/.test(key) || key.length < 20 || /^https?:\/\//i.test(key)) {
+    throw new AiError('Das sieht nicht nach einem Gemini-Schlüssel aus. Er beginnt mit „AIza“ und hat etwa 39 Zeichen.');
   }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const delays = [1500, 2500, 3500];
+  const maxAttempts = looksLikeKey(key) ? delays.length + 1 : 2;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (attempt > 1) onStatus?.(attempt, maxAttempts);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=20', {
+        method: 'GET',
+        headers: { 'x-goog-api-key': key },
+        signal: controller.signal,
+      });
+      if (res.ok || res.status === 429) {
+        const requested = getModel();
+        let model = requested;
+        let fallbackFrom = null;
+        if (res.ok) {
+          try {
+            const data = await res.json();
+            const avail = new Set((data?.models || []).map((m) => String(m?.name || '').replace(/^models\//, '')));
+            if (avail.size && !avail.has(requested)) {
+              const alt = MODELS.find((m) => avail.has(m.id))?.id;
+              if (alt) { model = alt; fallbackFrom = requested; }
+            }
+          } catch { /* egal */ }
+        }
+        return { model, fallbackFrom };
+      }
+      let data = null;
+      try { data = await res.json(); } catch { /* leer */ }
+      const msg = data?.error?.message || '';
+      const friendly = explainError(res.status, msg, getModel());
+      const err = new AiError(msg ? `${friendly}\nGoogle meldet: ${msg.slice(0, 220)}` : friendly);
+      err.status = res.status;
+      err.raw = msg;
+      lastErr = err;
+      const isLocation = res.status === 403 && /location/i.test(msg);
+      const canRetry = !isLocation && (res.status >= 500 || (looksLikeKey(key) && (res.status === 400 || res.status === 401 || res.status === 403)));
+      if (!canRetry || attempt >= maxAttempts) throw err;
+    } catch (ex) {
+      if (ex instanceof AiError) {
+        lastErr = ex;
+        if (attempt >= maxAttempts) throw ex;
+      } else {
+        lastErr = new AiError(ex?.name === 'AbortError'
+          ? 'Google antwortet gerade langsam. Versuch es gleich noch einmal.'
+          : 'Keine Verbindung zur KI. Prüf deine Internetverbindung.');
+        if (attempt >= maxAttempts) throw lastErr;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    await wait(delays[attempt - 1] || 2000);
+  }
+  throw lastErr || new AiError('Der KI-Schlüssel konnte nicht geprüft werden.');
 }
 
 export function confidenceLabel(c) {

@@ -2288,7 +2288,7 @@ async function viewSettings(urls, params) {
       form.model.addEventListener('change', () => { customWrap.hidden = form.model.value !== 'custom'; });
 
       const saveValues = () => {
-        const newKey = form.key.value.trim();
+        const newKey = AI.cleanKey(form.key.value);
         if (newKey) AI.setKey(newKey);
         const m = form.model.value === 'custom' ? form.customModel.value.trim() : form.model.value;
         AI.setModel(m || AI.MODELS[0].id);
@@ -2314,7 +2314,9 @@ async function viewSettings(urls, params) {
         btn.disabled = true;
         status.textContent = 'Verbindung wird getestet …';
         try {
-          const t = await AI.testConnection();
+          const t = await AI.testConnection({
+            onStatus: (n, max) => { status.textContent = `Schlüssel wird aktiviert … (${n}/${max})`; },
+          });
           status.textContent = t.fallbackFrom
             ? `${AI.modelName(t.fallbackFrom)} ist gerade nicht erreichbar. ${AI.modelName(t.model)} funktioniert und wird bei Bedarf automatisch verwendet.`
             : 'Verbindung klappt. Die KI ist bereit.';
