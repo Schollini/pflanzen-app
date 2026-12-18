@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.22.0';
+export const APP_VERSION = '2.22.1';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -649,7 +649,7 @@ async function viewHome(urls) {
   // Erst nach einer Woche an die erste Sicherung erinnern, vorher gibt es kaum etwas zu verlieren
   const firstAt = Math.min(...data.allPlants.map((p) => p.createdAt || Date.now()));
   const settled = Date.now() - firstAt >= 7 * 864e5;
-  const due = (bk.days === null && settled) || bk.days >= 30 || bk.newCount >= 15 || friendsUnsaved;
+  const backupDue = (bk.days === null && settled) || bk.days >= 30 || bk.newCount >= 15 || friendsUnsaved;
   const msg = friendsUnsaved
     ? 'Neue Freunde sind noch nicht in deiner Sicherung.'
     : bk.days === null
@@ -659,7 +659,7 @@ async function viewHome(urls) {
         : bk.days >= 30
           ? `Letzte Sicherung vor ${bk.days} Tagen.`
           : `${bk.newCount} neue Einträge seit der letzten Sicherung.`;
-  const backupHint = due
+  const backupHint = backupDue
     ? `<a class="hint-bar" href="#/settings?open=backup">${icon.download}<span>${esc(msg)} Mit 1 Tipp sichern</span></a>`
     : '';
 
