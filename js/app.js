@@ -38,7 +38,7 @@ import * as Out from './outdoor.js';
 import * as Mode from './mode.js';
 import { installSheetSwipe } from './swipe.js';
 
-export const APP_VERSION = '2.22.1';
+export const APP_VERSION = '2.22.2';
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -3322,6 +3322,8 @@ checkForUpdate(true);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
 export {
   app, esc, go, num, plural, photoUrl, savePhoto, loadAll, plantStatus, statusText, coverPhotoId, initials, topBar, gauge,
